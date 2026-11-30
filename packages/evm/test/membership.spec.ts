@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import {
   encodeFunctionData,
   getAddress,
@@ -13,14 +13,14 @@ import {
 } from "viem";
 import type { Address, Hex } from "viem";
 
-import { createSetup } from "./setup.js";
+import { createSetup } from "./setup.ts";
 import {
   encodeMultisendPayload,
   maxUint64,
   maxUint128,
   type RolesContract,
   assertNotEmitted,
-} from "./utils.js";
+} from "./utils.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import { encodeFunctionData, encodePacked, getAddress, parseAbi } from "viem";
 import type { Hex } from "viem";
 
-import { encodeMultisendPayload, type MetaTransaction } from "../utils.js";
+import { encodeMultisendPayload, type MetaTransaction } from "../utils.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

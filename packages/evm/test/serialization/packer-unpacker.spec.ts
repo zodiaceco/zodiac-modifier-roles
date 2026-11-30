@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network, type ContractOf } from "../network.ts";
 import { encodeAbiParameters, pad, parseAbiParameters } from "viem";
 import type { Hex } from "viem";
-import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
-import type { ArtifactMap } from "hardhat/types/artifacts";
 
-import { linkIntegrity } from "../setup.js";
-import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.js";
+import { linkIntegrity } from "../setup.ts";
+import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.ts";
 
 const connection = await network.create();
 const { viem } = connection;
@@ -153,7 +151,7 @@ const pluckCount = (root: N) =>
 // ---------------------------------------------------------------------------
 
 describe("ConditionPacker / ConditionUnpacker", () => {
-  let mock: GetContractReturnType<ArtifactMap["MockPackerUnpacker"]["abi"]>;
+  let mock: ContractOf<"MockPackerUnpacker">;
 
   before(async () => {
     mock = await viem.deployContract(

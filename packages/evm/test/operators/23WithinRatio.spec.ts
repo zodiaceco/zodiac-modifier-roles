@@ -1,5 +1,5 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
+import { anyValue } from "../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -13,9 +13,9 @@ import {
   type Hex,
 } from "viem";
 
-import { network } from "hardhat";
+import { network } from "../network.ts";
 
-import { createSetup } from "../setup.js";
+import { createSetup } from "../setup.ts";
 import {
   Encoding,
   flattenCondition,
@@ -23,7 +23,7 @@ import {
   ExecutionOptions,
   ConditionViolationStatus,
   packConditions,
-} from "../utils.js";
+} from "../utils.ts";
 
 function pluck(index: number) {
   return {

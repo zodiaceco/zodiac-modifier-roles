@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { encodeFunctionData, parseAbi, toFunctionSelector, toHex } from "viem";
 import type { Abi, AbiFunction, Address, Hex } from "viem";
-import type { NetworkConnection } from "hardhat/types/network";
 import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
 
 import {
@@ -10,16 +9,10 @@ import {
   type ConditionFlat,
   type EvaluatorContract,
   type RolesContract,
-} from "./utils.js";
+} from "./utils.ts";
+import type { Connection } from "./network.ts";
 
 export type { EvaluatorContract };
-import { createEIP1193 } from "../tasks/createEIP1193.js";
-
-// Side-effect imports to pull in the NetworkConnection augmentations
-// (adds `viem` with `assertions` and `networkHelpers` to NetworkConnection).
-import "@nomicfoundation/hardhat-viem";
-import "@nomicfoundation/hardhat-viem-assertions";
-import "@nomicfoundation/hardhat-network-helpers";
 
 type InvokeOptions = { value?: bigint | number; operation?: number };
 
@@ -27,7 +20,7 @@ type InvokeOptions = { value?: bigint | number; operation?: number };
  * Factory options for the contracts that link the Integrity library
  * (Evaluator, and the mocks that call it), with a freshly deployed one.
  */
-export async function linkIntegrity(viem: NetworkConnection["viem"]) {
+export async function linkIntegrity(viem: Connection["viem"]) {
   const integrity = await viem.deployContract("Integrity");
   return { libraries: { Integrity: integrity.address } };
 }
@@ -37,7 +30,7 @@ export async function linkIntegrity(viem: NetworkConnection["viem"]) {
  * `allow*` setters: covers how trees that Integrity rejects are read.
  */
 export async function packConditionsUnchecked(
-  viem: NetworkConnection["viem"],
+  viem: Connection["viem"],
   conditions: ConditionFlat[],
 ): Promise<Hex> {
   const mock = await viem.deployContract(
@@ -48,7 +41,7 @@ export async function packConditionsUnchecked(
   return mock.read.packUnchecked([conditions]);
 }
 
-export function createSetup({ viem, provider }: NetworkConnection) {
+export function createSetup({ viem, provider }: Connection) {
   async function deployEvaluator(): Promise<EvaluatorContract> {
     return viem.deployContract("Evaluator", [], await linkIntegrity(viem));
   }
@@ -59,8 +52,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
     target: Address,
     evaluatorAddress?: Address,
   ): Promise<RolesContract> {
-    const [walletClient] = await viem.getWalletClients();
-    await deployFactories({ provider: createEIP1193(provider, walletClient) });
+    await deployFactories({ provider });
 
     const evaluator = evaluatorAddress ?? (await deployEvaluator()).address;
     return viem.deployContract("Roles", [owner, avatar, target, evaluator]);

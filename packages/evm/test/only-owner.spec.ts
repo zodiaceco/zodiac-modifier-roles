@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import { getAddress, keccak256, toBytes, zeroAddress } from "viem";
 
-import { ExecutionOptions } from "./utils.js";
-import { createSetup } from "./setup.js";
+import { ExecutionOptions } from "./utils.ts";
+import { createSetup } from "./setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

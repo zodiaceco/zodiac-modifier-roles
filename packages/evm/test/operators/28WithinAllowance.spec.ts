@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
+import { anyValue } from "../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -18,7 +18,7 @@ import {
   type Hex,
 } from "viem";
 
-import { network } from "hardhat";
+import { network } from "../network.ts";
 
 import {
   Encoding,
@@ -27,8 +27,8 @@ import {
   ConditionViolationStatus,
   packConditions,
   type RolesContract,
-} from "../utils.js";
-import { createSetup } from "../setup.js";
+} from "../utils.ts";
+import { createSetup } from "../setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

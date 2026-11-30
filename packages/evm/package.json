@@ -12,32 +12,30 @@
     "./contracts/*": "./contracts/*"
   },
   "scripts": {
-    "build": "hardhat compile && node tasks/export-abis.mjs",
-    "clean": "hardhat clean",
-    "test": "hardhat test",
-    "check:types": "tsc --noEmit",
-    "deploy:mastercopy": "yarn hardhat deploy:mastercopy --network",
-    "verify:mastercopy": "yarn hardhat verify:mastercopy --network",
-    "coverage": "hardhat test --coverage",
+    "build": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts",
+    "clean": "rm -rf build",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts && node --experimental-transform-types --disable-warning=ExperimentalWarning --test \"test/**/*.spec.ts\"",
+    "check:types": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts && tsc --noEmit",
+    "deploy:mastercopy": "node --experimental-transform-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "node --experimental-transform-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/verify-mastercopy.ts",
     "fmt": "yarn fmt:sol && yarn fmt:ts",
-    "fmt:sol": "prettier 'contracts/**/*.sol' -w",
-    "fmt:ts": "prettier '(tasks|test)/**/*.ts' -w",
+    "fmt:sol": "prettier \"contracts/**/*.sol\" -w",
+    "fmt:ts": "prettier \"(scripts|test)/**/*.ts\" -w",
     "prepack": "yarn build"
   },
   "devDependencies": {
     "@gnosis-guild/zodiac-core": "4.3.1",
-    "@nomicfoundation/hardhat-network-helpers": "^3.0.0",
-    "@nomicfoundation/hardhat-node-test-runner": "^3.0.0",
-    "@nomicfoundation/hardhat-viem": "^3.0.0",
-    "@nomicfoundation/hardhat-viem-assertions": "^3.0.0",
     "@types/node": "^24.19.2",
-    "hardhat": "^3.22.0",
     "prettier": "^3.7.4",
     "prettier-plugin-solidity": "^1.4.3",
+    "solc": "0.8.38",
     "typescript": "7.0.2",
     "viem": "^2.47.6"
   },
   "installConfig": {
     "hoistingLimits": "workspaces"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

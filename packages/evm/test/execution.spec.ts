@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import {
   decodeFunctionResult,
   encodeErrorResult,
@@ -23,15 +23,15 @@ import {
   packConditions,
   maxUint64,
   assertNotEmitted,
-} from "./utils.js";
-import { createSetup } from "./setup.js";
+} from "./utils.ts";
+import { createSetup } from "./setup.ts";
 import {
   ENTRYPOINTS,
   NO_DEADLINE,
   ROLE_TX_TYPES,
   encodeEntrypoint,
-} from "./roleTx.js";
-import type { Entrypoint, RoleTx } from "./roleTx.js";
+} from "./roleTx.ts";
+import type { Entrypoint, RoleTx } from "./roleTx.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

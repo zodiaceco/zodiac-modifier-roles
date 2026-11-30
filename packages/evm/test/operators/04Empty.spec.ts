@@ -1,9 +1,9 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
-import { network } from "hardhat";
+import { anyValue } from "../assertions.ts";
+import { network } from "../network.ts";
 import type { Hex } from "viem";
 
-import { createSetup } from "../setup.js";
+import { createSetup } from "../setup.ts";
 import {
   Encoding,
   Operator,
@@ -12,7 +12,7 @@ import {
   flattenCondition,
   type ConditionFlat,
   packConditions,
-} from "../utils.js";
+} from "../utils.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

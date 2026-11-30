@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import { encodeAbiParameters, getAddress, zeroHash } from "viem";
 import {
   deployFactories,
   deployProxy,
 } from "@gnosis-guild/zodiac-core/tooling";
 
-import { createEIP1193 } from "../tasks/createEIP1193.js";
-import { createSetup } from "./setup.js";
+import { createSetup } from "./setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers, provider } = connection;
@@ -33,8 +32,6 @@ describe("Module works with factory", () => {
   });
 
   async function setup() {
-    const [deployer] = await viem.getWalletClients();
-
     const evaluator = await deployEvaluator();
     const evaluatorAddress = evaluator.address;
 
@@ -44,8 +41,7 @@ describe("Module works with factory", () => {
       AddressOne,
       AddressOne,
     ]);
-    const eip1193Provider = createEIP1193(provider, deployer);
-    return { masterCopy, evaluatorAddress, eip1193Provider };
+    return { masterCopy, evaluatorAddress, eip1193Provider: provider };
   }
 
   it("should throw because master copy is already initialized", async () => {

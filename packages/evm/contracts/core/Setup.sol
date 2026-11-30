@@ -198,7 +198,7 @@ abstract contract Setup is RolesStorage {
     function allowTarget(
         bytes32 roleKey,
         address targetAddress,
-        bytes memory packedConditions,
+        bytes calldata packedConditions,
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
@@ -257,7 +257,7 @@ abstract contract Setup is RolesStorage {
         bytes32 roleKey,
         address targetAddress,
         bytes4 selector,
-        bytes memory packedConditions,
+        bytes calldata packedConditions,
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
@@ -287,7 +287,7 @@ abstract contract Setup is RolesStorage {
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
-        bytes memory packedConditions
+        bytes calldata packedConditions
     ) external onlyOwner {
         roles[roleKey].scopeConfig[
             _key(address(0), selector)
@@ -388,7 +388,7 @@ abstract contract Setup is RolesStorage {
     /// @dev Writes opaque packed condition bytes to a pointer contract and
     ///      packs the resulting pointer with `options` into a `scopeConfig` word.
     function _storeScopeConfig(
-        bytes memory packedConditions,
+        bytes calldata packedConditions,
         ExecutionOptions options
     ) private returns (uint256) {
         address pointer = ExtCode.write(packedConditions);

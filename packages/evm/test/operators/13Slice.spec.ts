@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
-import { network } from "hardhat";
+import { anyValue } from "../assertions.ts";
+import { network } from "../network.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -12,14 +12,14 @@ import {
   type Hex,
 } from "viem";
 
-import { createSetup, packConditionsUnchecked } from "../setup.js";
+import { createSetup, packConditionsUnchecked } from "../setup.ts";
 import {
   Encoding,
   Operator,
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
-} from "../utils.js";
+} from "../utils.ts";
 
 // compValue layout: 2 bytes shift + 1 byte size
 const encodeCompValue = (shift: number, size: number) =>

@@ -7,12 +7,12 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import { decodeErrorResult } from "viem";
 
-import { integrityCases, type Flat } from "../../specs/integrity.cases.js";
-import { createSetup, type EvaluatorContract } from "../setup.js";
-import { extractRevertData } from "../utils.js";
+import { integrityCases, type Flat } from "../../specs/integrity.cases.ts";
+import { createSetup, type EvaluatorContract } from "../setup.ts";
+import { extractRevertData } from "../utils.ts";
 
 const connection = await network.create();
 const { deployEvaluator } = createSetup(connection);

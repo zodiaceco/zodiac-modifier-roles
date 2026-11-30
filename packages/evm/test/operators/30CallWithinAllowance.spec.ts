@@ -8,15 +8,15 @@ import {
   toHex,
   type Hex,
 } from "viem";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 
 import {
   Encoding,
   Operator,
   ConditionViolationStatus,
   flattenCondition,
-} from "../utils.js";
-import { createSetup } from "../setup.js";
+} from "../utils.ts";
+import { createSetup } from "../setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

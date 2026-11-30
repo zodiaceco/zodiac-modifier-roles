@@ -1,7 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalPassThroughEnv": [
-    "HARDHAT_DISABLE_TELEMETRY",
     "KV_URL",
     "KV_REST_API_URL",
     "KV_REST_API_TOKEN",

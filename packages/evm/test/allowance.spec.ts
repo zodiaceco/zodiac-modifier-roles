@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import {
   encodeFunctionData,
   isAddressEqual,
@@ -21,8 +21,8 @@ import {
   maxUint64,
   maxUint128,
   assertNotEmitted,
-} from "./utils.js";
-import { createSetup } from "./setup.js";
+} from "./utils.ts";
+import { createSetup } from "./setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

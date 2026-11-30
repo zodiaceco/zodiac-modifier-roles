@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
+import { after } from "node:test";
 import { encodePacked, isAddressEqual, parseEventLogs } from "viem";
 import type { Abi, Address, Hex } from "viem";
-import { network } from "hardhat";
-import type { NetworkConnection } from "hardhat/types/network";
-import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
-import type { ArtifactMap } from "hardhat/types/artifacts";
+import { network, type Connection, type ContractOf } from "./network.ts";
+import { extractRevertData } from "./assertions.ts";
 
-export type RolesContract = GetContractReturnType<ArtifactMap["Roles"]["abi"]>;
-export type EvaluatorContract = GetContractReturnType<
-  ArtifactMap["Evaluator"]["abi"]
->;
+export { extractRevertData };
+export type RolesContract = ContractOf<"Roles">;
+export type EvaluatorContract = ContractOf<"Evaluator">;
 
 export type ConditionFlat = {
   parent: number;
@@ -212,7 +210,22 @@ export function flattenCondition(root: Condition): ConditionFlat[] {
   return result;
 }
 
-let packer: Promise<EvaluatorContract> | undefined;
+let packer:
+  | Promise<{ connection: Connection; evaluator: EvaluatorContract }>
+  | undefined;
+
+after(async () => {
+  const pending = packer;
+  packer = undefined;
+  if (pending) {
+    try {
+      const { connection } = await pending;
+      await connection.close();
+    } catch {
+      // initialization failed; nothing to close
+    }
+  }
+});
 
 /**
  * Validates and packs conditions with `Evaluator.pack`, for the `allow*`
@@ -225,34 +238,21 @@ export async function packConditions(
 ): Promise<Hex> {
   if (conditions.length === 0) return "0x";
   packer ??= (async () => {
-    const { viem } = await network.create();
-    const integrity = await viem.deployContract("Integrity");
-    return viem.deployContract("Evaluator", [], {
-      libraries: { Integrity: integrity.address },
-    });
-  })();
-  return (await packer).read.pack([conditions]);
-}
-
-export function extractRevertData(error: unknown): Hex | undefined {
-  let dataReason: Hex | undefined;
-  let current: unknown = error;
-  while (current && typeof current === "object") {
-    const err = current as { data?: unknown; cause?: unknown };
-    if (typeof err.data === "string" && err.data.startsWith("0x")) {
-      dataReason = err.data as Hex;
-    } else if (
-      err.data &&
-      typeof err.data === "object" &&
-      "data" in err.data &&
-      typeof (err.data as { data?: unknown }).data === "string" &&
-      (err.data as { data: string }).data.startsWith("0x")
-    ) {
-      dataReason = (err.data as { data: string }).data as Hex;
+    let connection: Connection | undefined;
+    try {
+      connection = await network.create();
+      const integrity = await connection.viem.deployContract("Integrity");
+      const evaluator = await connection.viem.deployContract("Evaluator", [], {
+        libraries: { Integrity: integrity.address },
+      });
+      return { connection, evaluator };
+    } catch (error) {
+      await connection?.close();
+      packer = undefined;
+      throw error;
     }
-    current = err.cause;
-  }
-  return dataReason;
+  })();
+  return (await packer).evaluator.read.pack([conditions]);
 }
 
 export async function assertRevertedWithoutReason(
@@ -274,7 +274,7 @@ export async function assertRevertedWithoutReason(
 
 /** Asserts that the transaction emitted no `eventName` from `contract`. */
 export async function assertNotEmitted(
-  viem: NetworkConnection["viem"],
+  viem: Connection["viem"],
   txHash: Hex | Promise<Hex>,
   contract: { address: Address; abi: Abi },
   eventName: string,

@@ -1,8 +1,8 @@
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import { encodeFunctionData, toFunctionSelector } from "viem";
 import type { Hex } from "viem";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
+import { anyValue } from "../assertions.ts";
 
 import {
   Encoding,
@@ -10,8 +10,8 @@ import {
   Operator,
   ConditionViolationStatus,
   packConditions,
-} from "../utils.js";
-import { createSetup } from "../setup.js";
+} from "../utils.ts";
+import { createSetup } from "../setup.ts";
 
 const AddressOne = "0x0000000000000000000000000000000000000001";
 

@@ -1,13 +1,13 @@
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 
-import { createSetup } from "../setup.js";
+import { createSetup } from "../setup.ts";
 import {
   Operator,
   Encoding,
   ExecutionOptions,
   flattenCondition,
-} from "../utils.js";
+} from "../utils.ts";
 
 const connection = await network.create();
 const { networkHelpers } = connection;

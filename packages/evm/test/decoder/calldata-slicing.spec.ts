@@ -1,5 +1,5 @@
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -9,7 +9,7 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
-import { createSetup } from "../setup.js";
+import { createSetup } from "../setup.ts";
 import {
   ConditionViolationStatus,
   Encoding,
@@ -17,7 +17,7 @@ import {
   Operator,
   flattenCondition,
   type RolesContract,
-} from "../utils.js";
+} from "../utils.ts";
 
 const SEL = "0xaabbccdd";
 

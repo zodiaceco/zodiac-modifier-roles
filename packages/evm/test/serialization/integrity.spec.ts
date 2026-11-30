@@ -6,11 +6,11 @@
  * the cases of `specs/integrity.cases.ts`.
  */
 import { after, before, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import type { Hex } from "viem";
 
-import { createSetup, type EvaluatorContract } from "../setup.js";
-import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.js";
+import { createSetup, type EvaluatorContract } from "../setup.ts";
+import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.ts";
 
 const connection = await network.create();
 const { deployEvaluator } = createSetup(connection);

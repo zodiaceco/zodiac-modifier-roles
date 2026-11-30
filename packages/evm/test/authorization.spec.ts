@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
+import { network } from "./network.ts";
+import { anyValue } from "./assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -26,8 +26,8 @@ import {
   Operator,
   packConditions,
   type RolesContract,
-} from "./utils.js";
-import { createSetup } from "./setup.js";
+} from "./utils.ts";
+import { createSetup } from "./setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
@@ -64,7 +64,7 @@ describe("Authorization", () => {
     await connection.close();
   });
 
-  async function eqFirstParam(roles: RolesContract, expected: bigint | number) {
+  async function eqFirstParam(expected: bigint | number) {
     return packConditions([
       {
         parent: 0,
@@ -83,10 +83,7 @@ describe("Authorization", () => {
     ]);
   }
 
-  async function withinAllowanceFirstParam(
-    roles: RolesContract,
-    allowanceKey: Hex,
-  ) {
+  async function withinAllowanceFirstParam(allowanceKey: Hex) {
     return packConditions([
       {
         parent: 0,
@@ -417,7 +414,7 @@ describe("Authorization", () => {
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
-          await eqFirstParam(roles, 42),
+          await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
         // Global: unconstrained
@@ -504,7 +501,7 @@ describe("Authorization", () => {
           roleKey,
           targetAddressA,
           ONE_PARAM,
-          await eqFirstParam(roles, 42),
+          await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
         // Global: unconstrained
@@ -585,7 +582,7 @@ describe("Authorization", () => {
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
-          await eqFirstParam(roles, 100),
+          await eqFirstParam(100),
           ExecutionOptions.None,
         ]);
         // Function entry for 0xffffffff requires param == 42 (must not clobber target entry)
@@ -593,7 +590,7 @@ describe("Authorization", () => {
           roleKey,
           targetAddressA,
           maxSelector,
-          await eqFirstParam(roles, 42),
+          await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
 
@@ -914,7 +911,7 @@ describe("Authorization", () => {
           roleKey,
           targetAddressA,
           ONE_PARAM,
-          await eqFirstParam(roles, 42),
+          await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
         await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
@@ -1266,7 +1263,7 @@ describe("Authorization", () => {
       await roles.write.allowTarget([
         roleKey,
         targetAddressA,
-        await eqFirstParam(roles, 100),
+        await eqFirstParam(100),
         ExecutionOptions.None,
       ]);
 
@@ -1331,7 +1328,7 @@ describe("Authorization", () => {
         roleKey,
         targetAddressA,
         ONE_PARAM,
-        await eqFirstParam(roles, 42),
+        await eqFirstParam(42),
         ExecutionOptions.None,
       ]);
 
@@ -1371,7 +1368,7 @@ describe("Authorization", () => {
       await roles.write.allowFunctionGlobally([
         roleKey,
         ONE_PARAM,
-        await eqFirstParam(roles, 100),
+        await eqFirstParam(100),
       ]);
 
       await viem.assertions.emitWithArgs(
@@ -1437,7 +1434,7 @@ describe("Authorization", () => {
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
-          await eqFirstParam(roles, 42),
+          await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
 
@@ -1635,7 +1632,7 @@ describe("Authorization", () => {
         roleKey,
         targetAddressA,
         ONE_PARAM,
-        await eqFirstParam(roles, 42),
+        await eqFirstParam(42),
         ExecutionOptions.None,
       ]);
       await fundAvatar();
@@ -1752,7 +1749,7 @@ describe("Authorization", () => {
         roleKey,
         targetAddressA,
         ONE_PARAM,
-        await withinAllowanceFirstParam(roles, ALLOWANCE_KEY),
+        await withinAllowanceFirstParam(ALLOWANCE_KEY),
         ExecutionOptions.None,
       ]);
 

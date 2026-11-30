@@ -1,5 +1,5 @@
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "../network.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -10,7 +10,7 @@ import {
 } from "viem";
 import type { Abi, AbiFunction, Hex } from "viem";
 
-import { createSetup, packConditionsUnchecked } from "../setup.js";
+import { createSetup, packConditionsUnchecked } from "../setup.ts";
 import {
   ConditionViolationStatus,
   Encoding,
@@ -18,7 +18,7 @@ import {
   Operator,
   flattenCondition,
   packConditions,
-} from "../utils.js";
+} from "../utils.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

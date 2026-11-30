@@ -4,7 +4,6 @@
 **/env/
 **/.env
 **/.history
-**/coverage*
 
 .yarn/cache
 .yarn/install-state.gz

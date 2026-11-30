@@ -1,5 +1,5 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
+import { anyValue } from "../assertions.ts";
 import {
   concat,
   encodeAbiParameters,
@@ -7,16 +7,16 @@ import {
   type Hex,
 } from "viem";
 
-import { network } from "hardhat";
+import { network } from "../network.ts";
 
-import { createSetup } from "../setup.js";
+import { createSetup } from "../setup.ts";
 import {
   Encoding,
   Operator,
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
-} from "../utils.js";
+} from "../utils.ts";
 
 // Helper: compValue = [shift (2 bytes)][mask (N bytes)][expected (N bytes)]
 function encodeCompValue(shift: number, mask: string, expected: string): Hex {

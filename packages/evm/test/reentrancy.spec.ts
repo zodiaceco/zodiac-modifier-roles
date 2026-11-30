@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import {
   decodeFunctionResult,
   encodeFunctionData,
@@ -10,10 +10,10 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
-import { ExecutionOptions, maxUint64 } from "./utils.js";
-import { createSetup } from "./setup.js";
-import { ENTRYPOINTS, encodeEntrypoint } from "./roleTx.js";
-import type { Entrypoint } from "./roleTx.js";
+import { ExecutionOptions, maxUint64 } from "./utils.ts";
+import { createSetup } from "./setup.ts";
+import { ENTRYPOINTS, encodeEntrypoint } from "./roleTx.ts";
+import type { Entrypoint } from "./roleTx.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

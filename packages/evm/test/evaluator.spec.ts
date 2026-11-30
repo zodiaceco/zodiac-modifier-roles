@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { network } from "hardhat";
+import { network } from "./network.ts";
 import {
   encodeFunctionData,
   getAddress,
@@ -24,10 +24,10 @@ import {
   flattenCondition,
   Operator,
   packConditions,
-} from "./utils.js";
-import { createSetup } from "./setup.js";
-import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "./roleTx.js";
-import type { Entrypoint } from "./roleTx.js";
+} from "./utils.ts";
+import { createSetup } from "./setup.ts";
+import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "./roleTx.ts";
+import type { Entrypoint } from "./roleTx.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
@@ -322,7 +322,7 @@ describe("Core / Evaluator split", () => {
       // is listed with its arguments, which are also those of the event it
       // emits.
       const BUFFER = "0x00" as const;
-      const PACKED = [
+      const SETTERS = [
         {
           name: "allowTarget",
           run: ({ roles, roleKey, testContractAddress }: Ctx) => {
@@ -372,7 +372,7 @@ describe("Core / Evaluator split", () => {
         },
       ] as const;
 
-      for (const { name, run } of PACKED)
+      for (const { name, run } of SETTERS)
         it(`${name} stores the buffer without calling the Evaluator`, async () => {
           const ctx = await loadFixture(setupWithRevertingEvaluator);
 
