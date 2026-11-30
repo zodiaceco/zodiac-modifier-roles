@@ -16,7 +16,6 @@
     "test": "bun run --filter '*' test",
     "build:evm": "bun run --filter @gnosis-guild/zodiac-core-modifier-roles build",
     "build:app": "bun run --filter zodiac-roles-app dist",
-    "build:docs": "bun run --filter zodiac-roles-docs dist",
     "dev": "bun run --filter '*' dev",
     "fmt": "bun run --filter './packages/*' fmt",
     "fmt:check": "bun run --filter './packages/*' fmt:check"

@@ -58,7 +58,11 @@ This monorepo uses [Bun](https://bun.sh) workspaces and is comprised of:
 
 - **evm**: the Roles v3 smart contracts, with tests and the formal verification (`packages/evm/formal`)
 - **app**: a webapp for viewing roles, https://roles.gnosisguild.org (uses the published `zodiac-roles-sdk` 4.x)
-- **docs**: the documentation page, https://docs.roles.gnosisguild.org
+
+### Docs
+
+- [Roles v3 preview](https://docs.zodiac.eco/developers/roles/v3) in the Zodiac docs
+- [Condition tree integrity](packages/evm/specs/integrity.md): the rules a condition tree must follow to be stored
 
 ### Audits
 
