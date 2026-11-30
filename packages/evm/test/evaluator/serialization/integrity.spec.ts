@@ -10,7 +10,11 @@ import { network } from "../../network.ts";
 import type { Hex } from "viem";
 
 import { createSetup, type EvaluatorContract } from "../../setup.ts";
-import { Encoding as E, Operator as O, type ConditionFlat } from "../../utils.ts";
+import {
+  Encoding as E,
+  Operator as O,
+  type ConditionFlat,
+} from "../../utils.ts";
 
 const connection = await network.create();
 const { deployEvaluator } = createSetup(connection);

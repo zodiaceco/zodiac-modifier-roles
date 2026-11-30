@@ -3,7 +3,7 @@
  * prerequisite singleton libraries and periphery contracts), without
  * persisting metadata. Deployments that already exist are skipped.
  *
- * Usage: yarn deploy:mastercopy <network | rpc url>
+ * Usage: bun run deploy:mastercopy <network | rpc url>
  */
 import {
   deployFactories,

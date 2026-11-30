@@ -5,7 +5,11 @@ import { encodeAbiParameters, pad, parseAbiParameters } from "viem";
 import type { Hex } from "viem";
 
 import { linkIntegrity } from "../../setup.ts";
-import { Encoding as E, Operator as O, type ConditionFlat } from "../../utils.ts";
+import {
+  Encoding as E,
+  Operator as O,
+  type ConditionFlat,
+} from "../../utils.ts";
 
 const connection = await network.create();
 const { viem } = connection;

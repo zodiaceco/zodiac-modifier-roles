@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { Preset } from "zodiac-roles-sdk/annotations"
 import { DiffFlag } from "../types"
 import { diffPermissions, diffPresets } from "./diff"

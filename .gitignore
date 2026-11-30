@@ -5,11 +5,7 @@
 **/.env
 **/.history
 
-.yarn/cache
-.yarn/install-state.gz
-
 # Mastercopy deployment metadata is managed outside this repository.
 **/mastercopy.json
 **/mastercopies.json
 
-.turbo

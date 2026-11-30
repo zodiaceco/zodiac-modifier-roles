@@ -47,14 +47,14 @@ The production **Roles v2** contracts, their addresses and the chains they are d
 ### Development environment setup
 
 1. For each package where a `.env.sample` file is present (`packages/evm`), copy it to a `.env` file at the same location and fill in your keys.
-2. From the repo root run `yarn`
-3. From the repo root run `yarn build`
+2. From the repo root run `bun install`
+3. From the repo root run `bun run build`
 
 After that, you can start working on the different packages.
 
 ### Packages
 
-This monorepo uses [yarn workspaces](https://yarnpkg.com/features/workspaces) and is comprised of:
+This monorepo uses [Bun](https://bun.sh) workspaces and is comprised of:
 
 - **evm**: the Roles v3 smart contracts, with tests and the formal verification (`packages/evm/formal`)
 - **app**: a webapp for viewing roles, https://roles.gnosisguild.org (uses the published `zodiac-roles-sdk` 4.x)

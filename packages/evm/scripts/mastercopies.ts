@@ -48,7 +48,7 @@ const buildInfoPath = join(
 
 export function readBuildInfo(): BuildInfo {
   if (!existsSync(buildInfoPath)) {
-    throw new Error("No build/build-info.json: run `yarn build` first");
+    throw new Error("No build/build-info.json: run `bun run build` first");
   }
   return JSON.parse(readFileSync(buildInfoPath, "utf8"));
 }

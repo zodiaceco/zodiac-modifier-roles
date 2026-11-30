@@ -3,7 +3,7 @@
  * prerequisite singleton libraries and periphery contracts) on the network's
  * explorer, from the solc build in `build/build-info.json`.
  *
- * Usage: ETHERSCAN_API_KEY=… yarn verify:mastercopy <network | rpc url>
+ * Usage: ETHERSCAN_API_KEY=… bun run verify:mastercopy <network | rpc url>
  */
 import { verifyMastercopy } from "@gnosis-guild/zodiac-core/tooling";
 

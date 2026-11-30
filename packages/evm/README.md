@@ -2,12 +2,12 @@
 
 ## Development
 
-Requires Node 24 and [anvil](https://getfoundry.sh) (`foundryup`).
+Requires [Bun](https://bun.sh) and [anvil](https://getfoundry.sh) (`foundryup`).
 
 ```bash
-yarn build         # Compile contracts with solc-js into build/
-yarn test          # Run tests, each file on its own anvil chain
-yarn check:types   # Typecheck scripts and tests
+bun run build         # Compile contracts with solc-js into build/
+bun run test          # Run tests in parallel, each file on its own anvil chain
+bun run check:types   # Typecheck scripts and tests
 ```
 
 Contracts compile with solc-js (`scripts/compile.ts`), which writes typed
@@ -18,14 +18,14 @@ artifacts for the tests (`build/contracts.ts`), the ABIs the package exports
 ### Mastercopies
 
 ```bash
-yarn deploy:mastercopy <network | rpc url>
-yarn verify:mastercopy <network | rpc url>
+bun run deploy:mastercopy <network | rpc url>
+bun run verify:mastercopy <network | rpc url>
 ```
 
 Networks: arbitrum, base, gnosis, mainnet, optimism, sepolia (see
 `scripts/network.ts`). The deployer is `PK`, or else the first account of
 `MNEMONIC`; mainnet and sepolia need `INFURA_KEY`, and verification needs
-`ETHERSCAN_API_KEY`. They are read from the environment or `.env`.
+`ETHERSCAN_API_KEY`. They are read from the environment or `.env`, which Bun loads.
 
 ## Concepts
 

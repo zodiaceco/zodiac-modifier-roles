@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { after } from "node:test";
 import { encodePacked, isAddressEqual, parseEventLogs } from "viem";
 import type { Abi, Address, Hex } from "viem";
 import { network, type Connection, type ContractOf } from "./network.ts";
@@ -210,22 +209,10 @@ export function flattenCondition(root: Condition): ConditionFlat[] {
   return result;
 }
 
+// One chain for the whole run, stopped when the process exits.
 let packer:
   | Promise<{ connection: Connection; evaluator: EvaluatorContract }>
   | undefined;
-
-after(async () => {
-  const pending = packer;
-  packer = undefined;
-  if (pending) {
-    try {
-      const { connection } = await pending;
-      await connection.close();
-    } catch {
-      // initialization failed; nothing to close
-    }
-  }
-});
 
 /**
  * Validates and packs conditions with `Evaluator.pack`, for the `allow*`

@@ -12,30 +12,22 @@
     "./contracts/*": "./contracts/*"
   },
   "scripts": {
-    "build": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts",
+    "build": "bun scripts/compile.ts",
     "clean": "rm -rf build",
-    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts && node --experimental-transform-types --disable-warning=ExperimentalWarning --test \"test/**/*.spec.ts\"",
-    "check:types": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/compile.ts && tsc --noEmit",
-    "deploy:mastercopy": "node --experimental-transform-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/deploy-mastercopy.ts",
-    "verify:mastercopy": "node --experimental-transform-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/verify-mastercopy.ts",
-    "fmt": "yarn fmt:sol && yarn fmt:ts",
-    "fmt:sol": "prettier \"contracts/**/*.sol\" -w",
-    "fmt:ts": "prettier \"(scripts|test)/**/*.ts\" -w",
-    "prepack": "yarn build"
+    "test": "bun scripts/compile.ts && bun test --parallel",
+    "check:types": "bun scripts/compile.ts && tsc --noEmit",
+    "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
+    "fmt": "prettier \"contracts/**/*.sol\" \"{scripts,test}/**/*.ts\" -w",
+    "prepack": "bun run build"
   },
   "devDependencies": {
     "@gnosis-guild/zodiac-core": "4.3.1",
-    "@types/node": "^24.19.2",
+    "@types/bun": "^1.4.5",
     "prettier": "^3.7.4",
     "prettier-plugin-solidity": "^1.4.3",
     "solc": "0.8.38",
     "typescript": "7.0.2",
     "viem": "^2.47.6"
-  },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
-  },
-  "engines": {
-    "node": ">=24.0.0"
   }
 }

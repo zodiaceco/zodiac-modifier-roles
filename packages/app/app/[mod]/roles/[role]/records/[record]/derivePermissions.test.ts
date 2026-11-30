@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { derivePermissionFromCall } from "./derivePermissions"
 import { c, Operator } from "zodiac-roles-sdk"
 import { encodeFunctionData, parseAbiItem } from "viem"
@@ -13,7 +13,9 @@ describe("derivePermissionFromCall", () => {
     })
 
     expect(permission.targetAddress).toEqual(swap1EthForUsdc.to)
-    expect(permission.selector).toEqual(swap1EthForUsdc.data.slice(0, 10))
+    expect(permission.selector).toEqual(
+      swap1EthForUsdc.data.slice(0, 10) as `0x${string}`
+    )
     expect(permission.delegatecall).toBeFalsy()
     expect(permission.condition).toEqual(
       c.calldataMatches(
