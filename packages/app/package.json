@@ -9,8 +9,8 @@
     "dist": "next build",
     "start": "next start",
     "test": "bun test",
-    "prettier": "prettier --write .",
-    "prettier:check": "prettier --check ."
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
   },
   "dependencies": {
     "@epic-web/invariant": "^1.0.0",
@@ -46,7 +46,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "19.0.12",
     "@types/react-dom": "19.0.4",
-    "prettier": "^3.7.4",
+    "prettier": "catalog:",
     "typescript": "^5.9.3"
   }
 }

@@ -18,14 +18,15 @@
     "check:types": "bun scripts/compile.ts && tsc --noEmit",
     "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
     "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
-    "fmt": "prettier \"contracts/**/*.sol\" \"{scripts,test}/**/*.ts\" -w",
-    "prepack": "bun run build"
+    "prepack": "bun run build",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
   },
   "devDependencies": {
     "@gnosis-guild/zodiac-core": "4.3.1",
     "@types/bun": "^1.4.5",
-    "prettier": "^3.7.4",
-    "prettier-plugin-solidity": "^1.4.3",
+    "prettier": "catalog:",
+    "prettier-plugin-solidity": "catalog:",
     "solc": "0.8.38",
     "typescript": "7.0.2",
     "viem": "^2.47.6"

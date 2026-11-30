@@ -86,6 +86,6 @@ See `LICENSE.md` for full terms.
 #### Summary
 
 | Component Type | License Now | License After 2030-03-01 |
-|----------------|-------------|---------------------------|
-| Contracts | BUSL-1.1 | LGPL-3.0-or-later |
-| App | BUSL-1.1 | LGPL-3.0-or-later |
+| -------------- | ----------- | ------------------------ |
+| Contracts      | BUSL-1.1    | LGPL-3.0-or-later        |
+| App            | BUSL-1.1    | LGPL-3.0-or-later        |

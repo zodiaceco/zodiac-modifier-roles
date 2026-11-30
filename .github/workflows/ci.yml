@@ -11,6 +11,6 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
 
-      - run: bun run --filter zodiac-roles-app prettier:check
+      - run: bun run fmt:check
       - uses: foundry-rs/foundry-toolchain@v1.9.2
       - run: bun run test

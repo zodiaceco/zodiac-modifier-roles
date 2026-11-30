@@ -14,7 +14,7 @@ const ConditionTree: React.FC<Props & TreeProps> = ({ condition, ...rest }) => {
   const recursivelyRender = (
     condition: Condition,
     path = "0",
-    abiPath = "0"
+    abiPath = "0",
   ) => {
     const isNotPlucking = condition.paramType === Encoding.None;
     return (
@@ -27,8 +27,8 @@ const ConditionTree: React.FC<Props & TreeProps> = ({ condition, ...rest }) => {
           recursivelyRender(
             child,
             path + "." + index,
-            isNotPlucking ? abiPath : abiPath + "." + index
-          )
+            isNotPlucking ? abiPath : abiPath + "." + index,
+          ),
         )}
       </Node>
     );
@@ -54,7 +54,7 @@ const ConditionHead: React.FC<{ condition: Condition }> = ({ condition }) => (
 export const gatherNodeIds = (
   condition: Condition,
   path = "0",
-  abiPath = "0"
+  abiPath = "0",
 ): string[] => {
   const isNotPlucking = condition.paramType === Encoding.None;
   return [
@@ -63,8 +63,8 @@ export const gatherNodeIds = (
       gatherNodeIds(
         child,
         path + "." + index,
-        isNotPlucking ? abiPath : abiPath + "." + index
-      )
+        isNotPlucking ? abiPath : abiPath + "." + index,
+      ),
     ) ?? []),
   ];
 };

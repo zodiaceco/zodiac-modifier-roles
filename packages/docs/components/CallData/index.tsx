@@ -16,7 +16,7 @@ const CallData: React.FC<Props> = ({
   invalid = [],
 }) => {
   const words = [...Array(Math.ceil((data.length - 10) / 64))].map((_, i) =>
-    data.slice(10 + i * 64, 10 + (i + 1) * 64)
+    data.slice(10 + i * 64, 10 + (i + 1) * 64),
   );
 
   return (

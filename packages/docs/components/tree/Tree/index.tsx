@@ -75,7 +75,7 @@ type NodeChildren =
 
 const deepMapChildrenProps = (
   children: NodeChildren,
-  mapProps: (props: NodeProps) => NodeProps
+  mapProps: (props: NodeProps) => NodeProps,
 ): React.ReactElement<any>[] | undefined =>
   React.Children.map(
     children,
@@ -86,7 +86,7 @@ const deepMapChildrenProps = (
         children:
           child.props.children &&
           deepMapChildrenProps(child.props.children as NodeChildren, mapProps),
-      })
+      }),
   );
 
 export const useTreeState = ({
@@ -115,7 +115,7 @@ export const useTreeState = ({
       setExpanded((expanded) =>
         expanded.includes(id)
           ? expanded.filter((exId) => exId !== id)
-          : [...expanded, id]
+          : [...expanded, id],
       );
     },
     onHighlight: (id: string) => {

@@ -19,8 +19,8 @@ export const BalancerSwapExample = () => {
 
   const callDataHighlight = Object.fromEntries(
     Object.entries(treeState.highlight || {}).flatMap(
-      ([id, color]) => wordsByNodeId[id]?.map((word) => [word, color]) || []
-    )
+      ([id, color]) => wordsByNodeId[id]?.map((word) => [word, color]) || [],
+    ),
   );
 
   const [activeTab, setActiveTab] = useState(0);

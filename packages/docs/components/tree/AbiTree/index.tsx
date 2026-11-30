@@ -11,7 +11,7 @@ interface Props {
 const AbiTree: React.FC<Props & TreeProps> = ({ inputs, ...rest }) => {
   const recursivelyRenderComponents = (
     inputs: readonly ParamType[] | null,
-    pathPrefix = ""
+    pathPrefix = "",
   ) =>
     inputs?.map((input, index) => {
       const id = pathPrefix + index;
@@ -19,7 +19,7 @@ const AbiTree: React.FC<Props & TreeProps> = ({ inputs, ...rest }) => {
         <Node key={id} id={id} head={<AbiNodeHead input={input} />}>
           {recursivelyRenderComponents(
             input.arrayChildren ? [input.arrayChildren] : input.components,
-            id + "."
+            id + ".",
           )}
         </Node>
       );
