@@ -1,5 +1,4 @@
-// Compiler version and settings the contracts are built with. Shared with
-// packages/integration-tests, which compiles the same sources.
+// Compiler version and settings the contracts are built with.
 export const compiler = {
   version: "0.8.38",
   settings: {

@@ -38,7 +38,7 @@ A single Roles Modifier permission targets a function by its 4-byte selector.
 But a Safe may want to sign multiple unrelated EIP-712 layouts (e.g. CowSwap orders _and_ Permit2 approvals) under different conditions.
 
 To allow this, `SignTypedMessageLib` accepts `signTypedMessage` calls under any selector via a Solidity `fallback`.
-The SDK derives a selector deterministically from the EIP-712 type definition (the keccak hash of its encoded type tree, truncated to 4 bytes), so each distinct typed-data layout gets its own permission entry.
+By convention, the selector is derived deterministically from the EIP-712 type definition (the keccak hash of its encoded type tree, truncated to 4 bytes), so each distinct typed-data layout gets its own permission entry.
 Two permissions for two layouts coexist without conflict.
 
 ### Type integrity
@@ -53,7 +53,7 @@ To prevent this, the scoped condition pins `types` to an exact value so only the
 There is no domain separator and no field tree to constrain — the only thing a permission can meaningfully match against is the message text itself.
 
 The `personalSign(bytes)` entry point handles the EIP-191 wrapping internally, so the scoped condition operates on the raw message bytes.
-The SDK's prefix scoping uses a [bitmask](/general/conditions#bitmask) condition that requires the message to start with a given string.
+Prefix scoping uses a [bitmask](/general/conditions#bitmask) condition that requires the message to start with a given string.
 
 This is enough for most real-world use cases:
 
@@ -78,7 +78,3 @@ Scope signing permissions as tightly as execution permissions:
 `personalSign` cannot produce an EIP-712 signature: the EIP-191 prefix makes its hash differ from every EIP-712 digest.
 
 Other ways to make the Safe's EIP-1271 check accept something are calls to the Safe itself (its owners, modules and fallback handler decide the check) and `approveHash` / `execTransaction` on Safes it owns.
-
-## SDK
-
-For code examples covering both flows — defining permissions and producing the signing transaction calldata — see the [SDK signing reference](/sdk/signing).

@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **This repository hosts Roles v3, which is not yet released for production.** The contracts, the `zodiac-roles-sdk` in `packages/sdk` and the docs here may change in breaking ways.
+> **This repository hosts Roles v3, which is not yet released for production.** The contracts and the docs here may change in breaking ways.
 >
 > **Roles v2**, the version in production today, and its tooling (including the `zodiac-roles-sdk` 4.x releases on npm) live at **[zodiaceco/zodiac-modifier-roles-v2](https://github.com/zodiaceco/zodiac-modifier-roles-v2)**.
 
@@ -58,10 +58,8 @@ After that, you can start working on the different packages.
 This monorepo uses [yarn workspaces](https://yarnpkg.com/features/workspaces) and is comprised of:
 
 - **evm**: the Roles v3 smart contracts, with tests and the formal verification (`packages/evm/formal`)
-- **sdk**: a TypeScript SDK for managing roles, `zodiac-roles-sdk` (the v3 version is unreleased; the published 4.x releases come from [zodiac-modifier-roles-v2](https://github.com/zodiaceco/zodiac-modifier-roles-v2))
 - **app**: a webapp for viewing roles, https://roles.gnosisguild.org (uses the published `zodiac-roles-sdk` 4.x)
 - **docs**: the documentation page, https://docs.roles.gnosisguild.org
-- **integration-tests**: tests of the contracts together with the SDK, currently for message signing (`personal_sign`, EIP-712)
 
 ### Audits
 
@@ -73,7 +71,7 @@ All contracts are WITHOUT ANY WARRANTY; without even the implied warranty of MER
 
 ### License
 
-This repository is dual-licensed as follows:
+This repository is licensed as follows:
 
 #### Contracts and App
 
@@ -86,20 +84,9 @@ See `LICENSE.md` for full terms.
 
 ---
 
-### SDK and Developer Tooling
-
-The SDK included in this repository is licensed under the **GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later)** and is available under open-source terms immediately.
-
-These components are not subject to the BUSL restrictions.
-
-The SDK package includes its own LICENSE file.
-
----
-
 #### Summary
 
 | Component Type | License Now | License After 2030-03-01 |
 |----------------|-------------|---------------------------|
 | Contracts | BUSL-1.1 | LGPL-3.0-or-later |
 | App | BUSL-1.1 | LGPL-3.0-or-later |
-| SDK  | LGPL-3.0-or-later | LGPL-3.0-or-later |

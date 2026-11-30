@@ -56,7 +56,7 @@ contract MockPackerUnpacker is IEvaluatorError {
         return Packer.pack(conditions);
     }
 
-    /// @dev Without Integrity, as the SDK packs for the `...Packed` setters.
+    /// @dev Without Integrity, as the `...Packed` setters accept.
     function packUnchecked(
         ConditionFlat[] memory conditions
     ) public pure returns (bytes memory) {

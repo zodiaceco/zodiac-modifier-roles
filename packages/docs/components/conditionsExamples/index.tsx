@@ -1,5 +1,5 @@
 "use client";
-import { Encoding, Condition, Operator } from "zodiac-roles-sdk";
+import { Encoding, Condition, Operator } from "@/components/conditions";
 import AbiTree from "@/components/tree/AbiTree";
 import ConditionTree, { gatherNodeIds } from "@/components/tree/ConditionTree";
 import clsx from "clsx";

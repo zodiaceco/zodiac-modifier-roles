@@ -7,13 +7,10 @@ import {
   parseAbi,
   parseAbiParameters,
   toFunctionSelector,
-  toHex,
 } from "viem";
 import type { Abi, AbiFunction, Hex } from "viem";
 
-import { toFlatNodes } from "../../../sdk/src/main/condition/checkStored.js";
-import { packConditions as sdkPackConditions } from "../../../sdk/src/main/condition/packConditions.js";
-import { createSetup } from "../setup.js";
+import { createSetup, packConditionsUnchecked } from "../setup.js";
 import {
   ConditionViolationStatus,
   Encoding,
@@ -77,7 +74,7 @@ async function runCase(c: MatrixCase) {
 
   const flat = flattenCondition(c.condition);
   const packed = c.rawPack
-    ? toHex(sdkPackConditions(toFlatNodes(flat as any)))
+    ? await packConditionsUnchecked(viem, flat)
     : await packConditions(roles, flat);
 
   await roles.write.allowFunctionPacked([
@@ -202,10 +199,7 @@ describe("AbiLocation", () => {
           eq(
             Encoding.Tuple,
             enc(["(uint256,bytes)"], [[42, enc(["uint256"], [777])]]),
-            [
-              pass(Encoding.Static),
-              pass(Encoding.AbiEncoded),
-            ],
+            [pass(Encoding.Static), pass(Encoding.AbiEncoded)],
           ),
         ]),
         valid: [[42, enc(["uint256"], [777])]],

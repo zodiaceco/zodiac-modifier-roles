@@ -12,9 +12,6 @@ const meta: MetaRecord = {
   general: {
     title: "General Concepts",
   },
-  sdk: {
-    title: "SDK",
-  },
   tutorials: {
     title: "Tutorials",
   },

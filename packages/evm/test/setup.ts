@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { encodeFunctionData, parseAbi, toFunctionSelector, toHex } from "viem";
-import type { Abi, AbiFunction, Address } from "viem";
+import type { Abi, AbiFunction, Address, Hex } from "viem";
 import type { NetworkConnection } from "hardhat/types/network";
 import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
 
@@ -32,6 +32,22 @@ type InvokeOptions = { value?: bigint | number; operation?: number };
 export async function linkIntegrity(viem: NetworkConnection["viem"]) {
   const integrity = await viem.deployContract("Integrity");
   return { libraries: { Integrity: integrity.address } };
+}
+
+/**
+ * Packs conditions as `packConditions` does, but without Integrity, for the
+ * `...Packed` setters: covers how trees that Integrity rejects are read.
+ */
+export async function packConditionsUnchecked(
+  viem: NetworkConnection["viem"],
+  conditions: ConditionFlat[],
+): Promise<Hex> {
+  const mock = await viem.deployContract(
+    "MockPackerUnpacker",
+    [],
+    await linkIntegrity(viem),
+  );
+  return mock.read.packUnchecked([conditions]);
 }
 
 export function createSetup({ viem, provider }: NetworkConnection) {

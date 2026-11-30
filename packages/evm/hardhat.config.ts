@@ -1,6 +1,4 @@
 import { existsSync } from "node:fs";
-// Needed so Hardhat tests importing extensionless CJS/TS files from packages/sdk/src resolve.
-import { register as registerTsxCjs } from "tsx/cjs/api";
 import { defineConfig } from "hardhat/config";
 import hardhatNetworkHelpers from "@nomicfoundation/hardhat-network-helpers";
 import hardhatNodeTestRunner from "@nomicfoundation/hardhat-node-test-runner";
@@ -11,7 +9,6 @@ import { compiler } from "./solidity.config.js";
 import deployMastercopy from "./tasks/deploy-mastercopy.js";
 import verifyMastercopy from "./tasks/verify-mastercopy.js";
 
-registerTsxCjs();
 if (existsSync(".env")) process.loadEnvFile();
 
 const { INFURA_KEY, PK, MNEMONIC } = process.env;

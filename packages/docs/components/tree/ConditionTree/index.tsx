@@ -1,5 +1,5 @@
 import React from "react";
-import { Encoding, Condition, Operator } from "zodiac-roles-sdk";
+import { Encoding, Condition, Operator } from "@/components/conditions";
 import styles from "./styles.module.css";
 import Tree, { TreeProps } from "../Tree";
 import Node from "../Node/index";

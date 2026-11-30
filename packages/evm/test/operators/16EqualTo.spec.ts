@@ -7,7 +7,6 @@ import {
   parseAbi,
   parseAbiParameters,
   toFunctionSelector,
-  toHex,
   zeroHash,
   type Address,
   type Hex,
@@ -15,9 +14,7 @@ import {
 
 import { network } from "hardhat";
 
-import { toFlatNodes } from "../../../sdk/src/main/condition/checkStored.js";
-import { packConditions } from "../../../sdk/src/main/condition/packConditions.js";
-import { createSetup } from "../setup.js";
+import { createSetup, packConditionsUnchecked } from "../setup.js";
 import {
   Encoding,
   Operator,
@@ -3745,47 +3742,45 @@ describe("Operator - EqualTo", () => {
       const targetTuple: [bigint, bigint] = [100n, 200n];
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Tuple,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(
-                parseAbiParameters("(uint256,uint256)"),
-                [targetTuple],
-              ),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.Static,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.None,
-                      operator: Operator.Pass,
-                    },
-                  ],
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.Pass,
-                },
-              ],
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Tuple,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(
+              parseAbiParameters("(uint256,uint256)"),
+              [targetTuple],
+            ),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.None,
+                    operator: Operator.Pass,
+                  },
+                ],
+              },
+              {
+                paramType: Encoding.Static,
+                operator: Operator.Pass,
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
@@ -3832,47 +3827,45 @@ describe("Operator - EqualTo", () => {
       const targetTuple: [Hex, bigint] = ["0xdeadbeef", 42n];
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Tuple,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(
-                parseAbiParameters("(bytes,uint256)"),
-                [targetTuple],
-              ),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.None,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.Dynamic,
-                      operator: Operator.Pass,
-                    },
-                  ],
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.Pass,
-                },
-              ],
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Tuple,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(
+              parseAbiParameters("(bytes,uint256)"),
+              [targetTuple],
+            ),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.None,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.Dynamic,
+                    operator: Operator.Pass,
+                  },
+                ],
+              },
+              {
+                paramType: Encoding.Static,
+                operator: Operator.Pass,
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
@@ -3960,42 +3953,40 @@ describe("Operator - EqualTo", () => {
       const targetArray = [10n, 20n, 30n];
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("uint256[]"), [
-                targetArray,
-              ]),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.None,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.Static,
-                      operator: Operator.Pass,
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Array,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(parseAbiParameters("uint256[]"), [
+              targetArray,
+            ]),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.None,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.Pass,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
@@ -4045,53 +4036,51 @@ describe("Operator - EqualTo", () => {
       ];
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(
-                parseAbiParameters("(bytes,uint256)[]"),
-                [targetArray],
-              ),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.None,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.Tuple,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Dynamic,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Array,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(
+              parseAbiParameters("(bytes,uint256)[]"),
+              [targetArray],
+            ),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.None,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.Tuple,
+                    operator: Operator.Pass,
+                    children: [
+                      {
+                        paramType: Encoding.Dynamic,
+                        operator: Operator.Pass,
+                      },
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
@@ -4156,52 +4145,50 @@ describe("Operator - EqualTo", () => {
       const targetArray = [innerEncoded1, innerEncoded2];
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("bytes[]"), [
-                targetArray,
-              ]),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.Dynamic,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.AbiEncoded,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Array,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(parseAbiParameters("bytes[]"), [
+              targetArray,
+            ]),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.Dynamic,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.AbiEncoded,
+                    operator: Operator.Pass,
+                    children: [
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
@@ -4345,56 +4332,54 @@ describe("Operator - EqualTo", () => {
       const targetDynamic = 777n;
 
       // Integrity rejects this tree: packed without it, to cover how it is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("bytes[]"), [
-                targetArray,
-              ]),
-              children: [
-                {
-                  paramType: Encoding.None,
-                  operator: Operator.And,
-                  children: [
-                    {
-                      paramType: Encoding.Dynamic,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.AbiEncoded,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Dynamic,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-            },
-          ],
-        }) as any,
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Array,
+            operator: Operator.EqualTo,
+            compValue: encodeAbiParameters(parseAbiParameters("bytes[]"), [
+              targetArray,
+            ]),
+            children: [
+              {
+                paramType: Encoding.None,
+                operator: Operator.And,
+                children: [
+                  {
+                    paramType: Encoding.Dynamic,
+                    operator: Operator.Pass,
+                  },
+                  {
+                    paramType: Encoding.AbiEncoded,
+                    operator: Operator.Pass,
+                    children: [
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                      {
+                        paramType: Encoding.Dynamic,
+                        operator: Operator.Pass,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            paramType: Encoding.Static,
+            operator: Operator.Pass,
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 

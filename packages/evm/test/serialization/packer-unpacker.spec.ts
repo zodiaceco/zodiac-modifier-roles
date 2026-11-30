@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { network } from "hardhat";
-import { encodeAbiParameters, pad, parseAbiParameters, toHex } from "viem";
+import { encodeAbiParameters, pad, parseAbiParameters } from "viem";
 import type { Hex } from "viem";
 import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 import type { ArtifactMap } from "hardhat/types/artifacts";
 
-import { toFlatNodes } from "../../../sdk/src/main/condition/checkStored.js";
-import { packConditions } from "../../../sdk/src/main/condition/packConditions.js";
 import { linkIntegrity } from "../setup.js";
 import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.js";
 
@@ -170,9 +168,6 @@ describe("ConditionPacker / ConditionUnpacker", () => {
     await connection.close();
   });
 
-  const sdkPack = (root: N) =>
-    toHex(packConditions(toFlatNodes(flatten(root))));
-
   async function unpack(buffer: Hex) {
     const [nodes, slots] = await mock.read.unpack([buffer]);
     return {
@@ -197,10 +192,9 @@ describe("ConditionPacker / ConditionUnpacker", () => {
     return nodes;
   };
 
-  /** Packs and unpacks on chain, checking both references. */
+  /** Packs and unpacks on chain, checking against the model. */
   async function roundtrip(root: N) {
     const packed = await mock.read.packUnchecked([flatten(root)]);
-    assert.equal(packed, sdkPack(root), "buffer, against the SDK packer");
     return { packed, nodes: await expectUnpacked(packed, root) };
   }
 
@@ -502,7 +496,7 @@ describe("ConditionPacker / ConditionUnpacker", () => {
       return node(paramType, operator, compValue, children);
     };
 
-    it("300 trees pack like the SDK packer and unpack to the model", async () => {
+    it("300 trees unpack to the model", async () => {
       for (let i = 0; i < 300; i++) {
         await roundtrip(randomTree(3));
       }

@@ -12,9 +12,7 @@ import {
   type Hex,
 } from "viem";
 
-import { toFlatNodes } from "../../../sdk/src/main/condition/checkStored.js";
-import { packConditions } from "../../../sdk/src/main/condition/packConditions.js";
-import { createSetup } from "../setup.js";
+import { createSetup, packConditionsUnchecked } from "../setup.js";
 import {
   Encoding,
   Operator,
@@ -436,38 +434,36 @@ describe("Operator - Slice", () => {
 
       // Integrity rejects a Slice of a Slice: packed without it, to cover how it
       // is read
-      const flat = toFlatNodes(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.Slice,
-              compValue: encodeCompValue(1, 6),
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.Slice,
-                  compValue: encodeCompValue(0, 4),
-                  children: [
-                    {
-                      paramType: Encoding.Static,
-                      operator: Operator.Bitmask,
-                      compValue: "0x0000ffffffffdeadbeef",
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        }),
-      );
+      const flat = flattenCondition({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        children: [
+          {
+            paramType: Encoding.Dynamic,
+            operator: Operator.Slice,
+            compValue: encodeCompValue(1, 6),
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.Slice,
+                compValue: encodeCompValue(0, 4),
+                children: [
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.Bitmask,
+                    compValue: "0x0000ffffffffdeadbeef",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
       await roles.write.allowFunctionPacked([
         roleKey,
         testContractAddress,
         selector,
-        toHex(packConditions(flat)),
+        await packConditionsUnchecked(viem, flat),
         ExecutionOptions.Both,
       ]);
 
