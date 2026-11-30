@@ -57,7 +57,6 @@ After that, you can start working on the different packages.
 This monorepo uses [Bun](https://bun.sh) workspaces and is comprised of:
 
 - **evm**: the Roles v3 smart contracts, with tests and the formal verification (`packages/evm/formal`)
-- **app**: a webapp for viewing roles, https://roles.gnosisguild.org (uses the published `zodiac-roles-sdk` 4.x)
 
 ### Docs
 
@@ -76,9 +75,9 @@ All contracts are WITHOUT ANY WARRANTY; without even the implied warranty of MER
 
 This repository is licensed as follows:
 
-#### Contracts and App
+#### Contracts
 
-All smart contracts and the web app in this repository are licensed under the **Business Source License 1.1 (BUSL-1.1)**.
+All smart contracts in this repository are licensed under the **Business Source License 1.1 (BUSL-1.1)**.
 
 - Production use is restricted until **March 1, 2030**.
 - On that date, these components will automatically convert to **LGPL-3.0-or-later**.
@@ -92,4 +91,3 @@ See `LICENSE.md` for full terms.
 | Component Type | License Now | License After 2030-03-01 |
 | -------------- | ----------- | ------------------------ |
 | Contracts      | BUSL-1.1    | LGPL-3.0-or-later        |
-| App            | BUSL-1.1    | LGPL-3.0-or-later        |

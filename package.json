@@ -15,7 +15,6 @@
     "build": "bun run --filter '*' build",
     "test": "bun run --filter '*' test",
     "build:evm": "bun run --filter @gnosis-guild/zodiac-core-modifier-roles build",
-    "build:app": "bun run --filter zodiac-roles-app dist",
     "dev": "bun run --filter '*' dev",
     "fmt": "bun run --filter './packages/*' fmt",
     "fmt:check": "bun run --filter './packages/*' fmt:check"
@@ -26,9 +25,5 @@
   },
   "author": "",
   "license": "LGPL-3.0+",
-  "packageManager": "bun@1.4.5",
-  "overrides": {
-    "@types/react": "19.0.12",
-    "@types/react-dom": "19.0.4"
-  }
+  "packageManager": "bun@1.4.5"
 }
