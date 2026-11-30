@@ -21,6 +21,7 @@ import {
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
+  packConditions,
 } from "../utils.js";
 
 const connection = await network.create();
@@ -206,19 +207,21 @@ describe("Operator - EqualTo", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("string"), [
-                largeString,
-              ]),
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Dynamic,
+                operator: Operator.EqualTo,
+                compValue: encodeAbiParameters(parseAbiParameters("string"), [
+                  largeString,
+                ]),
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -285,19 +288,21 @@ describe("Operator - EqualTo", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("string"), [
-                largeString,
-              ]),
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Dynamic,
+                operator: Operator.EqualTo,
+                compValue: encodeAbiParameters(parseAbiParameters("string"), [
+                  largeString,
+                ]),
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -511,26 +516,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -564,26 +571,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("address[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("address[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -617,26 +626,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("bytes32[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("bytes32[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -667,26 +678,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -717,26 +730,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("address[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("address[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -767,26 +782,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -822,26 +839,28 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.None,
         ]);
 
@@ -879,32 +898,34 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -941,32 +962,34 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("address[][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("address[][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -997,32 +1020,34 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1053,32 +1078,34 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1109,32 +1136,34 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1172,38 +1201,40 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1234,38 +1265,40 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1296,38 +1329,40 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1358,38 +1393,40 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("uint256[][][]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("uint256[][][]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1432,30 +1469,32 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1490,34 +1529,36 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address,bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address,bytes32)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1548,34 +1589,36 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(bool,uint8,int256)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(bool,uint8,int256)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1609,30 +1652,32 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1672,34 +1717,36 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address,bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address,bytes32)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1746,40 +1793,42 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("((uint256,address),bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("((uint256,address),bytes32)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1813,40 +1862,42 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,(address,uint256))"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,(address,uint256))"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1885,50 +1936,52 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("((uint256,uint256),(address,address))"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("((uint256,uint256),(address,address))"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -1962,40 +2015,42 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("((uint256,address),bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("((uint256,address),bytes32)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2043,50 +2098,52 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(((uint256,address),bytes32),uint256)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(((uint256,address),bytes32),uint256)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2125,62 +2182,64 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters(
-                    "(uint256,((address,uint256),(bool,bytes32)))",
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters(
+                      "(uint256,((address,uint256),(bool,bytes32)))",
+                    ),
+                    [targetTuple],
                   ),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2216,50 +2275,52 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(((uint256,address),bytes32),uint256)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(((uint256,address),bytes32),uint256)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2310,36 +2371,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address)[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address)[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2370,36 +2433,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address)[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address)[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2433,46 +2498,48 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("((uint256,address),bytes32)[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("((uint256,address),bytes32)[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2505,36 +2572,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256,address)[]"),
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256,address)[]"),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2575,36 +2644,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2639,40 +2710,42 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(address,uint256[],bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(address,uint256[],bytes32)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2706,36 +2779,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2769,36 +2844,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2839,36 +2916,38 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pass,
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Static,
+                          operator: Operator.Pass,
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2914,42 +2993,44 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[][],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[][],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -2985,42 +3066,44 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("((uint256,address)[])"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("((uint256,address)[])"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3057,47 +3140,49 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  [
-                    {
-                      type: "tuple[][]",
-                      components: [{ type: "uint256" }, { type: "address" }],
-                    },
-                  ],
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    [
                       {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
+                        type: "tuple[][]",
+                        components: [{ type: "uint256" }, { type: "address" }],
                       },
                     ],
-                  },
-                ],
-              },
-            ],
-          }),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3131,42 +3216,44 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[][],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[][],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3217,56 +3304,60 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(((uint256,address),uint256[]),bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters(
+                      "(((uint256,address),uint256[]),bytes32)",
+                    ),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3314,70 +3405,72 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters(
-                    "((uint256[],address[]),(bytes32,uint256)[])",
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters(
+                      "((uint256[],address[]),(bytes32,uint256)[])",
+                    ),
+                    [targetTuple],
                   ),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3414,53 +3507,55 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  [
-                    {
-                      type: "tuple[][][]",
-                      components: [{ type: "uint256" }, { type: "address" }],
-                    },
-                  ],
-                  [targetArray],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    [
                       {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Tuple,
-                            operator: Operator.Pass,
-                            children: [
-                              {
-                                paramType: Encoding.Static,
-                                operator: Operator.Pass,
-                              },
-                              {
-                                paramType: Encoding.Static,
-                                operator: Operator.Pass,
-                              },
-                            ],
-                          },
-                        ],
+                        type: "tuple[][][]",
+                        components: [{ type: "uint256" }, { type: "address" }],
                       },
                     ],
-                  },
-                ],
-              },
-            ],
-          }),
+                    [targetArray],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Tuple,
+                              operator: Operator.Pass,
+                              children: [
+                                {
+                                  paramType: Encoding.Static,
+                                  operator: Operator.Pass,
+                                },
+                                {
+                                  paramType: Encoding.Static,
+                                  operator: Operator.Pass,
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3494,48 +3589,50 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[][][],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Array,
-                            operator: Operator.Pass,
-                            children: [
-                              {
-                                paramType: Encoding.Static,
-                                operator: Operator.Pass,
-                              },
-                            ],
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[][][],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Array,
+                              operator: Operator.Pass,
+                              children: [
+                                {
+                                  paramType: Encoding.Static,
+                                  operator: Operator.Pass,
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3569,48 +3666,50 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(uint256[][][],address)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Array,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Array,
-                            operator: Operator.Pass,
-                            children: [
-                              {
-                                paramType: Encoding.Static,
-                                operator: Operator.Pass,
-                              },
-                            ],
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters("(uint256[][][],address)"),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Array,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Array,
+                              operator: Operator.Pass,
+                              children: [
+                                {
+                                  paramType: Encoding.Static,
+                                  operator: Operator.Pass,
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3649,56 +3748,60 @@ describe("Operator - EqualTo", () => {
           roleKey,
           testContractAddress,
           selector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.EqualTo,
-                compValue: encodeAbiParameters(
-                  parseAbiParameters("(((uint256,address),uint256[]),bytes32)"),
-                  [targetTuple],
-                ),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Pass,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      {
-                        paramType: Encoding.Array,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
+          await packConditions(
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Tuple,
+                  operator: Operator.EqualTo,
+                  compValue: encodeAbiParameters(
+                    parseAbiParameters(
+                      "(((uint256,address),uint256[]),bytes32)",
+                    ),
+                    [targetTuple],
+                  ),
+                  children: [
+                    {
+                      paramType: Encoding.Tuple,
+                      operator: Operator.Pass,
+                      children: [
+                        {
+                          paramType: Encoding.Tuple,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                        {
+                          paramType: Encoding.Array,
+                          operator: Operator.Pass,
+                          children: [
+                            {
+                              paramType: Encoding.Static,
+                              operator: Operator.Pass,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      paramType: Encoding.Static,
+                      operator: Operator.Pass,
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
           ExecutionOptions.Both,
         ]);
 
@@ -3776,7 +3879,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -3861,7 +3964,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -3982,7 +4085,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -4076,7 +4179,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -4184,7 +4287,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -4243,40 +4346,42 @@ describe("Operator - EqualTo", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Tuple,
-              operator: Operator.Matches,
-              children: [
-                {
-                  paramType: Encoding.Tuple,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("(uint256,uint256)"),
-                    [innerTuple],
-                  ),
-                  children: [
-                    {
-                      paramType: Encoding.Static,
-                      operator: Operator.Pass,
-                    },
-                    {
-                      paramType: Encoding.Static,
-                      operator: Operator.Pass,
-                    },
-                  ],
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.Pass,
-                },
-              ],
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Tuple,
+                operator: Operator.Matches,
+                children: [
+                  {
+                    paramType: Encoding.Tuple,
+                    operator: Operator.EqualTo,
+                    compValue: encodeAbiParameters(
+                      parseAbiParameters("(uint256,uint256)"),
+                      [innerTuple],
+                    ),
+                    children: [
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                      {
+                        paramType: Encoding.Static,
+                        operator: Operator.Pass,
+                      },
+                    ],
+                  },
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.Pass,
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -4375,7 +4480,7 @@ describe("Operator - EqualTo", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -4449,92 +4554,94 @@ describe("Operator - EqualTo", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Tuple,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(
-                parseAbiParameters(
-                  "(((uint256,address),(bytes32,uint256)),((bool,uint8),(int256,address)))",
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Tuple,
+                operator: Operator.EqualTo,
+                compValue: encodeAbiParameters(
+                  parseAbiParameters(
+                    "(((uint256,address),(bytes32,uint256)),((bool,uint8),(int256,address)))",
+                  ),
+                  [targetTuple],
                 ),
-                [targetTuple],
-              ),
-              children: [
-                {
-                  paramType: Encoding.Tuple,
-                  operator: Operator.Pass,
-                  children: [
-                    {
-                      paramType: Encoding.Tuple,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                    {
-                      paramType: Encoding.Tuple,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                  ],
-                },
-                {
-                  paramType: Encoding.Tuple,
-                  operator: Operator.Pass,
-                  children: [
-                    {
-                      paramType: Encoding.Tuple,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                    {
-                      paramType: Encoding.Tuple,
-                      operator: Operator.Pass,
-                      children: [
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                        {
-                          paramType: Encoding.Static,
-                          operator: Operator.Pass,
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        }),
+                children: [
+                  {
+                    paramType: Encoding.Tuple,
+                    operator: Operator.Pass,
+                    children: [
+                      {
+                        paramType: Encoding.Tuple,
+                        operator: Operator.Pass,
+                        children: [
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                        ],
+                      },
+                      {
+                        paramType: Encoding.Tuple,
+                        operator: Operator.Pass,
+                        children: [
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    paramType: Encoding.Tuple,
+                    operator: Operator.Pass,
+                    children: [
+                      {
+                        paramType: Encoding.Tuple,
+                        operator: Operator.Pass,
+                        children: [
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                        ],
+                      },
+                      {
+                        paramType: Encoding.Tuple,
+                        operator: Operator.Pass,
+                        children: [
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                          {
+                            paramType: Encoding.Static,
+                            operator: Operator.Pass,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -4591,35 +4698,37 @@ describe("Operator - EqualTo", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Tuple,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(
-                parseAbiParameters(
-                  "(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,address)",
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Tuple,
+                operator: Operator.EqualTo,
+                compValue: encodeAbiParameters(
+                  parseAbiParameters(
+                    "(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,address)",
+                  ),
+                  [targetTuple],
                 ),
-                [targetTuple],
-              ),
-              children: [
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-                { paramType: Encoding.Static, operator: Operator.Pass },
-              ],
-            },
-          ],
-        }),
+                children: [
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                  { paramType: Encoding.Static, operator: Operator.Pass },
+                ],
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 

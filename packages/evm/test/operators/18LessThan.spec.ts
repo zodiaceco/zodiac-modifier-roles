@@ -18,6 +18,7 @@ import {
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
+  packConditions,
 } from "../utils.js";
 
 const connection = await network.create();
@@ -145,11 +146,15 @@ describe("Operator - LessThan", () => {
       roleKey,
       testContractAddress,
       selector,
-      flattenCondition({
-        paramType: Encoding.EtherValue,
-        operator: Operator.LessThan,
-        compValue: encodeAbiParameters(parseAbiParameters("uint256"), [1000n]),
-      }),
+      await packConditions(
+        flattenCondition({
+          paramType: Encoding.EtherValue,
+          operator: Operator.LessThan,
+          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [
+            1000n,
+          ]),
+        }),
+      ),
       ExecutionOptions.Send,
     ]);
 

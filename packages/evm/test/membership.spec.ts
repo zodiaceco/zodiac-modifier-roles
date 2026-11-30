@@ -124,12 +124,7 @@ describe("Membership", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
-        ROLE_KEY,
-        testContractAddress,
-        "0x",
-        0,
-      ]);
+      await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
       await roles.write.execTransactionFromModule(
         [testContractAddress, 0n, "0x", 0],
@@ -188,12 +183,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await viem.assertions.revertWithCustomError(
           roles.write.execTransactionFromModule(
@@ -219,12 +209,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.increaseTo(start);
 
@@ -250,12 +235,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await roles.write.execTransactionFromModule(
           [testContractAddress, 0n, "0x", 0],
@@ -277,12 +257,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.setNextBlockTimestamp(end);
 
@@ -306,12 +281,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
         const exec = () =>
           roles.write.execTransactionFromModule(
             [testContractAddress, 0n, "0x", 0],
@@ -358,12 +328,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.increaseTo(end + 1n);
 
@@ -412,12 +377,7 @@ describe("Membership", () => {
           0n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         for (let i = 0; i < 3; i++) {
           const hash = await roles.write.execTransactionFromModule(
@@ -449,12 +409,7 @@ describe("Membership", () => {
           3n,
         ]);
         await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-        await roles.write.allowTargetPacked([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          0,
-        ]);
+        await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
         const exec = () =>
           roles.write.execTransactionFromModule(
             [testContractAddress, 0n, "0x", 0],
@@ -537,7 +492,7 @@ describe("Membership", () => {
             0n,
             3n,
           ]);
-          await roles.write.allowTargetPacked([
+          await roles.write.allowTarget([
             ROLE_KEY,
             testContractAddress,
             "0x",
@@ -574,7 +529,7 @@ describe("Membership", () => {
             0n,
             1n,
           ]);
-          await roles.write.allowTargetPacked([
+          await roles.write.allowTarget([
             ROLE_KEY,
             testContractAddress,
             "0x",
@@ -639,13 +594,8 @@ describe("Membership", () => {
             ROLE_KEY,
           } = fixture;
           await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-          await roles.write.allowTargetPacked([
-            ROLE_KEY,
-            roles.address,
-            "0x",
-            0,
-          ]);
-          await roles.write.allowTargetPacked([
+          await roles.write.allowTarget([ROLE_KEY, roles.address, "0x", 0]);
+          await roles.write.allowTarget([
             ROLE_KEY,
             testContractAddress,
             "0x",
@@ -768,13 +718,8 @@ describe("Membership", () => {
           // the avatar is the module: the renouncement comes from it
           await roles.write.grantRole([avatarAddress, ROLE_KEY, 0n, 0n, 3n]);
           await roles.write.setDefaultRole([avatarAddress, ROLE_KEY]);
-          await roles.write.allowTargetPacked([
-            ROLE_KEY,
-            roles.address,
-            "0x",
-            0,
-          ]);
-          await roles.write.allowTargetPacked([
+          await roles.write.allowTarget([ROLE_KEY, roles.address, "0x", 0]);
+          await roles.write.allowTarget([
             ROLE_KEY,
             testContractAddress,
             "0x",
@@ -1006,12 +951,7 @@ describe("Membership", () => {
         0n,
         3n,
       ]);
-      await roles.write.allowTargetPacked([
-        ROLE_KEY,
-        testContractAddress,
-        "0x",
-        0,
-      ]);
+      await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
       await roles.write.disableModule([
         getAddress("0x0000000000000000000000000000000000000001"),
         member.account.address,

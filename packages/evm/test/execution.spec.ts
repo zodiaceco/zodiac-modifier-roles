@@ -103,7 +103,7 @@ describe("Execution Mechanics", () => {
 
     // Allow the test function: fnThatMaybeReverts(uint256, bool)
     // We attach a WithinAllowance condition to track consumption.
-    const packed = await packConditions(roles, [
+    const packed = await packConditions([
       {
         parent: 0,
         paramType: Encoding.AbiEncoded,
@@ -123,14 +123,14 @@ describe("Execution Mechanics", () => {
         compValue: "0x",
       },
     ]);
-    await roles.write.allowFunctionPacked([
+    await roles.write.allowFunction([
       ROLE_KEY,
       testContractAddress,
       toFunctionSelector("fnThatMaybeReverts(uint256, bool)"),
       packed,
       ExecutionOptions.None,
     ]);
-    await roles.write.allowFunctionPacked([
+    await roles.write.allowFunction([
       ROLE_KEY,
       testContractAddress,
       toFunctionSelector("revertWith(bytes)"),
@@ -138,7 +138,7 @@ describe("Execution Mechanics", () => {
       ExecutionOptions.None,
     ]);
     // a function that may send value and be delegatecalled
-    await roles.write.allowFunctionPacked([
+    await roles.write.allowFunction([
       ROLE_KEY,
       testContractAddress,
       toFunctionSelector("anything()"),
@@ -441,7 +441,7 @@ describe("Execution Mechanics", () => {
       0n,
       0n,
     ]);
-    await fixture.roles.write.allowTargetPacked([
+    await fixture.roles.write.allowTarget([
       OTHER_ROLE,
       fixture.testContractAddress,
       "0x",
@@ -627,7 +627,7 @@ describe("Execution Mechanics", () => {
           0n,
           0n,
         ]);
-        await other.write.allowTargetPacked([
+        await other.write.allowTarget([
           ROLE_KEY,
           testContractAddress,
           "0x",

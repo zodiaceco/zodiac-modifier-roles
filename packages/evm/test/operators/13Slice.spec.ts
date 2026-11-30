@@ -459,7 +459,7 @@ describe("Operator - Slice", () => {
           },
         ],
       });
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,

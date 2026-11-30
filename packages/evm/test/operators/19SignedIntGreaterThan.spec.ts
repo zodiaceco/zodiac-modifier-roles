@@ -296,14 +296,13 @@ describe("Operator - SignedIntGreaterThan", () => {
 
     // SignedIntGreaterThan on EtherValue: msg.value must be > 1000 wei
     const packed = await packConditions(
-      roles,
       flattenCondition({
         paramType: Encoding.EtherValue,
         operator: Operator.SignedIntGreaterThan,
         compValue: encodeAbiParameters(parseAbiParameters("int256"), [1000n]),
       }),
     );
-    await roles.write.allowFunctionPacked([
+    await roles.write.allowFunction([
       roleKey,
       testContractAddress,
       selector,

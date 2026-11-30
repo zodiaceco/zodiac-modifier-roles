@@ -62,7 +62,7 @@ describe("AvatarIsOwnerOfERC721", () => {
     // Extra bytes (padding) for the custom checker address in compValue
     const extra = "000000000000000000000000";
 
-    const packed = await packConditions(roles, [
+    const packed = await packConditions([
       {
         parent: 0,
         paramType: Encoding.AbiEncoded,
@@ -82,7 +82,7 @@ describe("AvatarIsOwnerOfERC721", () => {
         compValue: "0x",
       },
     ]);
-    await roles.write.allowFunctionPacked(
+    await roles.write.allowFunction(
       [ROLE_KEY, mockERC721Address, SELECTOR, packed, ExecutionOptions.None],
       { account: owner.account },
     );

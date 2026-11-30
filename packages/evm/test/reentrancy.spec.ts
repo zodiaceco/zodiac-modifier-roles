@@ -58,7 +58,7 @@ describe("Reentrancy", () => {
       await roles.write.grantRole([module, roleKey, 0n, 0n, 0n]);
       await roles.write.setDefaultRole([module, roleKey]);
     }
-    await roles.write.allowTargetPacked([
+    await roles.write.allowTarget([
       roleKey,
       checker.address,
       "0x",

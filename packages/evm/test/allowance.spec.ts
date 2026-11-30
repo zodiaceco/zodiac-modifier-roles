@@ -89,11 +89,11 @@ describe("AllowanceTracking", () => {
     /** Lets the role call `fn` on the test contract with each parameter
      *  within the allowance at the same position (`null`: unconstrained). */
     const allowWithin = async (fn: FnName, keys: (Hex | null)[]) =>
-      roles.write.allowFunctionPacked([
+      roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selectors[fn],
-        await packConditions(roles, [
+        await packConditions([
           {
             parent: 0,
             paramType: Encoding.AbiEncoded,
@@ -614,7 +614,7 @@ describe("AllowanceTracking", () => {
       const { roles, ROLE_KEY, testContractAddress, exec } =
         await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -674,7 +674,7 @@ describe("AllowanceTracking", () => {
           execBatch,
         } = fixture;
         await allowWithin("oneParamStatic", [fixture.ALLOWANCE_KEY]);
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           ROLE_KEY,
           roles.address,
           "0x",

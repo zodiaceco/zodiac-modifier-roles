@@ -3,8 +3,8 @@
 The rules a condition tree must satisfy to be stored. A tree is valid iff it
 satisfies every rule below.
 
-The input is the flat array `ConditionFlat[]` as passed to the setters, before
-the packer rewrites any `compValue`. Each node has a `parent` index, an
+The input is the flat array `ConditionFlat[]` as passed to `Evaluator.pack`,
+before the packer rewrites any `compValue`. Each node has a `parent` index, an
 encoding (`paramType`), an operator and a `compValue`.
 
 The packer rewrites two kinds of `compValue`. An AbiEncoded node without one

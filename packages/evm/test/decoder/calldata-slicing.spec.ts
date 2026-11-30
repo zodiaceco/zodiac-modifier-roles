@@ -100,12 +100,7 @@ async function setup() {
     base.allowTarget(flattenCondition(condition), options);
 
   const allowRaw = (packed: Hex, options = ExecutionOptions.None) =>
-    roles.write.allowTargetPacked([
-      roleKey,
-      testContractAddress,
-      packed,
-      options,
-    ]);
+    roles.write.allowTarget([roleKey, testContractAddress, packed, options]);
 
   const invoke = (data: Hex, value: bigint | number = 0) =>
     roles.write.execTransactionFromModule(

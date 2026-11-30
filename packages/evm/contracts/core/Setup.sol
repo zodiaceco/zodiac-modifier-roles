@@ -6,7 +6,6 @@ pragma solidity >=0.8.17 <0.9.0;
 
 import "./ExtCode.sol";
 import "./Storage.sol";
-import "../IEvaluator.sol";
 
 /**
  * @title  Setup
@@ -64,16 +63,13 @@ import "../IEvaluator.sol";
  *         `pointer` is the address holding the packed condition tree. A
  *         zero `scopeConfig` means no entry.
  *
- *         Validated vs. pre-packed setters
- *         ────────────────────────────────
- *         Validated: `allowTarget`, `allowFunction`, `allowFunctionGlobally`.
- *         Take a `ConditionFlat[]` tree and delegate validation and packing
- *         to the installed `evaluator`, so the stored buffer is well-formed.
- *
- *         Pre-packed: `allowTargetPacked`, `allowFunctionPacked`,
- *         `allowFunctionGloballyPacked`. Store a buffer as-is, with no
- *         validation: the caller is responsible for it. Build one off-chain
- *         with the SDK, or with an eth_call to `packConditions`.
+ *         Condition buffers
+ *         ─────────────────
+ *         Core treats condition trees as opaque bytes: the `allow*` setters
+ *         store the buffer as-is, with no validation, and the caller is
+ *         responsible for it. The format is owned by the Evaluator. The
+ *         reference Evaluator offers a pure `pack` (validate and pack) to
+ *         build buffers with an eth_call; `IEvaluator` does not require it.
  */
 abstract contract Setup is RolesStorage {
     /*//////////////////////////////////////////////////////////////
@@ -192,43 +188,19 @@ abstract contract Setup is RolesStorage {
     ///      target-wide condition: the same condition tree governs every
     ///      call to the target, regardless of selector.
     ///
-    ///      Sets Clearance.Target and writes the target entry.
-    ///
-    ///      Conditions are validated and packed on-chain; use
-    ///      allowTargetPacked() for a pre-packed buffer.
+    ///      Sets Clearance.Target and writes the target entry. The buffer is
+    ///      stored without validation - see the contract-level note.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
-    /// @param conditions Condition tree in flat BFS order. Empty array means
+    /// @param packedConditions Packed condition buffer. Empty bytes means
     ///        no payload restrictions (pass-through).
     /// @param options designates if a transaction can send ether and/or delegatecall to target.
     function allowTarget(
         bytes32 roleKey,
         address targetAddress,
-        ConditionFlat[] memory conditions,
-        ExecutionOptions options
-    ) external {
-        allowTargetPacked(
-            roleKey,
-            targetAddress,
-            packConditions(conditions),
-            options
-        );
-    }
-
-    /// @dev Allows transactions to a target address using a pre-packed
-    ///      condition buffer. Same effect as allowTarget(), but skips
-    ///      on-chain validation - see the contract-level note for the tradeoff.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
-    /// @param packedConditions Pre-packed condition buffer. Empty bytes means
-    ///        no payload restrictions (a single Pass condition is stored).
-    /// @param options designates if a transaction can send ether and/or delegatecall to target.
-    function allowTargetPacked(
-        bytes32 roleKey,
-        address targetAddress,
         bytes memory packedConditions,
         ExecutionOptions options
-    ) public onlyOwner {
+    ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
         bytes32 key = bytes32(bytes20(targetAddress)) | (~bytes32(0) >> 160);
 
@@ -270,49 +242,24 @@ abstract contract Setup is RolesStorage {
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Allows a single function on a target address, restricted by
-    ///      validated conditions. Writes a function entry, which takes effect
-    ///      only while the target is scoped (Clearance.Function, see
-    ///      scopeTarget). Conditions are validated and packed on-chain; use
-    ///      allowFunctionPacked() for a pre-packed buffer.
+    /// @dev Allows a single function on a target address, restricted by a
+    ///      condition tree. Writes a function entry, which takes effect only
+    ///      while the target is scoped (Clearance.Function, see scopeTarget).
+    ///      The buffer is stored without validation - see the contract-level
+    ///      note.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     /// @param selector 4 byte function selector.
-    /// @param conditions Condition tree in flat BFS order. Empty array means
+    /// @param packedConditions Packed condition buffer. Empty bytes means
     ///        no payload restrictions (pass-through).
     /// @param options designates if a transaction can send ether and/or delegatecall to target.
     function allowFunction(
         bytes32 roleKey,
         address targetAddress,
         bytes4 selector,
-        ConditionFlat[] memory conditions,
-        ExecutionOptions options
-    ) external {
-        allowFunctionPacked(
-            roleKey,
-            targetAddress,
-            selector,
-            packConditions(conditions),
-            options
-        );
-    }
-
-    /// @dev Allows a single function on a target address using pre-packed
-    ///      conditions. Same effect as allowFunction(), but skips on-chain
-    ///      validation - see the contract-level note for the tradeoff.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
-    /// @param selector 4 byte function selector.
-    /// @param packedConditions Pre-packed condition buffer. Empty bytes means
-    ///        no payload restrictions (a single Pass condition is stored).
-    /// @param options designates if a transaction can send ether and/or delegatecall to target.
-    function allowFunctionPacked(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes4 selector,
         bytes memory packedConditions,
         ExecutionOptions options
-    ) public onlyOwner {
+    ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
         roles[roleKey].scopeConfig[
             _key(targetAddress, selector)
@@ -328,39 +275,20 @@ abstract contract Setup is RolesStorage {
     }
 
     /// @dev Writes a global function entry: allows a function selector on
-    ///      all targets, restricted by validated conditions. Always enforces
-    ///      no send and no delegatecall (ExecutionOptions.None). Consulted
-    ///      only when no target or function entry matches, and never for
-    ///      empty calldata. Conditions are validated and packed on-chain; use
-    ///      allowFunctionGloballyPacked() for a pre-packed buffer.
+    ///      all targets, restricted by a condition tree. Always enforces no
+    ///      send and no delegatecall (ExecutionOptions.None). Consulted only
+    ///      when no target or function entry matches, and never for empty
+    ///      calldata. The buffer is stored without validation - see the
+    ///      contract-level note.
     /// @param roleKey identifier of the role to be modified.
     /// @param selector 4 byte function selector.
-    /// @param conditions Condition tree in flat BFS order. Empty array means
+    /// @param packedConditions Packed condition buffer. Empty bytes means
     ///        no payload restrictions (pass-through).
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
-        ConditionFlat[] memory conditions
-    ) external {
-        allowFunctionGloballyPacked(
-            roleKey,
-            selector,
-            packConditions(conditions)
-        );
-    }
-
-    /// @dev Allows a function selector on all targets using pre-packed
-    ///      conditions. Same effect as allowFunctionGlobally(), but skips
-    ///      on-chain validation - see the contract-level note for the tradeoff.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param selector 4 byte function selector.
-    /// @param packedConditions Pre-packed condition buffer. Empty bytes means
-    ///        no payload restrictions (a single Pass condition is stored).
-    function allowFunctionGloballyPacked(
-        bytes32 roleKey,
-        bytes4 selector,
         bytes memory packedConditions
-    ) public onlyOwner {
+    ) external onlyOwner {
         roles[roleKey].scopeConfig[
             _key(address(0), selector)
         ] = _storeScopeConfig(packedConditions, ExecutionOptions.None);
@@ -451,24 +379,6 @@ abstract contract Setup is RolesStorage {
     ) external onlyOwner {
         unwrappers[bytes32(bytes20(to)) | (bytes32(selector) >> 160)] = adapter;
         emit SetUnwrapAdapter(to, selector, adapter);
-    }
-
-    /*//////////////////////////////////////////////////////////////
-                               HELPERS
-    //////////////////////////////////////////////////////////////*/
-
-    /// @dev Read-only entrypoint for packing conditions: permission authors
-    ///      can eth_call this to validate and pack via the installed Evaluator,
-    ///      then pass the buffer to a *Packed setter. An empty array packs to
-    ///      empty bytes - no payload restrictions (pass-through).
-    /// @param conditions The conditions to pack, in flat BFS order.
-    /// @return buffer The packed condition buffer.
-    function packConditions(
-        ConditionFlat[] memory conditions
-    ) public view returns (bytes memory buffer) {
-        if (conditions.length > 0) {
-            buffer = IEvaluator(evaluator).pack(conditions);
-        }
     }
 
     /*//////////////////////////////////////////////////////////////

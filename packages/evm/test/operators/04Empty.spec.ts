@@ -11,6 +11,7 @@ import {
   ConditionViolationStatus,
   flattenCondition,
   type ConditionFlat,
+  packConditions,
 } from "../utils.js";
 
 const connection = await network.create();
@@ -34,7 +35,7 @@ describe("Operator - Empty", () => {
       roles.write.allowTarget([
         roleKey,
         testContractAddress,
-        conditions,
+        await packConditions(conditions),
         options,
       ]);
 

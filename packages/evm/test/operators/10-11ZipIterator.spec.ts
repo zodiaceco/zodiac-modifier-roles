@@ -1224,9 +1224,8 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
     });
 
     it("zips a single array, against a word that comes after it", async () => {
-      const { roles, allowFunction, invoke } = await loadFixture(
-        setupOneArrayOneWord,
-      );
+      const { roles, allowFunction, invoke } =
+        await loadFixture(setupOneArrayOneWord);
 
       // every element is at most half of the second parameter, which is
       // plucked after the array: an ArrayEvery would run before it
@@ -1264,8 +1263,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
     });
 
     it("zips an array with itself", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupOneArray);
+      const { roles, allowFunction, invoke } = await loadFixture(setupOneArray);
 
       // both fields see the same element: every element is above 1 and
       // below 10

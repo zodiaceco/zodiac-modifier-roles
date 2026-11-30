@@ -109,7 +109,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -289,7 +289,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -382,7 +382,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -597,7 +597,7 @@ describe("Setup", () => {
         "TransactionNotAllowed",
       );
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -611,31 +611,11 @@ describe("Setup", () => {
       );
     });
 
-    it("validates condition tree integrity on pack", async () => {
-      const { roles, evaluator } = await loadFixture(setup);
-
-      // Invalid: root node has invalid parent reference (must be 0 for root)
-      await viem.assertions.revertWithCustomError(
-        roles.read.packConditions([
-          [
-            {
-              parent: 5, // Invalid - root node must have parent 0
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ],
-        ]),
-        evaluator,
-        "UnsuitableRootNode",
-      );
-    });
-
     it("emits AllowTarget event", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
       await viem.assertions.emitWithArgs(
-        roles.write.allowTargetPacked([
+        roles.write.allowTarget([
           ROLE_KEY,
           testContractAddress,
           "0x",
@@ -661,7 +641,7 @@ describe("Setup", () => {
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
 
       // Allow target with no conditions
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -684,7 +664,7 @@ describe("Setup", () => {
       );
 
       // Overwrite with condition: param must equal 42
-      const conditionsEq42 = await packConditions(roles, [
+      const conditionsEq42 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -698,7 +678,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [42n]),
         },
       ]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         conditionsEq42,
@@ -744,21 +724,10 @@ describe("Setup", () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
 
       await viem.assertions.revertWithCustomError(
-        roles.write.allowTargetPacked([
-          ROLE_KEY,
-          zeroAddress,
-          "0x",
-          ExecutionOptions.None,
-        ]),
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-
-      await viem.assertions.revertWithCustomError(
         roles.write.allowTarget([
           ROLE_KEY,
           zeroAddress,
-          [],
+          "0x",
           ExecutionOptions.None,
         ]),
         roles,
@@ -833,7 +802,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -861,7 +830,7 @@ describe("Setup", () => {
     it("emits RevokeTarget event", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -891,7 +860,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -972,7 +941,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1014,7 +983,7 @@ describe("Setup", () => {
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 42
-      const conditionsEq42 = await packConditions(roles, [
+      const conditionsEq42 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -1028,7 +997,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [42n]),
         },
       ]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1071,33 +1040,13 @@ describe("Setup", () => {
       );
     });
 
-    it("validates condition tree integrity on pack", async () => {
-      const { roles, evaluator } = await loadFixture(setup);
-
-      // Invalid: root node has invalid parent reference (must be 0 for root)
-      await viem.assertions.revertWithCustomError(
-        roles.read.packConditions([
-          [
-            {
-              parent: 5, // Invalid - root node must have parent 0
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ],
-        ]),
-        evaluator,
-        "UnsuitableRootNode",
-      );
-    });
-
     it("emits AllowFunction event", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
       const selector = toFunctionSelector("doNothing()");
 
       await viem.assertions.emitWithArgs(
-        roles.write.allowFunctionPacked([
+        roles.write.allowFunction([
           ROLE_KEY,
           testContractAddress,
           selector,
@@ -1127,7 +1076,7 @@ describe("Setup", () => {
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 1
-      const conditionsEq1 = await packConditions(roles, [
+      const conditionsEq1 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -1141,7 +1090,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [1n]),
         },
       ]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1169,7 +1118,7 @@ describe("Setup", () => {
       );
 
       // Overwrite: param must equal 2
-      const conditionsEq2 = await packConditions(roles, [
+      const conditionsEq2 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -1183,7 +1132,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [2n]),
         },
       ]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1212,23 +1161,11 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await viem.assertions.revertWithCustomError(
-        roles.write.allowFunctionPacked([
-          ROLE_KEY,
-          zeroAddress,
-          selector,
-          "0x",
-          ExecutionOptions.None,
-        ]),
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-
-      await viem.assertions.revertWithCustomError(
         roles.write.allowFunction([
           ROLE_KEY,
           zeroAddress,
           selector,
-          [],
+          "0x",
           ExecutionOptions.None,
         ]),
         roles,
@@ -1253,7 +1190,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1302,7 +1239,7 @@ describe("Setup", () => {
 
       const selector = toFunctionSelector("doNothing()");
 
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1334,14 +1271,14 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector1,
         "0x",
         ExecutionOptions.None,
       ]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector2,
@@ -1410,7 +1347,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowFunctionGlobally([ROLE_KEY, selector, []]);
+      await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
         roles.write.execTransactionFromModule(
@@ -1428,34 +1365,12 @@ describe("Setup", () => {
       );
     });
 
-    it("validates condition tree integrity on pack", async () => {
-      const { roles, evaluator, ROLE_KEY } = await loadFixture(setup);
-      const selector = toFunctionSelector("doNothing()");
-
-      await viem.assertions.revertWithCustomError(
-        roles.write.allowFunctionGlobally([
-          ROLE_KEY,
-          selector,
-          [
-            {
-              parent: 5, // Invalid - root node must have parent 0
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ],
-        ]),
-        evaluator,
-        "UnsuitableRootNode",
-      );
-    });
-
     it("emits AllowFunctionGlobally event", async () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
       const selector = toFunctionSelector("doNothing()");
 
       await viem.assertions.emitWithArgs(
-        roles.write.allowFunctionGloballyPacked([ROLE_KEY, selector, "0x"]),
+        roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]),
         roles,
         "AllowFunctionGlobally",
         [ROLE_KEY, selector, "0x"],
@@ -1477,7 +1392,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
 
-      const conditionsEq1 = await packConditions(roles, [
+      const conditionsEq1 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -1491,7 +1406,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [1n]),
         },
       ]);
-      await roles.write.allowFunctionGloballyPacked([
+      await roles.write.allowFunctionGlobally([
         ROLE_KEY,
         selector,
         conditionsEq1,
@@ -1515,7 +1430,7 @@ describe("Setup", () => {
         "ConditionViolation",
       );
 
-      const conditionsEq2 = await packConditions(roles, [
+      const conditionsEq2 = await packConditions([
         {
           parent: 0,
           paramType: Encoding.AbiEncoded,
@@ -1529,7 +1444,7 @@ describe("Setup", () => {
           compValue: encodeAbiParameters(parseAbiParameters("uint256"), [2n]),
         },
       ]);
-      await roles.write.allowFunctionGloballyPacked([
+      await roles.write.allowFunctionGlobally([
         ROLE_KEY,
         selector,
         conditionsEq2,
@@ -1566,7 +1481,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowFunctionGloballyPacked([ROLE_KEY, selector, "0x"]);
+      await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
         roles.write.execTransactionFromModule(
@@ -1604,7 +1519,7 @@ describe("Setup", () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
       const selector = toFunctionSelector("doNothing()");
 
-      await roles.write.allowFunctionGloballyPacked([ROLE_KEY, selector, "0x"]);
+      await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
         roles.write.revokeFunctionGlobally([ROLE_KEY, selector]),
@@ -1629,16 +1544,8 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowFunctionGloballyPacked([
-        ROLE_KEY,
-        selector1,
-        "0x",
-      ]);
-      await roles.write.allowFunctionGloballyPacked([
-        ROLE_KEY,
-        selector2,
-        "0x",
-      ]);
+      await roles.write.allowFunctionGlobally([ROLE_KEY, selector1, "0x"]);
+      await roles.write.allowFunctionGlobally([ROLE_KEY, selector2, "0x"]);
 
       await roles.write.revokeFunctionGlobally([ROLE_KEY, selector1]);
 
@@ -2059,7 +1966,7 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
@@ -2099,7 +2006,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector1,
@@ -2158,7 +2065,7 @@ describe("Setup", () => {
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.scopeTarget([ROLE_KEY, testContract2Address]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -2225,7 +2132,7 @@ describe("Setup", () => {
 
       // ROLE_KEY: only selector1 allowed
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selector1,
@@ -2235,7 +2142,7 @@ describe("Setup", () => {
 
       // ROLE_KEY_2: only selector2 allowed
       await roles.write.scopeTarget([ROLE_KEY_2, testContractAddress]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         ROLE_KEY_2,
         testContractAddress,
         selector2,

@@ -1,6 +1,6 @@
 /**
  * Integrity at scale: trees larger than any single rule needs, accepted
- * through `Roles.packConditions`.
+ * through `Evaluator.pack`.
  *
  * The rules themselves are covered by `integrity-cases.spec.ts`, which runs
  * the cases of `specs/integrity.cases.ts`.
@@ -9,17 +9,11 @@ import { after, before, describe, it } from "node:test";
 import { network } from "hardhat";
 import type { Hex } from "viem";
 
-import { createSetup } from "../setup.js";
-import {
-  Encoding as E,
-  Operator as O,
-  type ConditionFlat,
-  type RolesContract,
-} from "../utils.js";
+import { createSetup, type EvaluatorContract } from "../setup.js";
+import { Encoding as E, Operator as O, type ConditionFlat } from "../utils.js";
 
 const connection = await network.create();
-const { viem } = connection;
-const { deployEvaluator, deployRolesMod } = createSetup(connection);
+const { deployEvaluator } = createSetup(connection);
 
 type N = { paramType: E; operator: O; compValue: Hex; children: N[] };
 
@@ -53,17 +47,10 @@ function flatten(root: N): ConditionFlat[] {
 }
 
 describe("Integrity at scale", () => {
-  let roles: RolesContract;
+  let evaluator: EvaluatorContract;
 
   before(async () => {
-    const [owner] = await viem.getWalletClients();
-    const evaluator = await deployEvaluator();
-    roles = await deployRolesMod(
-      owner.account.address,
-      owner.account.address,
-      owner.account.address,
-      evaluator.address,
-    );
+    evaluator = await deployEvaluator();
   });
 
   after(async () => {
@@ -72,7 +59,7 @@ describe("Integrity at scale", () => {
 
   const accepts = (name: string, tree: N) =>
     it(`accepts ${name}`, async () => {
-      await roles.read.packConditions([flatten(tree)]);
+      await evaluator.read.pack([flatten(tree)]);
     });
 
   const nested = (depth: number): N =>

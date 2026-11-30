@@ -65,7 +65,7 @@ describe("Authorization", () => {
   });
 
   async function eqFirstParam(roles: RolesContract, expected: bigint | number) {
-    return packConditions(roles, [
+    return packConditions([
       {
         parent: 0,
         paramType: Encoding.AbiEncoded,
@@ -87,7 +87,7 @@ describe("Authorization", () => {
     roles: RolesContract,
     allowanceKey: Hex,
   ) {
-    return packConditions(roles, [
+    return packConditions([
       {
         parent: 0,
         paramType: Encoding.AbiEncoded,
@@ -191,7 +191,7 @@ describe("Authorization", () => {
       const { roles, targetA, targetAddressA, roleKey, exec } =
         await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -212,11 +212,7 @@ describe("Authorization", () => {
       const shortPayloads = ["0x12", "0x1234", "0x123456"] as const;
 
       // Clearance.None (even with a global rule present)
-      await roles.write.allowFunctionGloballyPacked([
-        roleKey,
-        DO_NOTHING,
-        "0x",
-      ]);
+      await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
       for (const data of shortPayloads) {
         await viem.assertions.revertWithCustomError(
           exec(targetAddressA, data),
@@ -236,7 +232,7 @@ describe("Authorization", () => {
       }
 
       // Clearance.Target
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -256,7 +252,7 @@ describe("Authorization", () => {
         await loadFixture(setup);
 
       await roles.write.scopeTarget([roleKey, targetAddressA]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         targetAddressA,
         "0x00000000",
@@ -294,11 +290,7 @@ describe("Authorization", () => {
       const { roles, targetA, targetAddressA, roleKey, exec } =
         await loadFixture(setup);
 
-      await roles.write.allowFunctionGloballyPacked([
-        roleKey,
-        "0x00000000",
-        "0x",
-      ]);
+      await roles.write.allowFunctionGlobally([roleKey, "0x00000000", "0x"]);
 
       // Explicit 4-byte 0x00000000 selector resolves via global rule
       await viem.assertions.emitWithArgs(
@@ -356,11 +348,7 @@ describe("Authorization", () => {
           exec,
         } = await loadFixture(setup);
 
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          DO_NOTHING,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
 
         await viem.assertions.emitWithArgs(
           exec(
@@ -389,7 +377,7 @@ describe("Authorization", () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
@@ -426,18 +414,14 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         // Target-specific: first param must equal 42
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           await eqFirstParam(roles, 42),
           ExecutionOptions.None,
         ]);
         // Global: unconstrained
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         // 42 passes via target entry
         await viem.assertions.emitWithArgs(
@@ -477,7 +461,7 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
@@ -516,7 +500,7 @@ describe("Authorization", () => {
 
         // Target-specific: param must equal 42
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           ONE_PARAM,
@@ -524,11 +508,7 @@ describe("Authorization", () => {
           ExecutionOptions.None,
         ]);
         // Global: unconstrained
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         // 42 passes via function rule
         await viem.assertions.emitWithArgs(
@@ -566,18 +546,14 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
           "0x",
           ExecutionOptions.None,
         ]);
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         await viem.assertions.emitWithArgs(
           exec(
@@ -606,14 +582,14 @@ describe("Authorization", () => {
             ]).slice(2)) as Hex;
 
         // Target entry requires param == 100
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           await eqFirstParam(roles, 100),
           ExecutionOptions.None,
         ]);
         // Function entry for 0xffffffff requires param == 42 (must not clobber target entry)
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           maxSelector,
@@ -655,7 +631,7 @@ describe("Authorization", () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
@@ -676,7 +652,7 @@ describe("Authorization", () => {
         );
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
@@ -714,7 +690,7 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
@@ -735,7 +711,7 @@ describe("Authorization", () => {
           "TransactionNotAllowed",
         );
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
@@ -762,7 +738,7 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
@@ -771,7 +747,7 @@ describe("Authorization", () => {
         ]);
 
         // Loosen to Target, then tighten back to Function without re-calling allowFunction
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
@@ -808,18 +784,14 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
           "0x",
           ExecutionOptions.None,
         ]);
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         await roles.write.revokeTarget([roleKey, targetAddressA]);
 
@@ -853,17 +825,13 @@ describe("Authorization", () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
           ExecutionOptions.None,
         ]);
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         await roles.write.revokeTarget([roleKey, targetAddressA]);
 
@@ -898,7 +866,7 @@ describe("Authorization", () => {
           await loadFixture(setup);
 
         // Write function entry before scoping target
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
@@ -942,18 +910,14 @@ describe("Authorization", () => {
 
         // Target-specific requires param == 42; global is unconstrained
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           ONE_PARAM,
           await eqFirstParam(roles, 42),
           ExecutionOptions.None,
         ]);
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          ONE_PARAM,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
         await roles.write.revokeFunction([roleKey, targetAddressA, ONE_PARAM]);
 
@@ -999,18 +963,14 @@ describe("Authorization", () => {
         } = await loadFixture(setup);
 
         await roles.write.scopeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunctionPacked([
+        await roles.write.allowFunction([
           roleKey,
           targetAddressA,
           DO_NOTHING,
           "0x",
           ExecutionOptions.None,
         ]);
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          DO_NOTHING,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
 
         await roles.write.revokeFunctionGlobally([roleKey, DO_NOTHING]);
 
@@ -1054,7 +1014,7 @@ describe("Authorization", () => {
           target: Address,
           options: ExecutionOptions,
         ) => {
-          await roles.write.allowTargetPacked([roleKey, target, "0x", options]);
+          await roles.write.allowTarget([roleKey, target, "0x", options]);
         },
       },
       {
@@ -1068,7 +1028,7 @@ describe("Authorization", () => {
           options: ExecutionOptions,
         ) => {
           await roles.write.scopeTarget([roleKey, target]);
-          await roles.write.allowFunctionPacked([
+          await roles.write.allowFunction([
             roleKey,
             target,
             DO_NOTHING,
@@ -1265,11 +1225,7 @@ describe("Authorization", () => {
         const { roles, targetA, targetAddressA, roleKey, exec, fundAvatar } =
           await loadFixture(setup);
 
-        await roles.write.allowFunctionGloballyPacked([
-          roleKey,
-          DO_NOTHING,
-          "0x",
-        ]);
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
         await fundAvatar();
 
         const data = encodeFunctionData({ abi, functionName: "doNothing" });
@@ -1307,7 +1263,7 @@ describe("Authorization", () => {
       const { roles, targetA, targetAddressA, roleKey, exec } =
         await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         await eqFirstParam(roles, 100),
@@ -1371,7 +1327,7 @@ describe("Authorization", () => {
         await loadFixture(setup);
 
       await roles.write.scopeTarget([roleKey, targetAddressA]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         targetAddressA,
         ONE_PARAM,
@@ -1412,7 +1368,7 @@ describe("Authorization", () => {
       const { roles, targetA, targetAddressA, roleKey, exec } =
         await loadFixture(setup);
 
-      await roles.write.allowFunctionGloballyPacked([
+      await roles.write.allowFunctionGlobally([
         roleKey,
         ONE_PARAM,
         await eqFirstParam(roles, 100),
@@ -1452,7 +1408,7 @@ describe("Authorization", () => {
         const { roles, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
@@ -1478,7 +1434,7 @@ describe("Authorization", () => {
         const { roles, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        await roles.write.allowTargetPacked([
+        await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           await eqFirstParam(roles, 42),
@@ -1524,7 +1480,7 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -1567,7 +1523,7 @@ describe("Authorization", () => {
         unwrapperAddress,
       } = await loadFixture(setupMultiSend);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -1618,7 +1574,7 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -1675,7 +1631,7 @@ describe("Authorization", () => {
       } = await loadFixture(setupMultiSend);
 
       await roles.write.scopeTarget([roleKey, targetAddressA]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         targetAddressA,
         ONE_PARAM,
@@ -1792,7 +1748,7 @@ describe("Authorization", () => {
       await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n]);
 
       await roles.write.scopeTarget([roleKey, targetAddressA]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         targetAddressA,
         ONE_PARAM,
@@ -1877,7 +1833,7 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",
@@ -1921,7 +1877,7 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         targetAddressA,
         "0x",

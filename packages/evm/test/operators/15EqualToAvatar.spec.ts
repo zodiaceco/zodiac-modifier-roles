@@ -18,6 +18,7 @@ import {
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
+  packConditions,
 } from "../utils.js";
 
 const connection = await network.create();
@@ -44,16 +45,18 @@ describe("Operator - EqualToAvatar", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualToAvatar,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.EqualToAvatar,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -80,16 +83,18 @@ describe("Operator - EqualToAvatar", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualToAvatar,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.EqualToAvatar,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -150,16 +155,18 @@ describe("Operator - EqualToAvatar", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualToAvatar,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.EqualToAvatar,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.Both,
       ]);
 
@@ -228,16 +235,18 @@ describe("Operator - EqualToAvatar", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualToAvatar,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.EqualToAvatar,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.None,
       ]);
 
@@ -276,16 +285,18 @@ describe("Operator - EqualToAvatar", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualToAvatar,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.EqualToAvatar,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.None,
       ]);
 

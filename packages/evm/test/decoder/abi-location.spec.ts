@@ -75,9 +75,9 @@ async function runCase(c: MatrixCase) {
   const flat = flattenCondition(c.condition);
   const packed = c.rawPack
     ? await packConditionsUnchecked(viem, flat)
-    : await packConditions(roles, flat);
+    : await packConditions(flat);
 
-  await roles.write.allowFunctionPacked([
+  await roles.write.allowFunction([
     roleKey,
     testContractAddress,
     selector,
@@ -641,11 +641,13 @@ describe("AbiLocation", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition(
-          matches([
-            pass(Encoding.Static),
-            eq(Encoding.Static, enc(["uint256"], [1])),
-          ]),
+        await packConditions(
+          flattenCondition(
+            matches([
+              pass(Encoding.Static),
+              eq(Encoding.Static, enc(["uint256"], [1])),
+            ]),
+          ),
         ),
         ExecutionOptions.None,
       ]);
@@ -676,8 +678,10 @@ describe("AbiLocation", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition(
-          matches([eq(Encoding.Dynamic, enc(["bytes"], ["0x11"]))]),
+        await packConditions(
+          flattenCondition(
+            matches([eq(Encoding.Dynamic, enc(["bytes"], ["0x11"]))]),
+          ),
         ),
         ExecutionOptions.None,
       ]);
@@ -708,18 +712,20 @@ describe("AbiLocation", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition(
-          matches([
-            {
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              compValue: "0x0004",
-              children: [
-                pass(Encoding.Static),
-                eq(Encoding.Static, enc(["uint256"], [1])),
-              ],
-            },
-          ]),
+        await packConditions(
+          flattenCondition(
+            matches([
+              {
+                paramType: Encoding.AbiEncoded,
+                operator: Operator.Matches,
+                compValue: "0x0004",
+                children: [
+                  pass(Encoding.Static),
+                  eq(Encoding.Static, enc(["uint256"], [1])),
+                ],
+              },
+            ]),
+          ),
         ),
         ExecutionOptions.None,
       ]);
@@ -752,15 +758,17 @@ describe("AbiLocation", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition(
-          matches([
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.Slice,
-              compValue: encodePacked(["uint16", "uint8"], [5, 4]),
-              children: [eq(Encoding.Static, enc(["uint256"], [1]))],
-            },
-          ]),
+        await packConditions(
+          flattenCondition(
+            matches([
+              {
+                paramType: Encoding.Dynamic,
+                operator: Operator.Slice,
+                compValue: encodePacked(["uint16", "uint8"], [5, 4]),
+                children: [eq(Encoding.Static, enc(["uint256"], [1]))],
+              },
+            ]),
+          ),
         ),
         ExecutionOptions.None,
       ]);
@@ -795,41 +803,43 @@ describe("AbiLocation", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.None,
-          operator: Operator.And,
-          children: [
-            matches([
-              {
-                paramType: Encoding.Array,
-                operator: Operator.Pluck,
-                compValue: "0x00",
-                children: [pass(Encoding.Static)],
-              },
-              {
-                paramType: Encoding.Array,
-                operator: Operator.Pluck,
-                compValue: "0x01",
-                children: [pass(Encoding.Static)],
-              },
-            ]),
-            {
-              paramType: Encoding.None,
-              operator: Operator.ZipEvery,
-              compValue: "0x0001",
-              children: [
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.None,
+            operator: Operator.And,
+            children: [
+              matches([
                 {
-                  paramType: Encoding.Tuple,
-                  operator: Operator.Matches,
-                  children: [
-                    eq(Encoding.Static, enc(["uint256"], [1])),
-                    eq(Encoding.Static, enc(["uint256"], [2])),
-                  ],
+                  paramType: Encoding.Array,
+                  operator: Operator.Pluck,
+                  compValue: "0x00",
+                  children: [pass(Encoding.Static)],
                 },
-              ],
-            },
-          ],
-        }),
+                {
+                  paramType: Encoding.Array,
+                  operator: Operator.Pluck,
+                  compValue: "0x01",
+                  children: [pass(Encoding.Static)],
+                },
+              ]),
+              {
+                paramType: Encoding.None,
+                operator: Operator.ZipEvery,
+                compValue: "0x0001",
+                children: [
+                  {
+                    paramType: Encoding.Tuple,
+                    operator: Operator.Matches,
+                    children: [
+                      eq(Encoding.Static, enc(["uint256"], [1])),
+                      eq(Encoding.Static, enc(["uint256"], [2])),
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.None,
       ]);
 

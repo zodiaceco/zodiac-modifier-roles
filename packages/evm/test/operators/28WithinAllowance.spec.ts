@@ -2407,7 +2407,7 @@ describe("Operator - WithinAllowance", () => {
       const selector = toFunctionSelector(abi[0]);
 
       // Static param passes, EtherValue checks allowance
-      const packed = await packConditions(roles, [
+      const packed = await packConditions([
         {
           parent: 0,
           paramType: Encoding.None,
@@ -2435,7 +2435,7 @@ describe("Operator - WithinAllowance", () => {
           compValue: "0x",
         },
       ]);
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContract.address,
         selector,

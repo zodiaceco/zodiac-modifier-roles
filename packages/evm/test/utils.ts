@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { encodePacked, isAddressEqual, parseEventLogs } from "viem";
 import type { Abi, Address, Hex } from "viem";
+import { network } from "hardhat";
 import type { NetworkConnection } from "hardhat/types/network";
 import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 import type { ArtifactMap } from "hardhat/types/artifacts";
 
 export type RolesContract = GetContractReturnType<ArtifactMap["Roles"]["abi"]>;
+export type EvaluatorContract = GetContractReturnType<
+  ArtifactMap["Evaluator"]["abi"]
+>;
 
 export type ConditionFlat = {
   parent: number;
@@ -208,16 +212,26 @@ export function flattenCondition(root: Condition): ConditionFlat[] {
   return result;
 }
 
+let packer: Promise<EvaluatorContract> | undefined;
+
 /**
- * Packs conditions into bytes format for allowTarget/allowFunction.
- * Returns "0x" for empty conditions (the contract will use Pass condition).
+ * Validates and packs conditions with `Evaluator.pack`, for the `allow*`
+ * setters. `pack` is pure, so a standalone Evaluator on its own connection
+ * gives the same bytes as the one a Roles mod is configured with. An empty
+ * array gives "0x" (pass-through) without calling `pack`, which rejects it.
  */
 export async function packConditions(
-  roles: RolesContract,
   conditions: ConditionFlat[],
 ): Promise<Hex> {
   if (conditions.length === 0) return "0x";
-  return roles.read.packConditions([conditions]);
+  packer ??= (async () => {
+    const { viem } = await network.create();
+    const integrity = await viem.deployContract("Integrity");
+    return viem.deployContract("Evaluator", [], {
+      libraries: { Integrity: integrity.address },
+    });
+  })();
+  return (await packer).read.pack([conditions]);
 }
 
 export function extractRevertData(error: unknown): Hex | undefined {

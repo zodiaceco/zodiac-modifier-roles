@@ -3,8 +3,7 @@
  *
  * A valid case packs. An invalid case reverts with the error of its rule.
  *
- * The cases go through `Evaluator.pack`, not `Roles.packConditions`, which
- * returns before Integrity runs when the array is empty.
+ * The cases go through `Evaluator.pack`.
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

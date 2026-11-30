@@ -1672,7 +1672,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -1694,7 +1693,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -1749,7 +1748,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -1778,7 +1776,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -1843,7 +1841,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -1872,7 +1869,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -1932,7 +1929,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.AbiEncoded,
           operator: Operator.Matches,
@@ -1963,7 +1959,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -2018,7 +2014,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -2046,7 +2041,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -2107,7 +2102,6 @@ describe("Operator - WithinRatio", () => {
       // Structure: And[Matches[And[Slice[Pluck], Slice[Pluck]]], WithinRatio]
       // Extract two 4-byte values from bytes at different offsets
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -2159,7 +2153,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -2225,7 +2219,6 @@ describe("Operator - WithinRatio", () => {
       });
 
       const packed = await packConditions(
-        roles,
         flattenCondition({
           paramType: Encoding.None,
           operator: Operator.And,
@@ -2248,7 +2241,7 @@ describe("Operator - WithinRatio", () => {
           ],
         }),
       );
-      await roles.write.allowFunctionPacked([
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,

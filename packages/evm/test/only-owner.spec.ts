@@ -145,7 +145,7 @@ describe("onlyOwner", () => {
       it("succeeds when called by owner", async () => {
         const { roles, owner, ROLE_KEY, TARGET } = await loadFixture(setup);
 
-        await roles.write.allowTargetPacked(
+        await roles.write.allowTarget(
           [ROLE_KEY, TARGET, "0x", ExecutionOptions.None],
           { account: owner.account },
         );
@@ -155,7 +155,7 @@ describe("onlyOwner", () => {
         const { roles, nonOwner, ROLE_KEY, TARGET } = await loadFixture(setup);
 
         await viem.assertions.revertWithCustomError(
-          roles.write.allowTargetPacked(
+          roles.write.allowTarget(
             [ROLE_KEY, TARGET, "0x", ExecutionOptions.None],
             { account: nonOwner.account },
           ),
@@ -216,7 +216,7 @@ describe("onlyOwner", () => {
         const { roles, owner, ROLE_KEY, TARGET, SELECTOR } =
           await loadFixture(setup);
 
-        await roles.write.allowFunctionPacked(
+        await roles.write.allowFunction(
           [ROLE_KEY, TARGET, SELECTOR, "0x", ExecutionOptions.None],
           { account: owner.account },
         );
@@ -227,7 +227,7 @@ describe("onlyOwner", () => {
           await loadFixture(setup);
 
         await viem.assertions.revertWithCustomError(
-          roles.write.allowFunctionPacked(
+          roles.write.allowFunction(
             [ROLE_KEY, TARGET, SELECTOR, "0x", ExecutionOptions.None],
             { account: nonOwner.account },
           ),

@@ -6,15 +6,13 @@ import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
 
 import {
   ExecutionOptions,
+  packConditions,
   type ConditionFlat,
+  type EvaluatorContract,
   type RolesContract,
 } from "./utils.js";
-import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
-import type { ArtifactMap } from "hardhat/types/artifacts";
 
-export type EvaluatorContract = GetContractReturnType<
-  ArtifactMap["Evaluator"]["abi"]
->;
+export type { EvaluatorContract };
 import { createEIP1193 } from "../tasks/createEIP1193.js";
 
 // Side-effect imports to pull in the NetworkConnection augmentations
@@ -35,8 +33,8 @@ export async function linkIntegrity(viem: NetworkConnection["viem"]) {
 }
 
 /**
- * Packs conditions as `packConditions` does, but without Integrity, for the
- * `...Packed` setters: covers how trees that Integrity rejects are read.
+ * Packs conditions as `Evaluator.pack` does, but without Integrity, for the
+ * `allow*` setters: covers how trees that Integrity rejects are read.
  */
 export async function packConditionsUnchecked(
   viem: NetworkConnection["viem"],
@@ -100,14 +98,14 @@ export function createSetup({ viem, provider }: NetworkConnection) {
     await roles.write.setDefaultRole([member.account.address, roleKey]);
     await roles.write.scopeTarget([roleKey, testContractAddress]);
 
-    const allowTarget = (
+    const allowTarget = async (
       conditions: ConditionFlat[],
       options = ExecutionOptions.None,
     ) =>
       roles.write.allowTarget([
         roleKey,
         testContractAddress,
-        conditions,
+        await packConditions(conditions),
         options,
       ]);
 
@@ -133,7 +131,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
       const base = await setupTestContract();
       const { roles, member, testContractAddress, roleKey } = base;
 
-      const allowFunction = (
+      const allowFunction = async (
         conditions: ConditionFlat[],
         options = ExecutionOptions.None,
       ) =>
@@ -141,7 +139,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
           roleKey,
           testContractAddress,
           selector,
-          conditions,
+          await packConditions(conditions),
           options,
         ]);
 

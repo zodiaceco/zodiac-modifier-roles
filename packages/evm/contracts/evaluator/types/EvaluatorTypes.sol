@@ -132,6 +132,16 @@ enum Status {
     NotEveryZippedElementPasses
 }
 
+/// @dev Flattened condition tree node in BFS order (ABI does not support
+///      recursive structs). Input to `Evaluator.pack`. `paramType` and
+///      `operator` are raw uint8 codes for `Encoding` and `Operator`.
+struct ConditionFlat {
+    uint16 parent;
+    uint8 paramType;
+    uint8 operator;
+    bytes compValue;
+}
+
 struct Condition {
     /// @dev BFS index from unpacking - identifies this node in the flattened tree
     uint256 index;

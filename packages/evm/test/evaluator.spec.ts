@@ -18,13 +18,12 @@ import {
 import type { Hex } from "viem";
 
 import {
-  assertRevertedWithoutReason,
-  type ConditionFlat,
   ConditionViolationStatus,
   Encoding,
   ExecutionOptions,
   flattenCondition,
   Operator,
+  packConditions,
 } from "./utils.js";
 import { createSetup } from "./setup.js";
 import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "./roleTx.js";
@@ -176,17 +175,19 @@ describe("Core / Evaluator split", () => {
         roleKey,
         testContractAddress,
         selector,
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.WithinAllowance,
-              compValue: allowanceKey,
-            },
-          ],
-        }),
+        await packConditions(
+          flattenCondition({
+            paramType: Encoding.AbiEncoded,
+            operator: Operator.Matches,
+            children: [
+              {
+                paramType: Encoding.Static,
+                operator: Operator.WithinAllowance,
+                compValue: allowanceKey,
+              },
+            ],
+          }),
+        ),
         ExecutionOptions.None,
       ]);
 
@@ -278,7 +279,7 @@ describe("Core / Evaluator split", () => {
       const { roles, owner, member, nonMember, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
@@ -302,22 +303,9 @@ describe("Core / Evaluator split", () => {
         "EvaluatorNotAContract",
         [nonMember.account.address],
       );
-
-      await assertRevertedWithoutReason(
-        roles.read.packConditions([
-          [
-            {
-              parent: 0,
-              paramType: Encoding.None,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ],
-        ]),
-      );
     });
 
-    describe("validated setters pack through the Evaluator, *Packed setters bypass it", () => {
+    describe("setters store the buffer without calling the Evaluator", () => {
       async function setupWithRevertingEvaluator() {
         const ctx = await setup();
         const reverting = await viem.deployContract("TestRevertingEvaluator");
@@ -329,40 +317,14 @@ describe("Core / Evaluator split", () => {
 
       const selector = toFunctionSelector("doNothing()");
       type Ctx = Awaited<ReturnType<typeof setupWithRevertingEvaluator>>;
-      type Conditions = ConditionFlat[];
 
-      const VALIDATED: Record<
-        string,
-        (c: Ctx, conditions: Conditions) => Promise<Hex>
-      > = {
-        packConditions: ({ roles }, conditions) =>
-          roles.read.packConditions([conditions]),
-        allowTarget: ({ roles, roleKey, testContractAddress }, conditions) =>
-          roles.write.allowTarget([
-            roleKey,
-            testContractAddress,
-            conditions,
-            ExecutionOptions.None,
-          ]),
-        allowFunction: ({ roles, roleKey, testContractAddress }, conditions) =>
-          roles.write.allowFunction([
-            roleKey,
-            testContractAddress,
-            selector,
-            conditions,
-            ExecutionOptions.None,
-          ]),
-        allowFunctionGlobally: ({ roles, roleKey }, conditions) =>
-          roles.write.allowFunctionGlobally([roleKey, selector, conditions]),
-      };
-
-      // any bytes: a *Packed setter stores them without calling the
-      // Evaluator. Each is listed with its arguments, which are also those
-      // of the event it emits.
+      // any bytes: a setter stores them without calling the Evaluator. Each
+      // is listed with its arguments, which are also those of the event it
+      // emits.
       const BUFFER = "0x00" as const;
       const PACKED = [
         {
-          name: "allowTargetPacked",
+          name: "allowTarget",
           run: ({ roles, roleKey, testContractAddress }: Ctx) => {
             const args = [
               roleKey,
@@ -371,7 +333,7 @@ describe("Core / Evaluator split", () => {
               ExecutionOptions.None,
             ] as const;
             return viem.assertions.emitWithArgs(
-              roles.write.allowTargetPacked([...args]),
+              roles.write.allowTarget([...args]),
               roles,
               "AllowTarget",
               [...args],
@@ -379,7 +341,7 @@ describe("Core / Evaluator split", () => {
           },
         },
         {
-          name: "allowFunctionPacked",
+          name: "allowFunction",
           run: ({ roles, roleKey, testContractAddress }: Ctx) => {
             const args = [
               roleKey,
@@ -389,7 +351,7 @@ describe("Core / Evaluator split", () => {
               ExecutionOptions.None,
             ] as const;
             return viem.assertions.emitWithArgs(
-              roles.write.allowFunctionPacked([...args]),
+              roles.write.allowFunction([...args]),
               roles,
               "AllowFunction",
               [...args],
@@ -397,11 +359,11 @@ describe("Core / Evaluator split", () => {
           },
         },
         {
-          name: "allowFunctionGloballyPacked",
+          name: "allowFunctionGlobally",
           run: ({ roles, roleKey }: Ctx) => {
             const args = [roleKey, selector, BUFFER] as const;
             return viem.assertions.emitWithArgs(
-              roles.write.allowFunctionGloballyPacked([...args]),
+              roles.write.allowFunctionGlobally([...args]),
               roles,
               "AllowFunctionGlobally",
               [...args],
@@ -409,26 +371,6 @@ describe("Core / Evaluator split", () => {
           },
         },
       ] as const;
-
-      for (const [name, call] of Object.entries(VALIDATED))
-        it(`${name} packs conditions through the Evaluator, and none without calling it`, async () => {
-          const ctx = await loadFixture(setupWithRevertingEvaluator);
-
-          await viem.assertions.revertWithCustomError(
-            call(
-              ctx,
-              flattenCondition({
-                paramType: Encoding.None,
-                operator: Operator.Pass,
-              }),
-            ),
-            ctx.reverting,
-            "IntentionalEvaluatorRevert",
-          );
-          // empty conditions skip packing: stored (or returned) as empty
-          const result = await call(ctx, []);
-          if (name === "packConditions") assert.equal(result, "0x");
-        });
 
       for (const { name, run } of PACKED)
         it(`${name} stores the buffer without calling the Evaluator`, async () => {
@@ -448,7 +390,7 @@ describe("Core / Evaluator split", () => {
         account: ctx.owner.account,
       });
 
-      await ctx.roles.write.allowTargetPacked([
+      await ctx.roles.write.allowTarget([
         ctx.roleKey,
         ctx.testContractAddress,
         "0x",
@@ -642,7 +584,7 @@ describe("Core / Evaluator split", () => {
       );
 
       // Allow target with ExecutionOptions.None
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
@@ -692,7 +634,7 @@ describe("Core / Evaluator split", () => {
       await roles.write.setEvaluator([mutating.address], {
         account: owner.account,
       });
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
@@ -718,7 +660,7 @@ describe("Core / Evaluator split", () => {
       const { roles, owner, member, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      await roles.write.allowTargetPacked([
+      await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
@@ -773,7 +715,7 @@ describe("Core / Evaluator split", () => {
         await ctx.roles.write.setEvaluator([forging.address], {
           account: ctx.owner.account,
         });
-        await ctx.roles.write.allowTargetPacked([
+        await ctx.roles.write.allowTarget([
           ctx.roleKey,
           ctx.testContractAddress,
           "0x",
@@ -878,7 +820,7 @@ describe("Core / Evaluator split", () => {
 
       // Current Evaluator bounds-checks raw uint8 values cleanly (not Panic 0x21)
       await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.read.packConditions([
+        evaluator.read.pack([
           [
             {
               parent: 0,
@@ -894,7 +836,7 @@ describe("Core / Evaluator split", () => {
       );
 
       await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.read.packConditions([
+        evaluator.read.pack([
           [
             {
               parent: 0,
@@ -909,30 +851,18 @@ describe("Core / Evaluator split", () => {
         [0n],
       );
 
-      // Install a future Evaluator that accepts new Encoding/Operator codes
-      // and returns a new Status code (200)
+      // Install a future Evaluator that returns a new Status code (200)
       const future = await viem.deployContract("TestFutureEvaluator");
       await roles.write.setEvaluator([future.address], {
         account: owner.account,
       });
 
-      const futureConditions: ConditionFlat[] = [
-        {
-          parent: 0,
-          paramType: 99,
-          operator: 200,
-          compValue: "0x",
-        },
-      ];
-      assert.equal(
-        await roles.read.packConditions([futureConditions]),
-        "0x63c8",
-      );
-
+      // Core stores a buffer in the future Evaluator's format (Encoding 99,
+      // Operator 200) as opaque bytes, without enum checks
       await roles.write.allowTarget([
         roleKey,
         testContractAddress,
-        futureConditions,
+        "0x63c8",
         ExecutionOptions.None,
       ]);
 
@@ -997,16 +927,18 @@ describe("Core / Evaluator split", () => {
             roleKey,
             testContractAddress,
             fnAddrSelector,
-            flattenCondition({
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualToAvatar,
-                },
-              ],
-            }),
+            await packConditions(
+              flattenCondition({
+                paramType: Encoding.AbiEncoded,
+                operator: Operator.Matches,
+                children: [
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.EqualToAvatar,
+                  },
+                ],
+              }),
+            ),
             ExecutionOptions.None,
           ],
           { account: owner.account },
@@ -1016,17 +948,19 @@ describe("Core / Evaluator split", () => {
             roleKey,
             testContractAddress,
             fnUintSelector,
-            flattenCondition({
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.WithinAllowance,
-                  compValue: allowanceKey,
-                },
-              ],
-            }),
+            await packConditions(
+              flattenCondition({
+                paramType: Encoding.AbiEncoded,
+                operator: Operator.Matches,
+                children: [
+                  {
+                    paramType: Encoding.Static,
+                    operator: Operator.WithinAllowance,
+                    compValue: allowanceKey,
+                  },
+                ],
+              }),
+            ),
             ExecutionOptions.None,
           ],
           { account: owner.account },
