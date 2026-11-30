@@ -4,8 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {ConditionFlat} from "../../IEvaluator.sol";
-import {Encoding, Operator} from "../types/EvaluatorTypes.sol";
+import {ConditionFlat, Encoding, Operator} from "../types/EvaluatorTypes.sol";
 
 /**
  * @title  Packer

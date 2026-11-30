@@ -12,32 +12,23 @@
     "./contracts/*": "./contracts/*"
   },
   "scripts": {
-    "build": "hardhat compile && node tasks/export-abis.mjs",
-    "clean": "hardhat clean",
-    "test": "hardhat test",
-    "check:types": "tsc --noEmit",
-    "deploy:mastercopy": "yarn hardhat deploy:mastercopy --network",
-    "verify:mastercopy": "yarn hardhat verify:mastercopy --network",
-    "coverage": "hardhat test --coverage",
-    "fmt": "yarn fmt:sol && yarn fmt:ts",
-    "fmt:sol": "prettier 'contracts/**/*.sol' -w",
-    "fmt:ts": "prettier '(tasks|test)/**/*.ts' -w",
-    "prepack": "yarn build"
+    "build": "bun scripts/compile.ts",
+    "clean": "rm -rf build",
+    "test": "bun scripts/compile.ts && bun test --parallel",
+    "check:types": "bun scripts/compile.ts && tsc --noEmit",
+    "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
+    "prepack": "bun run build",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
   },
   "devDependencies": {
     "@gnosis-guild/zodiac-core": "4.3.1",
-    "@nomicfoundation/hardhat-network-helpers": "^3.0.0",
-    "@nomicfoundation/hardhat-node-test-runner": "^3.0.0",
-    "@nomicfoundation/hardhat-viem": "^3.0.0",
-    "@nomicfoundation/hardhat-viem-assertions": "^3.0.0",
-    "@types/node": "^24.19.2",
-    "hardhat": "^3.22.0",
-    "prettier": "^3.7.4",
-    "prettier-plugin-solidity": "^1.4.3",
+    "@types/bun": "^1.4.5",
+    "prettier": "catalog:",
+    "prettier-plugin-solidity": "catalog:",
+    "solc": "0.8.38",
     "typescript": "7.0.2",
     "viem": "^2.47.6"
-  },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
   }
 }

@@ -1,27 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { encodeFunctionData, parseAbi, toFunctionSelector, toHex } from "viem";
-import type { Abi, AbiFunction, Address } from "viem";
-import type { NetworkConnection } from "hardhat/types/network";
+import type { Abi, AbiFunction, Address, Hex } from "viem";
 import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
 
 import {
   ExecutionOptions,
+  packConditions,
   type ConditionFlat,
+  type EvaluatorContract,
   type RolesContract,
-} from "./utils.js";
-import type { GetContractReturnType } from "@nomicfoundation/hardhat-viem/types";
-import type { ArtifactMap } from "hardhat/types/artifacts";
+} from "./utils.ts";
+import type { Connection } from "./network.ts";
 
-export type EvaluatorContract = GetContractReturnType<
-  ArtifactMap["Evaluator"]["abi"]
->;
-import { createEIP1193 } from "../tasks/createEIP1193.js";
-
-// Side-effect imports to pull in the NetworkConnection augmentations
-// (adds `viem` with `assertions` and `networkHelpers` to NetworkConnection).
-import "@nomicfoundation/hardhat-viem";
-import "@nomicfoundation/hardhat-viem-assertions";
-import "@nomicfoundation/hardhat-network-helpers";
+export type { EvaluatorContract };
 
 type InvokeOptions = { value?: bigint | number; operation?: number };
 
@@ -29,12 +20,28 @@ type InvokeOptions = { value?: bigint | number; operation?: number };
  * Factory options for the contracts that link the Integrity library
  * (Evaluator, and the mocks that call it), with a freshly deployed one.
  */
-export async function linkIntegrity(viem: NetworkConnection["viem"]) {
+export async function linkIntegrity(viem: Connection["viem"]) {
   const integrity = await viem.deployContract("Integrity");
   return { libraries: { Integrity: integrity.address } };
 }
 
-export function createSetup({ viem, provider }: NetworkConnection) {
+/**
+ * Packs conditions as `Evaluator.pack` does, but without Integrity, for the
+ * `allow*` setters: covers how trees that Integrity rejects are read.
+ */
+export async function packConditionsUnchecked(
+  viem: Connection["viem"],
+  conditions: ConditionFlat[],
+): Promise<Hex> {
+  const mock = await viem.deployContract(
+    "MockPackerUnpacker",
+    [],
+    await linkIntegrity(viem),
+  );
+  return mock.read.packUnchecked([conditions]);
+}
+
+export function createSetup({ viem, provider }: Connection) {
   async function deployEvaluator(): Promise<EvaluatorContract> {
     return viem.deployContract("Evaluator", [], await linkIntegrity(viem));
   }
@@ -45,8 +52,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
     target: Address,
     evaluatorAddress?: Address,
   ): Promise<RolesContract> {
-    const [walletClient] = await viem.getWalletClients();
-    await deployFactories({ provider: createEIP1193(provider, walletClient) });
+    await deployFactories({ provider });
 
     const evaluator = evaluatorAddress ?? (await deployEvaluator()).address;
     return viem.deployContract("Roles", [owner, avatar, target, evaluator]);
@@ -84,14 +90,14 @@ export function createSetup({ viem, provider }: NetworkConnection) {
     await roles.write.setDefaultRole([member.account.address, roleKey]);
     await roles.write.scopeTarget([roleKey, testContractAddress]);
 
-    const allowTarget = (
+    const allowTarget = async (
       conditions: ConditionFlat[],
       options = ExecutionOptions.None,
     ) =>
       roles.write.allowTarget([
         roleKey,
         testContractAddress,
-        conditions,
+        await packConditions(conditions),
         options,
       ]);
 
@@ -117,7 +123,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
       const base = await setupTestContract();
       const { roles, member, testContractAddress, roleKey } = base;
 
-      const allowFunction = (
+      const allowFunction = async (
         conditions: ConditionFlat[],
         options = ExecutionOptions.None,
       ) =>
@@ -125,7 +131,7 @@ export function createSetup({ viem, provider }: NetworkConnection) {
           roleKey,
           testContractAddress,
           selector,
-          conditions,
+          await packConditions(conditions),
           options,
         ]);
 
