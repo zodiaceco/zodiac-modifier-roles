@@ -1,17 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalPassThroughEnv": [
-    "KV_URL",
-    "KV_REST_API_URL",
-    "KV_REST_API_TOKEN",
-    "KV_REST_API_READ_ONLY_TOKEN"
+    "HARDHAT_DISABLE_TELEMETRY"
   ],
   "tasks": {
-    "generate": { "cache": false },
     "test": { "cache": false, "dependsOn": ["build"] },
     "build": {
-      "dependsOn": ["clean", "^generate", "^build"],
-      "outputs": ["build", "typechain-types"]
+      "dependsOn": ["^build"],
+      "outputs": ["build"]
     },
     "clean": { "cache": false },
     "dev": {
