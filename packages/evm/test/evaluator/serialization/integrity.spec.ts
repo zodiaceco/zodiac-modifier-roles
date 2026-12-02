@@ -1,9 +1,6 @@
 /**
  * Integrity at scale: trees larger than any single rule needs, accepted
  * through `Evaluator.pack`.
- *
- * The rules themselves are covered by `integrity-cases.spec.ts`, which runs
- * the cases of `specs/integrity.cases.ts`.
  */
 import { after, before, describe, it } from "node:test";
 import { network } from "../../network.ts";
