@@ -11,5 +11,5 @@
     "target": "es2023",
     "types": ["bun"]
   },
-  "include": ["scripts", "test", "specs", "build/contracts.ts"]
+  "include": ["scripts", "test", "build/contracts.ts"]
 }
