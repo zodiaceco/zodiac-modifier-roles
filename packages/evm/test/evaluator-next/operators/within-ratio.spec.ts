@@ -147,30 +147,65 @@ describe("Operator - WithinRatio", () => {
   });
 
   describe("zero amounts", () => {
-    it("0 / 0 passes both bounds", async () => {
-      const cfg = await twoWords({ minBps: 9000, maxBps: 11000 });
-      assert.equal(await evaluate(cfg, call(FN_TWO, [0n, 0n])), Status.Ok);
+    it("RatioZeroReference whenever reference is 0 (0 / 0, min only, max only, both, scaled and priced)", async () => {
+      const both = await twoWords({ minBps: 9000, maxBps: 11000 });
+      assert.equal(
+        await evaluate(both, call(FN_TWO, [0n, 0n])),
+        Status.RatioZeroReference,
+      );
+      assert.equal(
+        await evaluate(both, call(FN_TWO, [0n, 1n])),
+        Status.RatioZeroReference,
+      );
+
+      const minOnly = await twoWords({ minBps: 1000 });
+      assert.equal(
+        await evaluate(minOnly, call(FN_TWO, [0n, 0n])),
+        Status.RatioZeroReference,
+      );
+      assert.equal(
+        await evaluate(minOnly, call(FN_TWO, [0n, 5n])),
+        Status.RatioZeroReference,
+      );
+
+      const maxOnly = await twoWords({ maxBps: 10000 });
+      assert.equal(
+        await evaluate(maxOnly, call(FN_TWO, [0n, 0n])),
+        Status.RatioZeroReference,
+      );
+      assert.equal(
+        await evaluate(maxOnly, call(FN_TWO, [0n, 1n])),
+        Status.RatioZeroReference,
+      );
+
+      const ethPrice = await viem.deployContract("MockPricing", [
+        2000n * 10n ** 18n,
+      ]);
+      const scaledPriced = await twoWords({
+        minBps: 9900,
+        maxBps: 10100,
+        refDecimals: 6,
+        relDecimals: 18,
+        refAdapter: ethPrice.address,
+      });
+      assert.equal(
+        await evaluate(scaledPriced, call(FN_TWO, [0n, 0n])),
+        Status.RatioZeroReference,
+      );
     });
 
-    it("0 relative against a non-zero reference is below min", async () => {
-      const cfg = await twoWords({ minBps: 9000, maxBps: 11000 });
+    it("0 relative against a non-zero reference is below min (or passes when min is disabled)", async () => {
+      const withMin = await twoWords({ minBps: 9000, maxBps: 11000 });
       assert.equal(
-        await evaluate(cfg, call(FN_TWO, [100n, 0n])),
+        await evaluate(withMin, call(FN_TWO, [100n, 0n])),
         Status.RatioBelowMin,
       );
-    });
 
-    it("non-zero relative against a 0 reference is above max", async () => {
-      const cfg = await twoWords({ maxBps: 10000 });
+      const maxOnly = await twoWords({ maxBps: 11000 });
       assert.equal(
-        await evaluate(cfg, call(FN_TWO, [0n, 1n])),
-        Status.RatioAboveMax,
+        await evaluate(maxOnly, call(FN_TWO, [100n, 0n])),
+        Status.Ok,
       );
-    });
-
-    it("min alone is vacuous against a 0 reference", async () => {
-      const cfg = await twoWords({ minBps: 1000 });
-      assert.equal(await evaluate(cfg, call(FN_TWO, [0n, 5n])), Status.Ok);
     });
   });
 

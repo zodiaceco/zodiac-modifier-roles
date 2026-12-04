@@ -126,6 +126,8 @@ enum Status {
     SomeViolation,
     /// `(value & mask) != expected` in a `Bitmask`.
     BitmaskViolation,
+    /// Reference amount is zero in `WithinRatio`.
+    RatioZeroReference,
     /// Ratio below `minBps` in `WithinRatio`.
     RatioBelowMin,
     /// Ratio above `maxBps` in `WithinRatio`.

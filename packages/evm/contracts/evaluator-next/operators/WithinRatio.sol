@@ -15,7 +15,8 @@ import {Units} from "./Units.sol";
  *         adapter conversion.
  *
  * @dev Bounds are in basis points (`10,000 = 100%`), and a bound of `0` is
- *      disabled. Both amounts are read from operands, so each is either in
+ *      disabled. A reference amount of `0` fails with `RatioZeroReference`.
+ *      Both amounts are read from operands, so each is either in
  *      calldata or a constant. They are scaled to a shared precision,
  *      optionally priced via adapters, then checked against
  *      `[minRatio, maxRatio]` using exact cross-multiplied comparisons (no
@@ -65,19 +66,18 @@ library WithinRatio {
         );
         if (status != Status.Ok) return status;
 
+        if (referenceAmount == 0) return Status.RatioZeroReference;
+
         /*
          *                 relativeAmount
          *   ratio (bps) = ─────────────── × 10,000   within [minRatio, maxRatio]
          *                 referenceAmount
          *
-         * It is equivalent to the following, which does no truncation:
+         * With `referenceAmount > 0`, it is equivalent to the following, which
+         * does no truncation:
          *
          *   below min ⇔ relativeAmount × 10,000 < referenceAmount × minRatio
          *   above max ⇔ relativeAmount × 10,000 > referenceAmount × maxRatio
-         *
-         * A zero reference needs no special case: `0 / 0` passes both bounds,
-         * nothing is below min, and any nonzero `relativeAmount` exceeds a
-         * max bound.
          */
         if (
             minRatio != 0 && relativeAmount * BPS < referenceAmount * minRatio

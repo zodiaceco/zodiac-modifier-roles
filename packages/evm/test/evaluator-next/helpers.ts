@@ -30,6 +30,7 @@ export enum Status {
   ArrayLengthMismatch,
   SomeViolation,
   BitmaskViolation,
+  RatioZeroReference,
   RatioBelowMin,
   RatioAboveMax,
   PricingAdapterNotAContract,
