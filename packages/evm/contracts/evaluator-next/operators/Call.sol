@@ -32,7 +32,7 @@ library Call {
         Captures memory captures
     ) internal view returns (Status, bytes32[] memory result) {
         // Resolve target and calldata from the operands
-        (address to, bytes memory data, bool ok) = _encodeCalldata(
+        (bool ok, address to, bytes memory data) = _encodeCalldata(
             rule.operands,
             captures
         );
@@ -60,13 +60,13 @@ library Call {
     function _encodeCalldata(
         Operand[] memory ops,
         Captures memory captures
-    ) private pure returns (address to, bytes memory data, bool ok) {
-        (to, ok) = OperandValue.asAddress(ops[0], captures);
-        if (!ok) return (to, data, false);
+    ) private pure returns (bool ok, address to, bytes memory data) {
+        (ok, to) = OperandValue.asAddress(ops[0], captures);
+        if (!ok) return (false, to, data);
 
         if (ops.length == 2) {
-            (data, ok) = OperandValue.asBytes(ops[1], captures);
-            return (to, data, ok);
+            (ok, data) = OperandValue.asBytes(ops[1], captures);
+            return (ok, to, data);
         }
 
         uint256 count = ops.length - 2;
@@ -77,13 +77,13 @@ library Call {
             Operand memory op = ops[i + 2];
             if (op.i == Interpretation.Raw) {
                 bytes memory buf;
-                (buf, ok) = OperandValue.asBytes(op, captures);
+                (ok, buf) = OperandValue.asBytes(op, captures);
                 head[i] = bytes32(count * 32 + tail.length);
                 tail = _concat(tail, buf);
             } else {
-                (head[i], ok) = OperandValue.asWord(op, captures);
+                (ok, head[i]) = OperandValue.asWord(op, captures);
             }
-            if (!ok) return (to, data, false);
+            if (!ok) return (false, to, data);
         }
         data = abi.encodePacked(bytes4(ops[1].literal), head, tail);
     }

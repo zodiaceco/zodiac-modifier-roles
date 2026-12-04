@@ -41,6 +41,29 @@ const connection = await network.create();
 const { viem } = connection;
 const { evaluator } = await setup(connection);
 
+/*
+ * Most conditions below are written with capture IDs, as sugar: a shape is
+ * tagged with an ID and `opCapture(id)` reads it. `Evaluator.pack` takes
+ * plain shape indexes (`Indexed`), so `resolve` turns each ID into the index
+ * of the shape tagged with it. An ID no shape carries becomes an index past
+ * the last shape.
+ */
+
+/** The input of `Evaluator.pack`. */
+type Indexed = {
+  shapes: { parent: number; encoding: Encoding; leadingBytes: number }[];
+  rule: {
+    parent: number;
+    operator: Operator;
+    operands: {
+      source: Source;
+      index: number;
+      literal: Hex;
+      i: Interpretation;
+    }[];
+  }[];
+};
+
 type FlatShapeNode = {
   parent: number;
   encoding: Encoding;
@@ -86,7 +109,7 @@ const ruleNode = (
 const opCapture = (
   captureId: number,
   i: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source: Source.Capture, captureId, literal: "0x", i });
+): FlatOperand => ({ source: Source.Calldata, captureId, literal: "0x", i });
 
 const opLiteral = (
   literal: Hex,
@@ -108,6 +131,53 @@ const opSource = (
   i: Interpretation = Interpretation.Raw,
 ): FlatOperand => ({ source, captureId: 0, literal: "0x", i });
 
+function resolve(flat: FlatCondition | Indexed): Indexed {
+  if ("shapes" in flat) return flat;
+
+  const indexOf = (id: number) => {
+    const index = flat.shape.findIndex(
+      (node) => id !== 0 && node.captureId === id,
+    );
+    return index === -1 ? flat.shape.length : index;
+  };
+  return {
+    shapes: flat.shape.map(({ parent, encoding, leadingBytes }) => ({
+      parent,
+      encoding,
+      leadingBytes,
+    })),
+    rule: flat.rule.map(({ parent, operator, operands }) => ({
+      parent,
+      operator,
+      operands: operands.map(({ source, captureId, literal, i }) => ({
+        source,
+        index: source === Source.Calldata ? indexOf(captureId) : captureId,
+        literal,
+        i,
+      })),
+    })),
+  };
+}
+
+// Without the sugar: shapes and operands by plain index
+const rawShape = (parent: number, encoding: Encoding, leadingBytes = 0) => ({
+  parent,
+  encoding,
+  leadingBytes,
+});
+const at = (index: number, i: Interpretation = Interpretation.Raw) => ({
+  source: Source.Calldata,
+  index,
+  literal: "0x" as Hex,
+  i,
+});
+const lit = (literal: Hex, index = 0) => ({
+  source: Source.Literal,
+  index,
+  literal,
+  i: Interpretation.Raw,
+});
+
 const opaqueRoot: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer, 1)];
 const validEqualRule: FlatRuleNode[] = [
   ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
@@ -124,22 +194,22 @@ const allKindsShape: FlatShapeNode[] = [
   shapeNode(4, Encoding.Word, 5),
 ];
 
-async function expectPackOk(flat: FlatCondition) {
-  const packed = await evaluator.read.pack([flat]);
+async function expectPackOk(flat: FlatCondition | Indexed) {
+  const packed = await evaluator.read.pack([resolve(flat)]);
   assert.ok(packed.length > 2);
 }
 
-async function expectShapeError(flat: FlatCondition) {
+async function expectShapeError(flat: FlatCondition | Indexed) {
   await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([flat]),
+    evaluator.read.pack([resolve(flat)]),
     evaluator,
     "IllFormedShape",
   );
 }
 
-async function expectRuleError(flat: FlatCondition) {
+async function expectRuleError(flat: FlatCondition | Indexed) {
   await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([flat]),
+    evaluator.read.pack([resolve(flat)]),
     evaluator,
     "IllFormedRule",
   );
@@ -264,7 +334,7 @@ describe("Integrity", () => {
     });
   });
 
-  describe("§2. Shape (AbiShape)", () => {
+  describe("§2. Shape (AbiShapeFlat)", () => {
     it("requires node 0 to be a Buffer", async () => {
       await expectShapeError({
         shape: [shapeNode(0, Encoding.Word, 1)],
@@ -325,8 +395,17 @@ describe("Integrity", () => {
       // Opaque root Buffer
       await expectPackOk({ shape: opaqueRoot, rule: validEqualRule });
 
-      // Normal Buffer with non-Tuple child
-      for (const bad of [Encoding.Word, Encoding.Array, Encoding.Buffer]) {
+      // Normal Buffer with Word child -> ok
+      await expectPackOk({
+        shape: [
+          shapeNode(0, Encoding.Buffer, 0, 4),
+          shapeNode(0, Encoding.Word, 1),
+        ],
+        rule: validEqualRule,
+      });
+
+      // Normal Buffer with disallowed child (Array or Buffer)
+      for (const bad of [Encoding.Array, Encoding.Buffer]) {
         const extra =
           bad === Encoding.Array ? [shapeNode(1, Encoding.Word)] : [];
         await expectShapeError({
@@ -339,14 +418,16 @@ describe("Integrity", () => {
         });
       }
 
-      // Variant Buffer with opaque + normal Buffer branches -> ok
+      // Variant Buffer with opaque + normal (Tuple and Word) Buffer branches -> ok
       await expectPackOk({
         shape: [
           shapeNode(0, Encoding.Buffer),
           shapeNode(0, Encoding.Buffer, 1),
           shapeNode(0, Encoding.Buffer, 2, 4),
+          shapeNode(0, Encoding.Buffer, 4),
           shapeNode(2, Encoding.Tuple),
-          shapeNode(3, Encoding.Word, 3),
+          shapeNode(3, Encoding.Word, 5),
+          shapeNode(4, Encoding.Word, 3),
         ],
         rule: validEqualRule,
       });
@@ -389,42 +470,35 @@ describe("Integrity", () => {
       );
     });
 
-    it("requires unique non-zero captureIds across shape (0 may repeat, 1..255 allowed)", async () => {
-      // Duplicate captureId 1
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 1),
-          shapeNode(1, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Duplicate captureId 255
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer, 255),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 255),
+    it("allows at most 256 Arrays, each one told apart from the others", async () => {
+      // Buffer -> Tuple -> `count` Arrays, each with one Word element. The
+      // rule iterates the last Array and reads its element.
+      const arrays = (count: number): Indexed => ({
+        shapes: [
+          rawShape(0, Encoding.Buffer, 4),
+          rawShape(0, Encoding.Tuple),
+          ...Array.from({ length: count }, () => rawShape(1, Encoding.Array)),
+          ...Array.from({ length: count }, (_, i) =>
+            rawShape(2 + i, Encoding.Word),
+          ),
         ],
         rule: [
-          ruleNode(0, Operator.Equal, [opCapture(255), opLiteral("0x01")]),
+          { parent: 0, operator: Operator.Some, operands: [at(1 + count)] },
+          {
+            parent: 0,
+            operator: Operator.Equal,
+            operands: [at(1 + 2 * count), lit(w32(1))],
+          },
         ],
       });
 
-      // Repeated 0s and max captureId 255 -> ok
-      await expectPackOk({
-        shape: [
-          shapeNode(0, Encoding.Buffer, 0, 4),
-          shapeNode(0, Encoding.Tuple, 0),
-          shapeNode(1, Encoding.Word, 0),
-          shapeNode(1, Encoding.Word, 255),
-        ],
-        rule: [
-          ruleNode(0, Operator.Equal, [opCapture(255), opLiteral(w32(1))]),
-        ],
-      });
+      await expectPackOk(arrays(256));
+      await expectShapeError(arrays(257));
+
+      // Iterating the first Array does not bring the last one's element in scope
+      const wrongArray = arrays(256);
+      wrongArray.rule[0].operands = [at(2)];
+      await expectRuleError(wrongArray);
     });
   });
 
@@ -457,7 +531,7 @@ describe("Integrity", () => {
       }
     });
 
-    it("Some / Every: 1+ Raw Array Capture operands, 1 child", async () => {
+    it("Some / Every: 1+ Raw Array Calldata operands, 1 child", async () => {
       const leaf = ruleNode(0, Operator.Equal, [
         opCapture(5),
         opLiteral(w32(1)),
@@ -532,7 +606,7 @@ describe("Integrity", () => {
       }
     });
 
-    it("Slice: 2 or 3 operands, 1 child, Capture Raw Word/Buffer/Array target, word bounds", async () => {
+    it("Slice: 2 or 3 operands, 1 child, Calldata Raw Word/Buffer/Array target, Uint or Int word bounds", async () => {
       const child = ruleNode(0, Operator.Equal, [
         opCapture(1),
         opLiteral("0x01"),
@@ -636,12 +710,31 @@ describe("Integrity", () => {
         });
       }
 
-      // Valid targets (Word, Buffer, Array) and all three bound Interpretations
-      for (const interp of [
-        Interpretation.Raw,
-        Interpretation.Uint,
-        Interpretation.Int,
-      ]) {
+      // Raw start or end bound rejected
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Slice, [
+            opCapture(1),
+            opLiteral(w32(0), Interpretation.Raw),
+          ]),
+          child,
+        ],
+      });
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Slice, [
+            opCapture(1),
+            opLiteral(w32(0), Interpretation.Int),
+            opCapture(2, Interpretation.Raw),
+          ]),
+          child,
+        ],
+      });
+
+      // Valid targets (Word, Buffer, Array) and both bound Interpretations
+      for (const interp of [Interpretation.Uint, Interpretation.Int]) {
         await expectPackOk({
           shape: allKindsShape,
           rule: [
@@ -1125,33 +1218,36 @@ describe("Integrity", () => {
   });
 
   describe("§5. Scope", () => {
-    it("rejects undeclared capture IDs (0, gap below maxId, above maxId, and empty capture set)", async () => {
-      // captureId = 0
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [ruleNode(0, Operator.Equal, [opCapture(0), opLiteral("0x01")])],
+    it("rejects a Calldata operand whose index is outside shapes", async () => {
+      // Shapes: 0 Buffer, 1 Tuple, 2 Word
+      const reads = (index: number, literalIndex = 0): Indexed => ({
+        shapes: [
+          rawShape(0, Encoding.Buffer, 4),
+          rawShape(0, Encoding.Tuple),
+          rawShape(1, Encoding.Word),
+        ],
+        rule: [
+          {
+            parent: 0,
+            operator: Operator.Equal,
+            operands: [at(index), lit(w32(1), literalIndex)],
+          },
+        ],
       });
 
-      // Above maxId
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [ruleNode(0, Operator.Equal, [opCapture(2), opLiteral("0x01")])],
-      });
+      // Every shape can be read, the root included
+      await expectPackOk(reads(0));
+      await expectPackOk(reads(2));
 
-      // Gap below maxId (shape declares 5 only, rule uses 2)
-      await expectRuleError({
-        shape: [shapeNode(0, Encoding.Buffer, 5)],
-        rule: [ruleNode(0, Operator.Equal, [opCapture(2), opLiteral("0x01")])],
-      });
+      // One past the last shape, and the highest index
+      await expectRuleError(reads(3));
+      await expectRuleError(reads(65535));
 
-      // Shape declares no captures at all
-      await expectRuleError({
-        shape: [shapeNode(0, Encoding.Buffer, 0)],
-        rule: [ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")])],
-      });
+      // Only a Calldata operand reads a shape: any other index is left alone
+      await expectPackOk(reads(2, 65535));
     });
 
-    it("enforces Array element scoping (single, nested, and uncaptured outer Array)", async () => {
+    it("enforces Array element scoping (single, nested, and by plain index)", async () => {
       // Element capture outside Some/Every
       await expectRuleError({
         shape: allKindsShape,
@@ -1196,16 +1292,28 @@ describe("Integrity", () => {
         }),
       );
 
-      // Invalid: capture inside an uncaptured Array (captureId == 0) is never in scope
-      await expectRuleError({
-        shape: [
-          shapeNode(0, Encoding.Buffer, 0, 4),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Array, 0),
-          shapeNode(2, Encoding.Word, 1),
+      // By plain index: an Array needs no tag to be iterated
+      const element = {
+        parent: 0,
+        operator: Operator.Equal,
+        operands: [at(3), lit(w32(1))],
+      };
+      const untagged: Indexed = {
+        shapes: [
+          rawShape(0, Encoding.Buffer, 4),
+          rawShape(0, Encoding.Tuple),
+          rawShape(1, Encoding.Array),
+          rawShape(2, Encoding.Word),
         ],
-        rule: [ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))])],
-      });
+        rule: [
+          { parent: 0, operator: Operator.Some, operands: [at(2)] },
+          element,
+        ],
+      };
+      await expectPackOk(untagged);
+
+      // Invalid: its element outside Some/Every
+      await expectRuleError({ ...untagged, rule: [element] });
     });
 
     it("forbids re-iterating or slicing an active Array inside its child (but allows siblings)", async () => {
@@ -1466,13 +1574,13 @@ describe("Integrity", () => {
         ],
       });
 
-      // Slice with non-32-byte Raw or 33-byte Int literal bounds
+      // Slice with an empty Uint or 33-byte Int literal bound
       await expectPackOk({
         shape: allKindsShape,
         rule: [
           ruleNode(0, Operator.Slice, [
             opCapture(2),
-            opLiteral("0x01", Interpretation.Raw),
+            opLiteral("0x", Interpretation.Uint),
             opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Int),
           ]),
           ruleNode(0, Operator.Equal, [opCapture(2), opLiteral("0x")]),

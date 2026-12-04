@@ -1,15 +1,15 @@
 # Condition integrity
 
 The rules a `ConditionFlat` must satisfy to be packed by `Evaluator.pack`.
-A condition has two flat trees: `shape` (`AbiShapeFlat[]`) and `rule` (`RuleFlat[]`).
+A condition has two flat trees: `shapes` (`AbiShapeFlat[]`) and `rule` (`RuleFlat[]`).
 
-A violation in `shape` (its layout in §1, and §2) reverts with
+A violation in `shapes` (its layout in §1, and §2) reverts with
 `IllFormedShape()`. A violation in `rule` (its layout in §1, and §3 to §5)
 reverts with `IllFormedRule()`.
 
 ## 1. Layout
 
-- **Node counts.** Both `shape` and `rule` have `1` to `65,535` nodes (`uint16`).
+- **Node counts.** Both `shapes` and `rule` have `1` to `65,535` nodes (`uint16`).
 - **Breadth-first order.** In both trees, every node `i > 0` has `parent < i`,
   and every node `i > 1` has `parent >= nodes[i - 1].parent`.
 - **Operand and literal limits.**
@@ -17,26 +17,26 @@ reverts with `IllFormedRule()`.
   - The whole rule has at most `65,535` operands (`uint16`).
   - A `Literal` operand has at most `65,535` bytes (`uint16`).
 
-## 2. Shape (`AbiShape`)
+## 2. Shape (`AbiShapeFlat`)
 
 - **Root.** Node `0` is a `Buffer`.
 - **Children by encoding.**
 
-| Encoding | Children                                                                      |
-| -------- | ----------------------------------------------------------------------------- |
-| `Word`   | none                                                                          |
-| `Tuple`  | `1+`                                                                          |
-| `Array`  | `1` (the element shape)                                                       |
-| `Buffer` | `0` (opaque), `1` `Tuple` (normal), or `2+` opaque/normal `Buffer`s (variant) |
+| Encoding | Children                                                                                |
+| -------- | --------------------------------------------------------------------------------------- |
+| `Word`   | none                                                                                    |
+| `Tuple`  | `1+`                                                                                    |
+| `Array`  | `1` (the element shape)                                                                 |
+| `Buffer` | `0` (opaque), `1` `Tuple` or `Word` (normal), or `2+` opaque/normal `Buffer`s (variant) |
 
-- **Capture IDs.** Every non-zero `captureId` (`1..255`) is unique across `shape`.
+- **Arrays.** `shapes` has at most `256` `Array`s.
 
 ## 3. Operands
 
 Two value kinds appear across operators:
 
-- **Byte operand:** `Interpretation.Raw`, and not a sliced `Array` capture.
-- **Word operand:** not a `Tuple` or `Array` capture.
+- **Byte operand:** `Interpretation.Raw`, and not a sliced `Array`.
+- **Word operand:** not a `Tuple` or an `Array`.
 
 ## 4. Operators (`Rule`)
 
@@ -51,13 +51,12 @@ Two value kinds appear across operators:
 | `WithinAllowance`                  | `2`, `4`, or `6`       | none     |
 | `Call`                             | `2+`                   | `1`      |
 
-- **`Some`, `Every`:** each operand is a `Capture` (`Raw`) of an `Array` shape.
+- **`Some`, `Every`:** each operand is a `Calldata` operand (`Raw`) of an `Array` shape.
 - **`Slice` (`[target, start]` or `[target, start, end]`):**
-  - `target` is a `Capture` (`Raw`) of a `Word`, `Buffer`, or `Array`.
-  - `start` and `end` are word operands with any `Interpretation`. Both are
-    always read as signed, and a negative index counts back from the length.
-    The `Interpretation` only sets how the bytes widen to a word, so a
-    32-byte `Raw` or `Uint` bound with the top bit set is negative.
+  - `target` is a `Calldata` operand (`Raw`) of a `Word`, `Buffer`, or `Array`.
+  - `start` and `end` are word operands with `Uint` or `Int`. Only `Int`
+    bounds may be negative (counting back from the length); a `Uint` bound
+    with the top bit set fails evaluation as `Malformed`.
 - **`Equal`, `GreaterThan`, `LessThan` (`[left, right]`):**
   - `left` and `right` have the same `Interpretation`.
   - `GreaterThan` and `LessThan` use `Uint` or `Int`.
@@ -92,18 +91,17 @@ scope the node receives. `Some`, `Every`, `Slice`, and `Call` then extend that
 scope for their child (`children[0]`) and the whole subtree below it. `And` and
 `Or` pass their scope to every child unchanged.
 
-- **Declared captures.** Every `Capture` operand references a non-zero
-  `captureId` defined in `shape`.
-- **Array elements.** A capture inside an `Array` shape is only in scope inside
-  `Some` or `Every` over that `Array` (and each outer `Array` around it). An
-  `Array` being iterated by `Some` or `Every` cannot be iterated again or
-  sliced inside its child.
-- **Sliced arrays.** Inside a `Slice` over an `Array` capture, that capture can
-  only be passed to `Some` or `Every`, or as `target` of a nested `Slice`.
+- **Shape index.** The `index` of every `Calldata` operand is the position of
+  a shape in `shapes`. Any shape can be read, the root included.
+- **Array elements.** A shape inside an `Array` is only in scope inside `Some`
+  or `Every` over that `Array` (and each outer `Array` around it). An `Array`
+  being iterated by `Some` or `Every` cannot be iterated again or sliced
+  inside its child.
+- **Sliced arrays.** Inside a `Slice` over an `Array`, that `Array` can only
+  be passed to `Some` or `Every`, or as `target` of a nested `Slice`.
 - **Return data.** `ReturnData` operands are only in scope inside a `Call`'s
-  child, and read the return of the nearest enclosing `Call`. Their
-  `captureId` is a zero-based word index into that return, not a capture ID,
-  so it needs no declaration in `shape`.
+  child, and read the return of the nearest enclosing `Call`. Their `index` is
+  a zero-based word index into that return, not a position in `shapes`.
 
 ## 6. Left to evaluation
 

@@ -24,7 +24,7 @@ export enum Operator {
 }
 
 export enum Source {
-  Capture = 0,
+  Calldata = 0,
   ReturnData,
   Literal,
   // Patched to Literal on unpack
@@ -40,7 +40,7 @@ export enum Interpretation {
 }
 
 export type Operand =
-  | { source: Source.Capture; i: Interpretation; capture: Capture }
+  | { source: Source.Calldata; i: Interpretation; capture: Capture }
   | { source: Source.Literal; i: Interpretation; literal: Hex }
   | { source: Source.From; i: Interpretation }
   | { source: Source.To; i: Interpretation }
@@ -85,7 +85,7 @@ export type OperandInput = Capture | Operand | Hex | bigint | number;
 export const uint = (v: OperandInput): Operand => {
   if (isOperand(v)) return { ...v, i: Interpretation.Uint };
   if (isCapture(v)) {
-    return { source: Source.Capture, i: Interpretation.Uint, capture: v };
+    return { source: Source.Calldata, i: Interpretation.Uint, capture: v };
   }
   const literal =
     typeof v === "string" ? v : numberToHex(BigInt(v), { size: 32 });
@@ -96,7 +96,7 @@ export const uint = (v: OperandInput): Operand => {
 export const int = (v: OperandInput): Operand => {
   if (isOperand(v)) return { ...v, i: Interpretation.Int };
   if (isCapture(v)) {
-    return { source: Source.Capture, i: Interpretation.Int, capture: v };
+    return { source: Source.Calldata, i: Interpretation.Int, capture: v };
   }
   if (typeof v !== "string") {
     const n = BigInt(v);
@@ -125,7 +125,7 @@ const explicitInterpretation = (
 const toEqualOperand = (v: OperandInput, peer?: Interpretation): Operand => {
   if (isOperand(v)) return v;
   if (isCapture(v)) {
-    return { source: Source.Capture, i: Interpretation.Raw, capture: v };
+    return { source: Source.Calldata, i: Interpretation.Raw, capture: v };
   }
   if (typeof v === "string") {
     return { source: Source.Literal, i: Interpretation.Raw, literal: v };
@@ -147,7 +147,7 @@ const toOrderOperand = (v: OperandInput, peer?: Interpretation): Operand => {
 };
 
 const toCaptureOperand = (c: Capture): Operand => ({
-  source: Source.Capture,
+  source: Source.Calldata,
   i: Interpretation.Raw,
   capture: c,
 });
@@ -157,7 +157,7 @@ const toSliceBound = (v: OperandInput): Operand => {
     return v.i === Interpretation.Raw ? { ...v, i: Interpretation.Int } : v;
   }
   if (isCapture(v)) {
-    return { source: Source.Capture, i: Interpretation.Int, capture: v };
+    return { source: Source.Calldata, i: Interpretation.Int, capture: v };
   }
   const literal =
     typeof v === "string"

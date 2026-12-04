@@ -8,20 +8,12 @@ import {
 } from "viem";
 
 import { network } from "../../network.ts";
-import {
-  Status,
-  call,
-  encode,
-  flattenCondition,
-  setup,
-  w32,
-} from "../helpers.ts";
-import { Source, and, eq, every, from, to, uint, value } from "../rule.ts";
+import { Status, call, encode, setup, w32 } from "../helpers.ts";
+import { and, eq, every, from, to, uint, value } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { core, storeScopeConfig, storeFlatScopeConfig, evaluate } =
-  await setup(connection);
+const { core, storeScopeConfig, evaluate } = await setup(connection);
 
 describe("AbiScanner - captures", () => {
   after(async () => {
@@ -564,37 +556,7 @@ describe("AbiScanner - captures", () => {
       assert.equal(await evaluate(scopeConfig, badData), Status.NotEqual);
     });
 
-    it("a single capture at ID 200 is read", async () => {
-      // The builders hand out IDs 1, 2, 3...: move the only capture to 200
-      const x = capture();
-      const flat = flattenCondition({
-        shape: calldata(tuple(word(), word({ as: x }))),
-        rule: eq(x, w32(42)),
-      });
-      const sparse = {
-        shape: flat.shape.map((node) =>
-          node.captureId === 1 ? { ...node, captureId: 200 } : node,
-        ),
-        rule: flat.rule.map((node) => ({
-          ...node,
-          operands: node.operands.map((operand) =>
-            operand.source === Source.Capture
-              ? { ...operand, captureId: 200 }
-              : operand,
-          ),
-        })),
-      };
-      const scopeConfig = await storeFlatScopeConfig(sparse);
-
-      const fn = "function fn(uint256,uint256)";
-      assert.equal(await evaluate(scopeConfig, call(fn, [0n, 42n])), Status.Ok);
-      assert.equal(
-        await evaluate(scopeConfig, call(fn, [42n, 0n])),
-        Status.NotEqual,
-      );
-    });
-
-    it("the highest capture ID sits inside an array element and is bound per element", async () => {
+    it("a capture inside an array element is bound per element", async () => {
       const xs = capture();
       const elem = capture();
       const scopeConfig = await storeScopeConfig({
@@ -611,13 +573,13 @@ describe("AbiScanner - captures", () => {
       );
     });
 
-    it("the highest capture ID sits in a failed variant branch, other captures still read", async () => {
+    it("a capture sits in a failed variant branch, other captures still read", async () => {
       const live = capture();
-      const deadHighest = capture();
+      const dead = capture();
       const scopeConfig = await storeScopeConfig({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
-          buffer({ leadingBytes: 4 }, tuple(word(), word({ as: deadHighest }))),
+          buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
         ),
         rule: eq(live, w32(42)),
       });

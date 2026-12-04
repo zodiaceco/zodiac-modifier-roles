@@ -4,261 +4,216 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {AbiShape, Captures, Encoding, Span} from "./EvaluatorTypes.sol";
-import {Spans} from "./Spans.sol";
+import {Encoding} from "./EvaluatorTypes.sol";
+import {Shape} from "./Shape.sol";
 
 /**
  * @title AbiScanner
- * @notice First evaluation pass: walks an `AbiShape` over calldata and records
- *         bounds-checked `Span`s and shape references by capture ID.
+ * @notice Validates canonical ABI encoding of calldata against `shapes` and
+ *         packs each shape's calldata pointer into its word in place.
  *
- * @dev Requires canonical ABI layout for all calldata matching the shape:
- *      every node in bounds, tails in order and back to back, zero-padded
- *      `Buffer` tails, and no trailing bytes past a normal `Buffer`'s
- *      parameter `Tuple`. An opaque `Buffer`'s payload is not inspected.
+ * @dev Canonical rules: all nodes in bounds, tails contiguous and in field
+ *      order, zero-padded `bytes` tails, and no trailing bytes past a normal
+ *      `Buffer`'s child. Opaque `Buffer`s are unchecked.
  *
- *      A mismatch never reverts: it bubbles up to the nearest enclosing
- *      variant `Buffer` branch (or to the root if there is none) and clears
- *      every capture in that subtree to zero. At a variant branch, sibling
- *      branches still run; at the root, `scan` returns `ok = false`.
- *
- *      Captures at or below an `Array` element exist once per element, so
- *      `scanElement` fills them for one element at a time, into the same
- *      `captures`.
- *
- *      Assumes a well-formed shape (see `AbiShape`): nothing here checks it.
+ *      Mismatches never revert: inside a variant `Buffer`, a failing branch
+ *      has its subtree cleared and siblings still run; outside any variant,
+ *      `scan` returns `false` and pointers are unspecified. Assumes
+ *      well-formed `shapes` (`Integrity`).
  */
 library AbiScanner {
-    /**
-     * @notice Captures top-level slices in `data` assigned a capture ID by
-     *         `shape`.
-     * @param data         Calldata described by `shape`.
-     * @param shape        Root shape node, a `Buffer`.
-     * @param maxCaptureId Highest capture ID declared in `shape`.
-     * @return captures    Captured spans and shape nodes indexed by capture ID
-     *                     (0 = not captured). Unspecified when `ok` is false.
-     * @return ok          True if `data` matches `shape`, false if malformed.
-     */
+    /// @notice Validates `data` against `shapes` and packs calldata pointers
+    ///         into `shapes` in place. Returns `false` if `data` is malformed.
     function scan(
         bytes calldata data,
-        AbiShape memory shape,
-        uint256 maxCaptureId
-    ) internal pure returns (Captures memory captures, bool ok) {
-        // One slot per capture ID; slot 0 stays unused
-        uint256 slots = maxCaptureId + 1;
-        captures = Captures(
-            new Span[](slots),
-            new AbiShape[](slots),
-            new bytes32[](0)
-        );
-        return (captures, _buffer(data, shape, captures));
+        bytes32[] memory shapes
+    ) internal pure returns (bool) {
+        return _buffer(data, shapes, 0);
     }
 
-    /**
-     * @notice Captures element `index` (relative to the Array's active window)
-     *         of a captured Array, overwriting what the previous element left:
-     *         every capture at or below the element is cleared, then filled
-     *         from this one.
-     * @dev Only sound when `id` is a captured Array with a non-zero span and
-     *      `index` is below `arrayElementCount`: the Array is then known to be
-     *      canonical, so the element is found without checking again.
-     * @param captures As returned by `scan`.
-     * @param id       Capture ID of the Array.
-     * @param index    Which element within the active window.
-     */
-    function scanElement(
-        Captures memory captures,
-        uint256 id,
-        uint256 index
+    /// @notice Points the element subtree of `Array` `shapes[arrayIndex]` at
+    ///         element `elementIndex` (offset from the active slice start).
+    /// @dev All elements of an `Array` share the same slots in `shapes`, so
+    ///      each iteration overrides the previous element's pointers.
+    function scanArrayElement(
+        bytes32[] memory shapes,
+        uint256 arrayIndex,
+        uint256 elementIndex
     ) internal pure {
-        (bytes calldata body, uint256 arrayStartIndex, ) = Spans.unpack(
-            captures.spans[id]
-        );
-        body = body[32:];
-        index += arrayStartIndex;
+        bytes32 shape = shapes[arrayIndex];
+        (, bytes calldata region, uint256 arrayStartIndex, ) = Shape
+            .unpackArrayPointer(shape);
+        bytes calldata body = region[32:];
+        uint256 child = uint16(uint256(shape) >> 192);
+        uint256 size = Shape.inlineSize(shapes, child);
+        elementIndex += arrayStartIndex;
 
-        AbiShape memory element = captures.shapes[id].children[0];
-        uint256 size = _inlineSize(element);
-
-        // In place, or behind the offset in its head slot
-        bytes calldata region = size > 0
-            ? body[index * size:(index + 1) * size]
-            : body[_word(body, index * 32):];
-
-        _clear(element, captures.spans);
-        _walk(region, element, captures);
+        uint256 start = size > 0
+            ? elementIndex * size
+            : uint256(bytes32(body[elementIndex * 32:]));
+        _walk(body[start:], shapes, child);
     }
 
-    // Every non-root ABI value occupies at least one word. A size of zero signals failure.
+    // ABI decoders: `region` starts at `shapes[index]` (and may run past it).
+    // Return consumed canonical byte length (>= 32), or 0 on mismatch.
 
-    /// @dev Walks any non-root shape node over `region`, verifying canonical
-    ///      ABI layout, recording captures, and returning its canonical byte size.
     function _walk(
         bytes calldata region,
-        AbiShape memory node,
-        Captures memory captures
+        bytes32[] memory shapes,
+        uint256 index
     ) private pure returns (uint256) {
-        Encoding encoding = node.encoding;
-        if (encoding == Encoding.Word) return _record(node, region, captures);
-        if (encoding == Encoding.Tuple) return _tuple(region, node, captures);
-        if (encoding == Encoding.Array) return _array(region, node, captures);
-
-        // Buffer: | length | payload | zero padding to 32 bytes |
-        if (region.length < 32) return 0;
-        bytes calldata body = region[32:];
-        uint256 length = _word(region, 0);
-        if (length > body.length) return 0;
-        uint256 padded = (length + 31) & ~uint256(31);
-        if (padded > body.length || bytes32(body[length:padded]) != 0) return 0;
-        return _buffer(body[:length], node, captures) ? 32 + padded : 0;
+        Encoding encoding = Encoding(uint8(uint256(shapes[index]) >> 240));
+        if (encoding == Encoding.Word) return _word(region, shapes, index);
+        if (encoding == Encoding.Buffer) return _bytes(region, shapes, index);
+        if (encoding == Encoding.Tuple) return _tuple(region, shapes, index);
+        return _array(region, shapes, index);
     }
 
-    /// @dev Processes a Buffer's `payload` according to its form (opaque,
-    ///      normal, or variant) and records the Buffer's own capture on success.
-    function _buffer(
-        bytes calldata payload,
-        AbiShape memory node,
-        Captures memory captures
-    ) private pure returns (bool) {
-        AbiShape[] memory children = node.children;
+    function _word(
+        bytes calldata region,
+        bytes32[] memory shapes,
+        uint256 index
+    ) private pure returns (uint256) {
+        if (region.length < 32) return 0;
 
-        if (children.length == 1) {
-            if (node.leadingBytes >= payload.length) return false;
-            bytes calldata params = payload[node.leadingBytes:];
-            if (_tuple(params, children[0], captures) != params.length)
-                return false;
+        shapes[index] = Shape.packPointer(shapes[index], region[:32]);
+        return 32;
+    }
+
+    // ABI `bytes` (`| length (32B) | data | zero-padding |`) wrapping a nested Buffer.
+    function _bytes(
+        bytes calldata region,
+        bytes32[] memory shapes,
+        uint256 index
+    ) private pure returns (uint256) {
+        if (region.length < 32) return 0;
+        uint256 length = uint256(bytes32(region));
+        bytes calldata body = region[32:];
+        // Bounds check before rounding prevents `length + 31` overflow
+        if (length > body.length) return 0;
+
+        // The padded data must fit, and the padding must be zero
+        uint256 padded = (length + 31) & ~uint256(31);
+        if (padded > body.length || bytes32(body[length:padded]) != 0) return 0;
+
+        return _buffer(body[:length], shapes, index) ? 32 + padded : 0;
+    }
+
+    // Validates a Buffer's exact `data` and packs its pointer:
+    //   0 children   opaque:  just some bytes
+    //   1 child      normal:  `leadingBytes`, then a Tuple or Word covering the rest
+    //   2+ children  variant: each child Buffer tried on `data` (mismatches cleared)
+    function _buffer(
+        bytes calldata data,
+        bytes32[] memory shapes,
+        uint256 index
+    ) private pure returns (bool) {
+        bytes32 shape = shapes[index];
+        uint256 child = uint16(uint256(shape) >> 192);
+        uint256 count = uint16(uint256(shape) >> 208);
+
+        if (count == 1) {
+            uint256 leadingBytes = uint16(uint256(shape) >> 224);
+            // `>=` because a Tuple or Word is always at least 32 bytes
+            if (leadingBytes >= data.length) return false;
+            bytes calldata params = data[leadingBytes:];
+            if (_walk(params, shapes, child) != params.length) return false;
         } else {
-            // Variant: try each branch independently (empty loop when opaque)
-            for (uint256 i; i < children.length; ++i) {
-                if (!_buffer(payload, children[i], captures)) {
-                    _clear(children[i], captures.spans);
-                }
+            for (uint256 end = child + count; child < end; ++child) {
+                if (!_buffer(data, shapes, child)) _clear(shapes, child);
             }
         }
 
-        _record(node, payload, captures);
+        shapes[index] = Shape.packPointer(shape, data);
         return true;
     }
 
-    /// @dev Walks a Tuple (`| field heads | field tails |`) canonically.
+    // `| field heads | field tails |`
     function _tuple(
         bytes calldata region,
-        AbiShape memory node,
-        Captures memory captures
+        bytes32[] memory shapes,
+        uint256 index
     ) private pure returns (uint256) {
-        AbiShape[] memory fields = node.children;
-        uint256[] memory sizes = new uint256[](fields.length);
+        bytes32 shape = shapes[index];
+        uint256 first = uint16(uint256(shape) >> 192);
+        uint256 count = uint16(uint256(shape) >> 208);
 
         uint256 cursor;
-        for (uint256 i; i < fields.length; ++i) {
-            uint256 size = _inlineSize(fields[i]);
-            sizes[i] = size;
+        for (uint256 i; i < count; ++i) {
+            uint256 size = Shape.inlineSize(shapes, first + i);
             cursor += size > 0 ? size : 32;
         }
         if (cursor > region.length) return 0;
 
         uint256 head;
-        for (uint256 i; i < fields.length; ++i) {
-            uint256 size = sizes[i];
+        for (uint256 i; i < count; ++i) {
+            uint256 size = Shape.inlineSize(shapes, first + i);
             if (size > 0) {
-                // The whole head fits, including this static field.
-                _walk(region[head:head + size], fields[i], captures);
+                bytes calldata field = region[head:head + size];
+                if (_walk(field, shapes, first + i) == 0) return 0;
             } else {
-                cursor = _tail(region, head, cursor, fields[i], captures);
+                cursor = _tail(region, head, cursor, shapes, first + i);
                 if (cursor == 0) return 0;
                 size = 32;
             }
             head += size;
         }
 
-        return _record(node, region[:cursor], captures);
+        shapes[index] = Shape.packPointer(shape, region[:cursor]);
+        return cursor;
     }
 
-    /// @dev Walks an Array (`| count | element heads | element tails |`) canonically.
+    // `| count (32B) | element heads | element tails |`
+    // Static elements only need the aggregate length check; `scanArrayElement` packs them on demand.
     function _array(
         bytes calldata region,
-        AbiShape memory node,
-        Captures memory captures
+        bytes32[] memory shapes,
+        uint256 index
     ) private pure returns (uint256) {
         if (region.length < 32) return 0;
+        uint256 count = uint256(bytes32(region));
         bytes calldata body = region[32:];
-        AbiShape memory element = node.children[0];
-        uint256 size = _inlineSize(element);
+
+        uint256 element = uint16(uint256(shapes[index]) >> 192);
+        uint256 size = Shape.inlineSize(shapes, element);
         uint256 stride = size > 0 ? size : 32;
-        uint256 count = _word(region, 0);
         if (count > body.length / stride) return 0;
 
         uint256 end = count * stride;
         if (size == 0) {
             for (uint256 i; i < count; ++i) {
-                end = _tail(body, i * 32, end, element, captures);
+                end = _tail(body, i * 32, end, shapes, element);
                 if (end == 0) return 0;
             }
         }
-        return _record(node, region[:32 + end], captures);
+
+        region = region[:32 + end];
+        shapes[index] = Shape.packArrayPointer(shapes[index], region, 0, count);
+        return region.length;
     }
 
-    /// @dev Verifies the offset at `head` matches `cursor`, walks `node` there,
-    ///      and returns the cursor past its tail.
+    // `offset == cursor` enforces contiguous, in-order tails.
     function _tail(
         bytes calldata body,
         uint256 head,
         uint256 cursor,
-        AbiShape memory node,
-        Captures memory captures
+        bytes32[] memory shapes,
+        uint256 index
     ) private pure returns (uint256) {
-        if (_word(body, head) != cursor) return 0;
-        uint256 size = _walk(body[cursor:], node, captures);
+        if (uint256(bytes32(body[head:])) != cursor) return 0;
+
+        uint256 size = _walk(body[cursor:], shapes, index);
         return size == 0 ? 0 : cursor + size;
     }
 
-    /// @dev Stores `span` and `node` in `captures` if `node` has a non-zero capture ID.
-    function _record(
-        AbiShape memory node,
-        bytes calldata span,
-        Captures memory captures
-    ) private pure returns (uint256) {
-        uint256 id = node.captureId;
-        if (id != 0) {
-            captures.spans[id] = node.encoding == Encoding.Array
-                ? Spans.packArray(span, 0, _word(span, 0))
-                : Spans.pack(span);
-            captures.shapes[id] = node;
+    function _clear(bytes32[] memory shapes, uint256 index) private pure {
+        bytes32 shape = shapes[index];
+        shapes[index] = Shape.clearPointer(shape);
+
+        uint256 child = uint16(uint256(shape) >> 192);
+        uint256 end = child + uint16(uint256(shape) >> 208);
+        for (; child < end; ++child) {
+            _clear(shapes, child);
         }
-        return span.length;
-    }
-
-    /// @dev Resets all captures at or below `node` to zero.
-    function _clear(AbiShape memory node, Span[] memory captures) private pure {
-        if (node.captureId != 0) captures[node.captureId] = Span.wrap(0);
-
-        AbiShape[] memory children = node.children;
-        for (uint256 i; i < children.length; ++i) {
-            _clear(children[i], captures);
-        }
-    }
-
-    /// @dev Returns the inline byte size of `node` in its parent's head, or 0
-    ///      if dynamic (non-zero only for a `Word` or a static `Tuple`).
-    function _inlineSize(
-        AbiShape memory node
-    ) private pure returns (uint256 result) {
-        if (node.encoding == Encoding.Word) return 32;
-        if (node.encoding != Encoding.Tuple) return 0;
-
-        AbiShape[] memory fields = node.children;
-        for (uint256 i; i < fields.length; ++i) {
-            uint256 size = _inlineSize(fields[i]);
-            if (size == 0) return 0;
-            result += size;
-        }
-    }
-
-    /// @dev Reads a 32-byte big-endian word from `data[start : start + 32]`.
-    function _word(
-        bytes calldata data,
-        uint256 start
-    ) private pure returns (uint256) {
-        return uint256(bytes32(data[start:start + 32]));
     }
 }

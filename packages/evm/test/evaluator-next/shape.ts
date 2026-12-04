@@ -61,7 +61,7 @@ export function array(first: Options | AbiShape, element?: AbiShape): AbiShape {
 /**
  * Length-prefixed bytes, in one of three forms set by its children:
  * - opaque: `buffer()` or `buffer({ as: b })`
- * - normal, one tuple: `buffer({ leadingBytes: 4 }, tuple(...))`
+ * - normal, one tuple or word: `buffer({ leadingBytes: 4 }, tuple(...))` or `buffer({ leadingBytes: 0 }, word())`
  * - variant, several buffers: `buffer(buffer(...), buffer(...))`
  */
 export function buffer(

@@ -9,17 +9,22 @@ import {Consumption} from "../IEvaluator.sol";
 /*
  * A condition splits into two trees:
  *
- *   shape  Describes how calldata is ABI-encoded and which slices to capture.
- *   rule   Evaluates checks over operands (captures, literals, or context).
+ *   shapes  Describe how calldata is ABI-encoded.
+ *   rule    Evaluates checks over operands (calldata, literals, or context).
  *
- * Evaluation runs in two passes: `AbiScanner.scan` walks `shape` over
- * calldata and records top-level `Span`s (plus a shape index for element
- * scans); `Engine` then walks `rule` over those captures, calling
- * `AbiScanner.scanElement` on demand for Array elements.
+ * `shapes` holds one word per shape and stays the way `Unpacker` lays it
+ * out: the pointer to where a shape is found in calldata is packed into the
+ * shape's own word (see `Shape`).
+ *
+ * Evaluation runs in two passes: `AbiScanner.scan` walks `shapes` over
+ * calldata, checking canonical layout and packing the pointer of every
+ * top-level shape; `Engine` then walks `rule` over those shapes, calling
+ * `AbiScanner.scanArrayElement` on demand to pack the pointers of each
+ * iterated Array element.
  */
 
 struct Condition {
-    AbiShape shape;
+    bytes32[] shapes;
     Rule rule;
 }
 
@@ -49,30 +54,12 @@ enum Operator {
 }
 
 /**
- * @dev Node in a calldata shape tree (root is always a lengthless `Buffer`).
- *
- *      encoding  children                             captures
- *      Word      none                                 32-byte word
- *      Tuple     1+ fields                            heads + tails
- *      Array     1 element                            count + heads + tails
- *      Buffer    none (opaque)                        payload (no length/padding)
- *                1 Tuple at [leadingBytes:] (normal)  payload (incl. leadingBytes)
- *                2+ opaque/normal Buffers (variant)   payload
- */
-struct AbiShape {
-    Encoding encoding;
-    uint256 leadingBytes; /// @dev only Encoding.Buffer
-    uint8 captureId;
-    AbiShape[] children;
-}
-
-/**
  * @dev Node in a rule tree (`operands` = inputs, `children` = child checks).
  *
  *      operator        operands                    children
  *      And, Or         none                        1+ checks
- *      Some, Every     1+ captured Arrays          1 element check (zipped in lockstep)
- *      Slice           Capture, start [, end]      1 check (narrows capture in place)
+ *      Some, Every     1+ Arrays                   1 element check (zipped in lockstep)
+ *      Slice           Calldata, start [, end]     1 check (narrows shape in place)
  *      Call            target, data | sel, args..  1 check (with returnData in scope)
  *      Bitmask         value, mask, expected       none
  *      WithinRatio     4, 6, 8, or 10 operands     none
@@ -88,22 +75,25 @@ struct Rule {
 /**
  * @dev A value read by a `Rule` operator, resolved according to `source`:
  *
- *      Capture     Calldata slice tagged with `captureId` in `shape`.
+ *      Calldata    Calldata the shape at `index` points at.
  *      Literal     Fixed bytes configured in the rule (`literal`).
- *      ReturnData  32-byte word `captureId` of the enclosing `Call`'s returnData.
+ *      ReturnData  32-byte word `index` of the enclosing `Call`'s returnData.
  *      From        `avatar()` of the Roles Core (32-byte word).
  *      To          Destination `to` of the call (32-byte word).
  *      Value       `msg.value` of the call (32-byte word).
+ *
+ *      `Unpacker` turns `From`, `To`, and `Value` into `Literal`s, so
+ *      `Engine` only sees the first three.
  */
 struct Operand {
     Source source;
-    uint8 captureId; /// @dev Source.Capture ID or Source.ReturnData word index
+    uint16 index; /// @dev Source.Calldata shape index or Source.ReturnData word index
     bytes literal; /// @dev only Source.Literal
     Interpretation i;
 }
 
 enum Source {
-    Capture,
+    Calldata,
     ReturnData,
     Literal,
     // Patched to `Literal` during `Unpacker.unpack`; never seen by `Engine`
@@ -123,7 +113,7 @@ enum Interpretation {
 
 enum Status {
     Ok,
-    /// Calldata does not match the shape, or a check read an uncaptured span.
+    /// Calldata does not match the shapes, or a check read a shape without a pointer.
     Malformed,
     /// No child of an `Or` passed.
     OrViolation,
@@ -158,7 +148,7 @@ enum Status {
     CallInvalidResult
 }
 
-/// The shape violates structural rules (see `AbiShape` and `Condition`).
+/// The shape violates structural rules (see `Condition`).
 error IllFormedShape();
 
 /// The rule violates structural rules (see `Rule`).
@@ -171,8 +161,11 @@ error PointerWithoutCode();
                               FLAT FORMS
 //////////////////////////////////////////////////////////////*/
 
+/// @dev `shapes` and `rule` in breadth-first order, each entry with the
+///      index of its parent. A `Calldata` operand reads the shape at its
+///      `index` in `shapes`.
 struct ConditionFlat {
-    AbiShapeFlat[] shape;
+    AbiShapeFlat[] shapes;
     RuleFlat[] rule;
 }
 
@@ -180,7 +173,6 @@ struct AbiShapeFlat {
     uint16 parent;
     Encoding encoding;
     uint16 leadingBytes;
-    uint8 captureId;
 }
 
 struct RuleFlat {
@@ -189,20 +181,19 @@ struct RuleFlat {
     Operand[] operands;
 }
 
-/// @dev Packed calldata slice; zero means "not captured" (see `Spans.sol`).
-type Span is uint256;
-
-/// @dev Result of `AbiScanner.scan`, indexed by capture ID (slot 0 unused):
-///      `spans` holds the captured slices, `shapes` maps each capture ID to
-///      its shape node for `AbiScanner.scanElement`, and `returnData` holds
-///      the nearest enclosing `Call`'s return words.
-struct Captures {
-    Span[] spans;
-    AbiShape[] shapes;
-    bytes32[] returnData;
-}
-
+/// @dev Evaluation state threaded through `Engine`: `core` exposes
+///      `accruedAllowance`, `consumptions` tracks allowance updates, and
+///      `captures` holds the values in scope.
 struct Context {
     address core;
     Consumption[] consumptions;
+    Captures captures;
+}
+
+/// @dev Values in scope for a rule: `shapes` holds the shapes and their
+///      pointers into calldata (see `Shape`), and `returnData` holds the
+///      nearest enclosing `Call`'s return words.
+struct Captures {
+    bytes32[] shapes;
+    bytes32[] returnData;
 }

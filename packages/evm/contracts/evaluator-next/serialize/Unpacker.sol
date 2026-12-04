@@ -16,31 +16,31 @@ import {Condition} from "../EvaluatorTypes.sol";
  * @dev Performance-critical: every evaluation unpacks the stored condition
  *      buffer. Exploits the separated, fixed-stride sections of `Packer`:
  *      - Single pass over the buffer, front to back.
- *      - Single contiguous block for each section (`Operand`, `AbiShape`,
- *        `Rule`), avoiding throwaway struct allocations and per-rule calls.
+ *      - The shapes stay flat: one word per shape, with room left for the
+ *        pointer to where it is found (see `Shape`).
+ *      - Single contiguous block for each section (`Operand`, `Rule`),
+ *        avoiding throwaway struct allocations and per-rule calls.
  *      - Empty arrays and unused literals point directly to Solidity's zero
  *        slot (`0x60`).
- *      - Single `mload` per header, shape node, rule node, and operand entry.
+ *      - Single `mload` per header, shape, rule node, and operand entry.
  *
  *      Assumes a valid, non-empty buffer written by `Packer` (no bounds,
  *      count, or enum range checks).
  */
 library Unpacker {
-    uint256 private constant HEADER_BYTES = 7;
-    uint256 private constant SHAPE_BYTES = 6;
+    uint256 private constant HEADER_BYTES = 6;
+    uint256 private constant SHAPE_BYTES = 5;
     uint256 private constant RULE_BYTES = 4;
-    uint256 private constant OPERAND_BYTES = 2;
+    uint256 private constant OPERAND_BYTES = 3;
 
     // Struct memory layouts (32 bytes per field):
-    //   AbiShape: [0x00 encoding, 0x20 leadingBytes, 0x40 captureId, 0x60 children]
     //   Rule:     [0x00 operator, 0x20 operands, 0x40 children]
-    //   Operand:  [0x00 source, 0x20 captureId, 0x40 literal, 0x60 i]
-    uint256 private constant SHAPE_SIZE = 0x80;
+    //   Operand:  [0x00 source, 0x20 index, 0x40 literal, 0x60 i]
     uint256 private constant RULE_SIZE = 0x60;
     uint256 private constant OPERAND_SIZE = 0x80;
 
     // Source enum ordinals (must match `Source` in EvaluatorTypes.sol):
-    //   0 = Capture, 1 = ReturnData, 2 = Literal, 3 = From, 4 = To, 5 = Value
+    //   0 = Calldata, 1 = ReturnData, 2 = Literal, 3 = From, 4 = To, 5 = Value
     uint256 private constant SRC_LITERAL = 2;
 
     function unpack(
@@ -48,7 +48,7 @@ library Unpacker {
         address core,
         address to,
         uint256 value
-    ) internal view returns (Condition memory condition, uint8 maxCaptureId) {
+    ) internal view returns (Condition memory condition) {
         uint256 ptr; // read position in `buffer`
         uint256 operands; // block of all `Operand` structs
         uint256 operandCount;
@@ -73,81 +73,88 @@ library Unpacker {
 
             /*
              * ┌───────────────────────────────────────────────────────────┐
-             * │ header 56 bits, 7 bytes:                                  │
-             * │   • shapeNodeCount       16 bits  [55-40]                 │
-             * │   • ruleNodeCount        16 bits  [39-24]                 │
-             * │   • operandCount         16 bits  [23-8]                  │
-             * │   • maxCaptureId          8 bits  [7-0]                   │
+             * │ header 48 bits, 6 bytes:                                  │
+             * │   • shapeCount           16 bits  [47-32]                 │
+             * │   • ruleNodeCount        16 bits  [31-16]                 │
+             * │   • operandCount         16 bits  [15-0]                  │
              * └───────────────────────────────────────────────────────────┘
              */
             ptr := add(buffer, 0x20)
             let header := mload(ptr)
             ptr := add(ptr, HEADER_BYTES)
             operandCount := and(shr(208, header), 0xffff)
-            maxCaptureId := byte(6, header)
 
             // Reserved here so rules can point at their operands; filled by
             // `_operands` once `ptr` is past both trees.
             operands := mload(0x40)
             mstore(0x40, add(operands, mul(operandCount, OPERAND_SIZE)))
 
-            // Shape tree (6 bytes/node: encoding | captureId | leadingBytes | childCount)
-            let root := mload(0x40)
-            let end := add(root, mul(shr(240, header), SHAPE_SIZE))
-            let nextChild := add(root, SHAPE_SIZE)
-            mstore(0x40, end)
-            mstore(condition, root)
-            // `node` is declared last (top of stack): cheapest to advance
-            for {
-                let node := root
-            } lt(node, end) {
-                node := add(node, SHAPE_SIZE)
-            } {
-                let packed := mload(ptr)
-                ptr := add(ptr, SHAPE_BYTES)
+            // Shapes (5 bytes each: encoding | leadingBytes | childCount)
+            //
+            // A `bytes32[]` with one word per shape (see `Shape`): the five
+            // packed bytes, then the index of the shape's first child, then
+            // 192 zero bits for the pointer to where the shape is found.
+            {
+                let shapes := mload(0x40)
+                let shapeCount := shr(240, header)
+                let end := add(add(shapes, 0x20), shl(5, shapeCount))
+                let nextChild := 1
+                mstore(0x40, end)
+                mstore(condition, shapes)
+                mstore(shapes, shapeCount)
+                // `shape` is declared last (top of stack): cheapest to advance
+                for {
+                    let shape := add(shapes, 0x20)
+                } lt(shape, end) {
+                    shape := add(shape, 0x20)
+                } {
+                    let packed := shr(216, mload(ptr))
+                    ptr := add(ptr, SHAPE_BYTES)
 
-                mstore(node, byte(0, packed))
-                mstore(add(node, 0x20), and(shr(224, packed), 0xffff))
-                mstore(add(node, 0x40), byte(1, packed))
-
-                let children := 0x60
-                let count := and(shr(208, packed), 0xffff)
-                if count {
-                    children, nextChild := link(count, nextChild, SHAPE_SIZE)
+                    mstore(shape, shl(192, or(shl(16, packed), nextChild)))
+                    nextChild := add(nextChild, and(packed, 0xffff))
                 }
-                mstore(add(node, 0x60), children)
             }
 
             // Rule tree (4 bytes/node: operator | operandCount | childCount)
-            root := mload(0x40)
-            end := add(root, mul(and(shr(224, header), 0xffff), RULE_SIZE))
-            nextChild := add(root, RULE_SIZE)
-            let nextOperand := operands
-            mstore(0x40, end)
-            mstore(add(condition, 0x20), root)
-            for {
-                let node := root
-            } lt(node, end) {
-                node := add(node, RULE_SIZE)
-            } {
-                let packed := mload(ptr)
-                ptr := add(ptr, RULE_BYTES)
+            {
+                let root := mload(0x40)
+                let end := add(
+                    root,
+                    mul(and(shr(224, header), 0xffff), RULE_SIZE)
+                )
+                let nextChild := add(root, RULE_SIZE)
+                let nextOperand := operands
+                mstore(0x40, end)
+                mstore(add(condition, 0x20), root)
+                for {
+                    let node := root
+                } lt(node, end) {
+                    node := add(node, RULE_SIZE)
+                } {
+                    let packed := mload(ptr)
+                    ptr := add(ptr, RULE_BYTES)
 
-                mstore(node, byte(0, packed))
+                    mstore(node, byte(0, packed))
 
-                let ops := 0x60
-                let opCount := byte(1, packed)
-                if opCount {
-                    ops, nextOperand := link(opCount, nextOperand, OPERAND_SIZE)
+                    let ops := 0x60
+                    let opCount := byte(1, packed)
+                    if opCount {
+                        ops, nextOperand := link(
+                            opCount,
+                            nextOperand,
+                            OPERAND_SIZE
+                        )
+                    }
+                    mstore(add(node, 0x20), ops)
+
+                    let children := 0x60
+                    let count := and(shr(224, packed), 0xffff)
+                    if count {
+                        children, nextChild := link(count, nextChild, RULE_SIZE)
+                    }
+                    mstore(add(node, 0x40), children)
                 }
-                mstore(add(node, 0x20), ops)
-
-                let children := 0x60
-                let count := and(shr(224, packed), 0xffff)
-                if count {
-                    children, nextChild := link(count, nextChild, RULE_SIZE)
-                }
-                mstore(add(node, 0x40), children)
             }
         }
         _operands(ptr, operands, operandCount, core, to, value);
@@ -175,10 +182,10 @@ library Unpacker {
                 op := add(op, OPERAND_SIZE)
             } {
                 /*
-                 * operand, 16 bits, 2 bytes:
-                 *   source [15-12] | interpretation [11-8] | index [7-0]
+                 * operand, 24 bits, 3 bytes:
+                 *   source [23-20] | interpretation [19-16] | index [15-0]
                  *
-                 *   0 = Capture, 1 = ReturnData  -> indexed
+                 *   0 = Calldata, 1 = ReturnData -> indexed (shape, word)
                  *   2 = Literal                  -> [uint16 len | bytes] from litPtr
                  *   3 = From, 4 = To, 5 = Value  -> 32-byte Literal
                  */
@@ -229,7 +236,7 @@ library Unpacker {
                 }
 
                 mstore(op, src)
-                mstore(add(op, 0x20), byte(1, packed))
+                mstore(add(op, 0x20), and(shr(232, packed), 0xffff))
                 mstore(add(op, 0x40), lit)
                 mstore(add(op, 0x60), and(byte(0, packed), 0x0f))
             }
