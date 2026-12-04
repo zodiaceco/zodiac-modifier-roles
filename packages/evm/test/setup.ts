@@ -1,102 +1,109 @@
-import { hexlify, Interface, randomBytes, ZeroHash } from "ethers";
+import { randomBytes } from "node:crypto";
+import { encodeFunctionData, parseAbi, toFunctionSelector, toHex } from "viem";
+import type { Abi, AbiFunction, Address, Hex } from "viem";
+import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
 
-import { ExecutionOptions } from "./utils.js";
-import { createEIP1193 } from "../tasks/createEIP1193.js";
-import type { ConditionFlatStruct } from "../typechain-types/contracts/Roles.js";
-import hre from "hardhat";
-import type { NetworkConnection } from "hardhat/types/network";
 import {
-  deployFactories,
-  deployMastercopy as zodiacDeployMastercopy,
-} from "@gnosis-guild/zodiac-core/tooling";
+  ExecutionOptions,
+  packConditions,
+  type ConditionFlat,
+  type EvaluatorContract,
+  type RolesContract,
+} from "./utils.ts";
+import type { Connection } from "./network.ts";
 
-// Side-effect imports to pull in the NetworkConnection augmentations
-// (adds `ethers` and `networkHelpers` to NetworkConnection).
-import "@nomicfoundation/hardhat-ethers";
-import "@nomicfoundation/hardhat-network-helpers";
+export type { EvaluatorContract };
 
-export function createSetup({ ethers, provider }: NetworkConnection) {
-  async function deployRolesMod(owner: string, avatar: string, target: string) {
-    const [signer] = await ethers.getSigners();
-    const eip1193 = createEIP1193(provider, signer);
+type InvokeOptions = { value?: bigint | number; operation?: number };
 
-    await deployFactories({ provider: eip1193 });
-    const conditionStorer = await hre.artifacts.readArtifact("ConditionStorer");
-    const { address: conditionStorerAddress } = await zodiacDeployMastercopy({
-      bytecode: conditionStorer.bytecode,
-      constructorArgs: { types: [], values: [] },
-      salt: ZeroHash,
-      provider: eip1193,
-    });
+/**
+ * Factory options for the contracts that link the Integrity library
+ * (Evaluator, and the mocks that call it), with a freshly deployed one.
+ */
+export async function linkIntegrity(viem: Connection["viem"]) {
+  const integrity = await viem.deployContract("Integrity");
+  return { libraries: { Integrity: integrity.address } };
+}
 
-    const withinRatioChecker =
-      await hre.artifacts.readArtifact("WithinRatioChecker");
-    const { address: withinRatioCheckerAddress } = await zodiacDeployMastercopy(
-      {
-        bytecode: withinRatioChecker.bytecode,
-        constructorArgs: { types: [], values: [] },
-        salt: ZeroHash,
-        provider: eip1193,
-      },
-    );
+/**
+ * Packs conditions as `Evaluator.pack` does, but without Integrity, for the
+ * `allow*` setters: covers how trees that Integrity rejects are read.
+ */
+export async function packConditionsUnchecked(
+  viem: Connection["viem"],
+  conditions: ConditionFlat[],
+): Promise<Hex> {
+  const mock = await viem.deployContract(
+    "MockPackerUnpacker",
+    [],
+    await linkIntegrity(viem),
+  );
+  return mock.read.packUnchecked([conditions]);
+}
 
-    const customConditionChecker = await hre.artifacts.readArtifact(
-      "CustomConditionChecker",
-    );
-    const { address: customConditionCheckerAddress } =
-      await zodiacDeployMastercopy({
-        bytecode: customConditionChecker.bytecode,
-        constructorArgs: { types: [], values: [] },
-        salt: ZeroHash,
-        provider: eip1193,
-      });
+export function createSetup({ viem, provider }: Connection) {
+  async function deployEvaluator(): Promise<EvaluatorContract> {
+    return viem.deployContract("Evaluator", [], await linkIntegrity(viem));
+  }
 
-    const Modifier = await ethers.getContractFactory("Roles", {
-      libraries: {
-        ConditionStorer: conditionStorerAddress,
-        WithinRatioChecker: withinRatioCheckerAddress,
-        CustomConditionChecker: customConditionCheckerAddress,
-      },
-    });
-    const modifier = await Modifier.deploy(owner, avatar, target);
-    await modifier.waitForDeployment();
-    return modifier;
+  async function deployRolesMod(
+    owner: Address,
+    avatar: Address,
+    target: Address,
+    evaluatorAddress?: Address,
+  ): Promise<RolesContract> {
+    await deployFactories({ provider });
+
+    const evaluator = evaluatorAddress ?? (await deployEvaluator()).address;
+    return viem.deployContract("Roles", [owner, avatar, target, evaluator]);
+  }
+
+  /** MultiSend and its unwrapper, registered on `roles` (as its owner). */
+  async function deployMultiSend(roles: RolesContract) {
+    const multisend = await viem.deployContract("MultiSend");
+    const unwrapper = await viem.deployContract("MultiSendUnwrapper");
+    await roles.write.setTransactionUnwrapper([
+      multisend.address,
+      toFunctionSelector("multiSend(bytes)"),
+      unwrapper.address,
+    ]);
+    return { multisend, unwrapper };
   }
 
   async function setupTestContract() {
-    const [owner, member] = await ethers.getSigners();
+    const [owner, member] = await viem.getWalletClients();
 
-    const Avatar = await ethers.getContractFactory("TestAvatar");
-    const avatar = await Avatar.deploy();
-
-    const TestContract = await ethers.getContractFactory("TestContract");
-    const testContract = await TestContract.deploy();
-
-    const avatarAddress = await avatar.getAddress();
+    const avatar = await viem.deployContract("TestAvatar");
+    const testContract = await viem.deployContract("TestContract");
+    const evaluator = await deployEvaluator();
     const roles = await deployRolesMod(
-      owner.address,
-      avatarAddress,
-      avatarAddress,
+      owner.account.address,
+      avatar.address,
+      avatar.address,
+      evaluator.address,
     );
 
-    const testContractAddress = await testContract.getAddress();
-    const roleKey = hexlify(randomBytes(32));
+    const testContractAddress = testContract.address;
+    const roleKey = toHex(randomBytes(32));
 
-    await roles.connect(owner).enableModule(member.address);
-    await roles.connect(owner).grantRole(member.address, roleKey, 0, 0, 0);
-    await roles.connect(owner).setDefaultRole(member.address, roleKey);
-    await roles.connect(owner).scopeTarget(roleKey, testContractAddress);
+    await roles.write.grantRole([member.account.address, roleKey, 0n, 0n, 0n]);
+    await roles.write.setDefaultRole([member.account.address, roleKey]);
+    await roles.write.scopeTarget([roleKey, testContractAddress]);
 
-    const allowTarget = (
-      conditions: ConditionFlatStruct[],
+    const allowTarget = async (
+      conditions: ConditionFlat[],
       options = ExecutionOptions.None,
     ) =>
-      roles
-        .connect(owner)
-        .allowTarget(roleKey, testContractAddress, conditions, options);
+      roles.write.allowTarget([
+        roleKey,
+        testContractAddress,
+        await packConditions(conditions),
+        options,
+      ]);
 
     return {
-      roles: roles.connect(owner),
+      roles,
+      evaluator,
       owner,
       member,
       testContract,
@@ -106,377 +113,55 @@ export function createSetup({ ethers, provider }: NetworkConnection) {
     };
   }
 
-  async function setupOneParam() {
-    const iface = new Interface(["function fn(uint256)"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
+  function setupFn(signature: string) {
+    const abi = parseAbi([signature]) as Abi;
+    const fn = abi[0] as AbiFunction;
+    const selector = toFunctionSelector(fn);
+    const arity = fn.inputs.length;
 
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
+    return async function fixture() {
+      const base = await setupTestContract();
+      const { roles, member, testContractAddress, roleKey } = base;
 
-    const invoke = (
-      a: bigint | number,
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
+      const allowFunction = async (
+        conditions: ConditionFlat[],
+        options = ExecutionOptions.None,
+      ) =>
+        roles.write.allowFunction([
+          roleKey,
           testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [a]),
-          options?.operation ?? 0,
+          selector,
+          await packConditions(conditions),
+          options,
+        ]);
+
+      const invoke = (...args: unknown[]) => {
+        const options =
+          args.length > arity ? (args[arity] as InvokeOptions) : undefined;
+        return roles.write.execTransactionFromModule(
+          [
+            testContractAddress,
+            BigInt(options?.value ?? 0),
+            encodeFunctionData({
+              abi: [fn],
+              functionName: fn.name,
+              args: args.slice(0, arity),
+            }),
+            options?.operation ?? 0,
+          ],
+          { account: member.account },
         );
+      };
 
-    return {
-      owner,
-      roles,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupOneParamSigned() {
-    const iface = new Interface(["function fn(int256)"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      a: bigint | number,
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [a]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      owner,
-      roles,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupTwoParams() {
-    const iface = new Interface(["function fn(uint256, uint256)"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      a: bigint | number,
-      b: bigint | number,
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [a, b]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      owner,
-      roles,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupDynamicParam() {
-    const iface = new Interface(["function fn(bytes)"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      data: string,
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [data]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      owner,
-      roles,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupArrayParam() {
-    const iface = new Interface(["function fn(uint256[])"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      arr: (bigint | number)[],
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [arr]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      roles,
-      owner,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupTwoArrayParams() {
-    const iface = new Interface(["function fn(uint256[], uint256[])"]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      arr1: (bigint | number)[],
-      arr2: (bigint | number)[],
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [arr1, arr2]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      roles,
-      owner,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupThreeArrayParams(type = "uint256") {
-    const iface = new Interface([
-      `function fn(${type}[], ${type}[], ${type}[])`,
-    ]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      arr1: (bigint | number | string)[],
-      arr2: (bigint | number | string)[],
-      arr3: (bigint | number | string)[],
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [arr1, arr2, arr3]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      roles,
-      owner,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
-    };
-  }
-
-  async function setupTwoTupleArrayParams() {
-    const iface = new Interface([
-      "function fn((uint256, uint256)[], (uint256, uint256)[])",
-    ]);
-    const fn = iface.getFunction("fn")!;
-    const { owner, roles, member, testContractAddress, roleKey } =
-      await setupTestContract();
-
-    const allowFunction = async (
-      conditions: ConditionFlatStruct[],
-      options = ExecutionOptions.None,
-    ) => {
-      return roles.allowFunction(
-        roleKey,
-        testContractAddress,
-        fn.selector,
-        conditions,
-        options,
-      );
-    };
-
-    const invoke = (
-      arr1: [bigint | number, bigint | number][],
-      arr2: [bigint | number, bigint | number][],
-      options?: { value?: bigint | number; operation?: number },
-    ) =>
-      roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          options?.value ?? 0,
-          iface.encodeFunctionData(fn, [arr1, arr2]),
-          options?.operation ?? 0,
-        );
-
-    return {
-      roles,
-      owner,
-      member,
-      testContractAddress,
-      roleKey,
-      fn,
-      allowFunction,
-      invoke,
+      return { ...base, fn, selector, allowFunction, invoke };
     };
   }
 
   return {
+    deployEvaluator,
     deployRolesMod,
+    deployMultiSend,
     setupTestContract,
-    setupOneParam,
-    setupOneParamSigned,
-    setupTwoParams,
-    setupDynamicParam,
-    setupArrayParam,
-    setupTwoArrayParams,
-    setupThreeArrayParams,
-    setupTwoTupleArrayParams,
+    setupFn,
   };
 }

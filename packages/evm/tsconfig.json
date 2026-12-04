@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "declaration": true,
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
@@ -9,8 +9,7 @@
     "skipLibCheck": true,
     "strict": true,
     "target": "es2023",
-    "typeRoots": ["node_modules/@types"]
+    "types": ["bun"]
   },
-  "include": ["tasks", "./test", "./typechain-types"],
-  "files": ["./hardhat.config.ts"]
+  "include": ["scripts", "test", "build/contracts.ts"]
 }

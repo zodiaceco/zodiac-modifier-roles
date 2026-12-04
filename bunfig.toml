@@ -1,0 +1,3 @@
+[install]
+# Each workspace gets its own node_modules, so packages only resolve what they declare.
+linker = "isolated"

@@ -3,46 +3,32 @@
   "version": "3.0.0",
   "type": "module",
   "description": "A Zodiac modifier that allows avatars to enforce granular, role-based, permissions for attached modules.",
-  "types": "./typechain-types/index.ts",
+  "types": "./build/abis.d.ts",
   "exports": {
     ".": {
-      "types": "./typechain-types/index.ts",
-      "import": "./typechain-types/index.ts"
+      "types": "./build/abis.d.ts",
+      "import": "./build/abis.js"
     },
     "./contracts/*": "./contracts/*"
   },
   "scripts": {
-    "build": "hardhat compile",
-    "clean": "hardhat clean",
-    "test": "hardhat test",
-    "deploy:mastercopy": "yarn hardhat deploy:mastercopy --network",
-    "verify:mastercopy": "yarn hardhat verify:mastercopy --network",
-    "coverage": "hardhat test --coverage",
-    "fmt": "yarn fmt:sol && yarn fmt:ts",
-    "fmt:sol": "prettier 'contracts/**/*.sol' -w",
-    "fmt:ts": "prettier '(tasks|test)/**/*.ts' -w",
-    "prepack": "yarn build",
-    "agent:launch": "bash scripts/launch-agent.sh",
-    "agent:attach": "bash scripts/attach-agent.sh",
-    "agent:stop": "bash scripts/stop-agent.sh"
+    "build": "bun scripts/compile.ts",
+    "clean": "rm -rf build",
+    "test": "bun scripts/compile.ts && bun test --parallel",
+    "check:types": "bun scripts/compile.ts && tsc --noEmit",
+    "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
+    "prepack": "bun run build",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
   },
   "devDependencies": {
     "@gnosis-guild/zodiac-core": "4.3.1",
-    "@nomicfoundation/hardhat-ethers": "^4.0.0",
-    "@nomicfoundation/hardhat-ethers-chai-matchers": "^3.0.0",
-    "@nomicfoundation/hardhat-mocha": "^4.0.1",
-    "@nomicfoundation/hardhat-network-helpers": "^3.0.0",
-    "@nomicfoundation/hardhat-typechain": "^3.0.0",
-    "@types/mocha": "10.0.10",
-    "chai": "^6.3.0",
-    "ethers": "6.16.0",
-    "hardhat": "^3.22.0",
-    "mocha": "^12.0.3",
-    "prettier": "^3.7.4",
-    "prettier-plugin-solidity": "^1.4.3",
-    "typescript": "7.0.2"
-  },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
+    "@types/bun": "^1.4.5",
+    "prettier": "catalog:",
+    "prettier-plugin-solidity": "catalog:",
+    "solc": "0.8.38",
+    "typescript": "7.0.2",
+    "viem": "^2.47.6"
   }
 }

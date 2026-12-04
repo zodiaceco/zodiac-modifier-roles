@@ -1,0 +1,117 @@
+# Condition integrity
+
+The rules a `ConditionFlat` must satisfy to be packed by `Evaluator.pack`.
+A condition has two flat trees: `shapes` (`AbiShapeFlat[]`) and `rule` (`RuleFlat[]`).
+
+A violation in `shapes` (its layout in §1, and §2) reverts with
+`IllFormedShape()`. A violation in `rule` (its layout in §1, and §3 to §5)
+reverts with `IllFormedRule()`.
+
+## 1. Layout
+
+- **Node counts.** Both `shapes` and `rule` have `1` to `65,535` nodes (`uint16`).
+- **Breadth-first order.** In both trees, every node `i > 0` has `parent < i`,
+  and every node `i > 1` has `parent >= nodes[i - 1].parent`.
+- **Operand and literal limits.**
+  - A rule node has at most `255` operands (`uint8`).
+  - The whole rule has at most `65,535` operands (`uint16`).
+  - A `Literal` operand has at most `65,535` bytes (`uint16`).
+
+## 2. Shape (`AbiShapeFlat`)
+
+- **Root.** Node `0` is a `Buffer`.
+- **Children by encoding.**
+
+| Encoding | Children                                                                                |
+| -------- | --------------------------------------------------------------------------------------- |
+| `Word`   | none                                                                                    |
+| `Tuple`  | `1+`                                                                                    |
+| `Array`  | `1` (the element shape)                                                                 |
+| `Buffer` | `0` (opaque), `1` `Tuple` or `Word` (normal), or `2+` opaque/normal `Buffer`s (variant) |
+
+- **Arrays.** `shapes` has at most `256` `Array`s.
+
+## 3. Operands
+
+Two value kinds appear across operators:
+
+- **Byte operand:** `Interpretation.Raw`, and not a sliced `Array`.
+- **Word operand:** not a `Tuple` or an `Array`.
+
+## 4. Operators (`Rule`)
+
+| Operator                           | Operands               | Children |
+| ---------------------------------- | ---------------------- | -------- |
+| `And`, `Or`                        | none                   | `1+`     |
+| `Some`, `Every`                    | `1+`                   | `1`      |
+| `Slice`                            | `2` or `3`             | `1`      |
+| `Equal`, `GreaterThan`, `LessThan` | `2`                    | none     |
+| `Bitmask`                          | `3`                    | none     |
+| `WithinRatio`                      | `4`, `6`, `8`, or `10` | none     |
+| `WithinAllowance`                  | `2`, `4`, or `6`       | none     |
+| `Call`                             | `2+`                   | `1`      |
+
+- **`Some`, `Every`:** each operand is a `Calldata` operand (`Raw`) of an `Array` shape.
+- **`Slice` (`[target, start]` or `[target, start, end]`):**
+  - `target` is a `Calldata` operand (`Raw`) of a `Word`, `Buffer`, or `Array`.
+  - `start` and `end` are word operands with `Uint` or `Int`. Only `Int`
+    bounds may be negative (counting back from the length); a `Uint` bound
+    with the top bit set fails evaluation as `Malformed`.
+- **`Equal`, `GreaterThan`, `LessThan` (`[left, right]`):**
+  - `left` and `right` have the same `Interpretation`.
+  - `GreaterThan` and `LessThan` use `Uint` or `Int`.
+  - With `Raw` (`Equal`), both are byte operands; with `Uint` or `Int`, both
+    are word operands.
+- **`Bitmask` (`[value, mask, expected]`):** all 3 are byte operands.
+- **`WithinRatio` (`[ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams]`):**
+  - `ref`, `rel`, `minRatio`, `maxRatio`, and optional `refDecimals`,
+    `relDecimals` are word operands with `Uint`.
+  - A bound of `0` is disabled. When `minRatio` and `maxRatio` are both
+    `Literal`, at least one is non-zero.
+  - `refAdapter` and `relAdapter` are `Literal` (`Raw`) of `0` or `20` bytes.
+  - `refParams` and `relParams` are byte operands.
+- **`WithinAllowance` (`[allowanceKey, amount | inputDecimals, balanceDecimals | adapter, params]`):**
+  - `allowanceKey` is a word operand with `Raw`.
+  - `amount` and optional `inputDecimals`, `balanceDecimals` are word operands
+    with `Uint`.
+  - `adapter` is a `Literal` (`Raw`) of `0` or `20` bytes.
+  - `params` is a byte operand.
+- **`Call`:**
+  - `target` (`operands[0]`) is a word operand with `Uint` or `Raw`.
+  - `2` operands (`[target, callData]`): `callData` is a byte operand.
+  - `3+` operands (`[target, selector, arg0, ...]`): `selector` is a `4`-byte
+    `Literal` (`Raw`); each `arg` is either a byte operand (`Raw`, dynamic
+    `bytes`) or a word operand (`Uint` or `Int`, static word).
+
+## 5. Scope
+
+Scope flows down the rule tree. The root receives the top-level scope: nothing
+iterated, nothing sliced, no return data. A node's operands are checked in the
+scope the node receives. `Some`, `Every`, `Slice`, and `Call` then extend that
+scope for their child (`children[0]`) and the whole subtree below it. `And` and
+`Or` pass their scope to every child unchanged.
+
+- **Shape index.** The `index` of every `Calldata` operand is the position of
+  a shape in `shapes`. Any shape can be read, the root included.
+- **Array elements.** A shape inside an `Array` is only in scope inside `Some`
+  or `Every` over that `Array` (and each outer `Array` around it). An `Array`
+  being iterated by `Some` or `Every` cannot be iterated again or sliced
+  inside its child.
+- **Sliced arrays.** Inside a `Slice` over an `Array`, that `Array` can only
+  be passed to `Some` or `Every`, or as `target` of a nested `Slice`.
+- **Return data.** `ReturnData` operands are only in scope inside a `Call`'s
+  child, and read the return of the nearest enclosing `Call`. Their `index` is
+  a zero-based word index into that return, not a position in `shapes`.
+
+## 6. Left to evaluation
+
+These depend on calldata or return data, so they are not integrity rules, even
+when the operand is a `Literal`. `pack` accepts them and evaluation reports
+`Status.Malformed`.
+
+- **Word widths.** A word operand is exactly `32` bytes with `Raw`, and `1` to
+  `32` bytes with `Uint` or `Int`.
+- **`Bitmask` lengths.** `value`, `mask`, and `expected` have the same non-zero
+  length.
+- **Return index.** A `ReturnData` index is below the number of words the
+  `Call` returned.
