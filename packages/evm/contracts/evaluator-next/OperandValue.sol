@@ -4,22 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {Captures, Interpretation, Operand, Source, Span} from "./EvaluatorTypes.sol";
-import {Spans} from "./Spans.sol";
+import {Captures, Interpretation, Operand, Source} from "./EvaluatorTypes.sol";
+import {Shape} from "./Shape.sol";
 
 /**
  * @title OperandValue
  * @notice Reads the value of an `Operand`, as bytes or as one word.
- *
- * @dev Where the bytes come from depends on `operand.source`:
- *
- *      Literal     the bytes stored in the rule
- *      Capture     the calldata slice captured under `captureId`
- *      ReturnData  one word of the data returned by a `Call`
- *
- *      Every function also returns `ok`. It is false when there is no value
- *      to read, or when the value does not fit the requested type. Callers
- *      report that as `Status.Malformed`.
  */
 library OperandValue {
     /**
@@ -27,35 +17,32 @@ library OperandValue {
      *      alignment. `operand.source` determines where they come from.
      *
      *      Literal     The bytes stored in the rule. Any length.
-     *      Capture     The calldata slice captured under `captureId`. Any
+     *      Calldata    The calldata the shape at `index` points at. Any
      *                  length, and narrowed if a `Slice` is in effect.
-     *      ReturnData  Word `captureId` of the enclosing `Call`'s return
+     *      ReturnData  Word `index` of the enclosing `Call`'s return
      *                  data. Always 32 bytes.
      *
      *      Use this when the bytes themselves matter (`Raw` equality, a
      *      bitmask, params forwarded to another contract). Use `asWord`
      *      when they stand for a number.
      *
-     *      Returns `ok = false` if the capture is empty or the
+     *      Returns `ok = false` if the shape has no pointer or the
      *      `ReturnData` index is past the last returned word.
      */
     function asBytes(
         Operand memory operand,
         Captures memory captures
-    ) internal pure returns (bytes memory, bool) {
+    ) internal pure returns (bool, bytes memory) {
         if (operand.source == Source.Literal) {
-            return (operand.literal, true);
+            return (true, operand.literal);
         }
 
         if (operand.source == Source.ReturnData) {
-            uint256 index = operand.captureId;
-            if (index >= captures.returnData.length) return ("", false);
-            return (abi.encode(captures.returnData[index]), true);
+            if (operand.index >= captures.returnData.length) return (false, "");
+            return (true, abi.encode(captures.returnData[operand.index]));
         }
 
-        Span span = captures.spans[operand.captureId];
-        (bytes calldata data, , ) = Spans.unpack(span);
-        return (data, Span.unwrap(span) != 0);
+        return Shape.unpackPointer(captures.shapes[operand.index]);
     }
 
     /**
@@ -83,50 +70,76 @@ library OperandValue {
     function asWord(
         Operand memory operand,
         Captures memory captures
-    ) internal pure returns (bytes32, bool) {
-        (bytes memory data, bool ok) = asBytes(operand, captures);
-        if (!ok) return (bytes32(0), false);
+    ) internal pure returns (bool, bytes32) {
+        // The first 32 bytes, left-aligned, and how many bytes there are
+        bytes32 head;
+        uint256 length;
 
-        if (operand.i == Interpretation.Raw) {
-            return (bytes32(data), data.length == 32);
+        if (operand.source == Source.Calldata) {
+            (bool found, bytes calldata data) = Shape.unpackPointer(
+                captures.shapes[operand.index]
+            );
+            if (!found) return (false, bytes32(0));
+
+            (head, length) = (bytes32(data), data.length);
+        } else if (operand.source == Source.Literal) {
+            (head, length) = (bytes32(operand.literal), operand.literal.length);
+        } else {
+            // Source.ReturnData
+            if (operand.index >= captures.returnData.length) {
+                return (false, bytes32(0));
+            }
+
+            (head, length) = (captures.returnData[operand.index], 32);
         }
 
-        if (data.length == 0 || data.length > 32) return (bytes32(0), false);
-        uint256 shift = (32 - data.length) * 8;
+        if (operand.i == Interpretation.Raw) return (length == 32, head);
 
-        if (operand.i == Interpretation.Uint) {
-            return (bytes32(data) >> shift, true);
-        }
-        return (
-            bytes32(uint256(int256(uint256(bytes32(data))) >> shift)),
-            true
-        );
+        if (length == 0 || length > 32) return (false, bytes32(0));
+
+        uint256 shift = (32 - length) * 8;
+        if (operand.i == Interpretation.Uint) return (true, head >> shift);
+        return (true, bytes32(uint256(int256(uint256(head)) >> shift)));
     }
 
-    /// @dev `asWord`, as a `uint256`.
+    /// @dev `asWord`, as a `uint256`. A negative `Int` operand is not one:
+    ///      returns `ok = false` for it.
     function asUint(
         Operand memory operand,
         Captures memory captures
-    ) internal pure returns (uint256, bool) {
-        (bytes32 word, bool ok) = asWord(operand, captures);
-        return (uint256(word), ok);
+    ) internal pure returns (bool, uint256) {
+        (bool ok, bytes32 word) = asWord(operand, captures);
+
+        if (operand.i == Interpretation.Int) {
+            // Below zero
+            if (int256(uint256(word)) < 0) return (false, 0);
+        }
+        return (ok, uint256(word));
     }
 
-    /// @dev `asWord`, as an `int256`.
+    /// @dev `asWord`, as an `int256`. Only an `Int` operand may be negative:
+    ///      a `Uint` or `Raw` one with the top bit set is a number too large
+    ///      for an `int256`, and reading it would wrap. Returns `ok = false`
+    ///      for it.
     function asInt(
         Operand memory operand,
         Captures memory captures
-    ) internal pure returns (int256, bool) {
-        (bytes32 word, bool ok) = asWord(operand, captures);
-        return (int256(uint256(word)), ok);
+    ) internal pure returns (bool, int256) {
+        (bool ok, bytes32 word) = asWord(operand, captures);
+
+        if (operand.i != Interpretation.Int) {
+            // Above the largest `int256`
+            if (uint256(word) > uint256(type(int256).max)) return (false, 0);
+        }
+        return (ok, int256(uint256(word)));
     }
 
     /// @dev `asWord`, as an `address` (its low 20 bytes).
     function asAddress(
         Operand memory operand,
         Captures memory captures
-    ) internal pure returns (address, bool) {
-        (bytes32 word, bool ok) = asWord(operand, captures);
-        return (address(uint160(uint256(word))), ok);
+    ) internal pure returns (bool, address) {
+        (bool ok, bytes32 word) = asWord(operand, captures);
+        return (ok, address(uint160(uint256(word))));
     }
 }

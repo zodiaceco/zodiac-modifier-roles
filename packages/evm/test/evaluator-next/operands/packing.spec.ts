@@ -216,14 +216,15 @@ describe("Operands - packed form", () => {
     );
 
     // 255 operands is the max 8-bit operandCount
+    // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 xs, 3 x
     const flat = flattenCondition({
       shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
       rule: some(xs, eq(x, w32(1))),
     });
     flat.rule[0].operands = Array.from({ length: 255 }, () => ({
-      source: Source.Capture,
+      source: Source.Calldata,
       i: Interpretation.Raw,
-      captureId: 1,
+      index: 2,
       literal: "0x" as Hex,
     }));
     const packed = await evaluator.read.pack([flat]);
@@ -248,9 +249,9 @@ describe("Operands - packed form", () => {
       parent: 0,
       operator: Operator.Some,
       operands: Array.from({ length: 256 }, () => ({
-        source: Source.Capture,
+        source: Source.Calldata,
         i: Interpretation.Raw,
-        captureId: 1,
+        index: 2,
         literal: "0x" as Hex,
       })),
     };
@@ -421,20 +422,18 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("the header carries the highest capture ID (0 with no captures)", async () => {
-    const packedZero = await evaluator.read.pack([
-      flattenCondition({
-        shape: buffer(),
-        rule: eq(uint(value), 0n),
-      }),
-    ]);
-    // Header is 7 bytes: shapeNodeCount (2), ruleNodeCount (2), operandCount (2), maxCaptureId (1)
-    assert.equal(parseInt(packedZero.slice(14, 16), 16), 0);
+  it("a Calldata operand is packed with the index of its shape", async () => {
+    // header (6 bytes) | shapes (5 each) | rule nodes (4 each) | operands (3 each)
+    const operand = (packed: Hex, shapes: number, n: number) => {
+      const start = 2 + (6 + shapes * 5 + 1 * 4 + n * 3) * 2;
+      return packed.slice(start, start + 6);
+    };
 
+    // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 a, 3 b, 4 c
     const a = capture();
     const b = capture();
     const c = capture();
-    const packedThree = await evaluator.read.pack([
+    const packed = await evaluator.read.pack([
       flattenCondition({
         shape: calldata(
           tuple(word({ as: a }), word({ as: b }), word({ as: c })),
@@ -442,33 +441,26 @@ describe("Operands - packed form", () => {
         rule: eq(c, w32(1)),
       }),
     ]);
-    assert.equal(parseInt(packedThree.slice(14, 16), 16), 3);
+    // Header: shapeCount (2), ruleNodeCount (2), operandCount (2)
+    assert.equal(packed.slice(2, 14), "000500010002");
+    // source Calldata, Raw, shape 4
+    assert.equal(operand(packed, 5, 0), "000004");
+    // source Literal, Raw, no index
+    assert.equal(operand(packed, 5, 1), "200000");
+  });
 
-    const caps = Array.from({ length: 255 }, () => capture());
-    const [firstWord, ...restWords] = caps.map((cap) => word({ as: cap }));
-    const packedMax = await evaluator.read.pack([
-      flattenCondition({
-        shape: calldata(tuple(firstWord, ...restWords)),
-        rule: eq(caps[254], w32(1)),
-      }),
-    ]);
-    assert.equal(parseInt(packedMax.slice(14, 16), 16), 255);
-
-    // Highest, not count: one capture, moved from ID 1 to ID 200
-    const only = capture();
-    const flat = flattenCondition({
-      shape: calldata(tuple(word({ as: only }))),
-      rule: eq(uint(value), 0n),
+  it("a shape past index 255 is read by its operand", async () => {
+    // 300 words: the last one is shape 301, beyond one byte
+    const last = capture();
+    const words = Array.from({ length: 299 }, () => word());
+    const scopeConfig = await storeScopeConfig({
+      shape: calldata(tuple(word(), ...words.slice(1), word({ as: last }))),
+      rule: eq(last, w32(7)),
     });
-    const packedSparse = await evaluator.read.pack([
-      {
-        ...flat,
-        shape: flat.shape.map((node) =>
-          node.captureId === 1 ? { ...node, captureId: 200 } : node,
-        ),
-      },
-    ]);
-    assert.equal(parseInt(packedSparse.slice(14, 16), 16), 200);
+    const args = (tail: bigint) =>
+      `0x00000000${"00".repeat(32 * 299)}${w32(tail).slice(2)}` as Hex;
+    assert.equal(await evaluate(scopeConfig, args(7n)), Status.Ok);
+    assert.equal(await evaluate(scopeConfig, args(8n)), Status.NotEqual);
   });
 
   it("WithinRatio with 4, 6, and 10 operands evaluates as written, and rules after it are read at the right offset", async () => {

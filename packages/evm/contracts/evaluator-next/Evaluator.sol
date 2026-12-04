@@ -44,7 +44,7 @@ contract Evaluator is IEvaluator {
             return Result(0, 0, 0, consumptions);
         }
 
-        (Condition memory condition, uint8 maxCaptureId) = Unpacker.unpack(
+        Condition memory condition = Unpacker.unpack(
             buffer,
             msg.sender,
             to,
@@ -54,7 +54,6 @@ contract Evaluator is IEvaluator {
             msg.sender,
             data,
             condition,
-            maxCaptureId,
             consumptions
         );
         if (status != Status.Ok) {

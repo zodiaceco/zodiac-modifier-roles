@@ -66,27 +66,24 @@ function flatten<T extends { children?: T[] }>(root: T) {
   return result;
 }
 
-/** The input of `Evaluator.pack`. */
+/**
+ * The input of `Evaluator.pack`. A capture is sugar: the operands that read
+ * it get the index of the shape it is bound to.
+ */
 export function flattenCondition({ shape, rule }: Condition) {
-  const ids = new Map<Capture, number>();
-  let nextId = 1;
+  const indexes = new Map<Capture, number>();
 
-  const flatShape = flatten(shape).map(({ node, parent }) => {
-    let captureId = 0;
+  const shapes = flatten(shape).map(({ node, parent }, index) => {
     if (node.as) {
-      const existing = ids.get(node.as);
-      if (existing !== undefined) {
-        captureId = existing;
-      } else {
-        captureId = nextId++;
-        ids.set(node.as, captureId);
+      if (indexes.has(node.as)) {
+        throw new Error("Capture bound to more than one shape");
       }
+      indexes.set(node.as, index);
     }
     return {
       parent,
       encoding: node.encoding,
       leadingBytes: node.leadingBytes ?? 0,
-      captureId,
     };
   });
 
@@ -94,15 +91,15 @@ export function flattenCondition({ shape, rule }: Condition) {
     parent,
     operator: node.operator,
     operands: (node.operands ?? []).map((operand) => {
-      if (operand.source === Source.Capture) {
-        const captureId = ids.get(operand.capture);
-        if (captureId === undefined) {
+      if (operand.source === Source.Calldata) {
+        const index = indexes.get(operand.capture);
+        if (index === undefined) {
           throw new Error("Rule references a capture not bound in shape");
         }
         return {
-          source: Source.Capture,
+          source: Source.Calldata,
           i: operand.i,
-          captureId,
+          index,
           literal: "0x" as Hex,
         };
       }
@@ -110,21 +107,21 @@ export function flattenCondition({ shape, rule }: Condition) {
         return {
           source: Source.ReturnData,
           i: operand.i,
-          captureId: operand.index,
+          index: operand.index,
           literal: "0x" as Hex,
         };
       }
       return {
         source: operand.source,
         i: operand.i,
-        captureId: 0,
+        index: 0,
         literal:
           operand.source === Source.Literal ? operand.literal : ("0x" as Hex),
       };
     }),
   }));
 
-  return { shape: flatShape, rule: flatRule };
+  return { shapes, rule: flatRule };
 }
 
 /*//////////////////////////////////////////////////////////////
@@ -148,7 +145,7 @@ export async function setup({ viem }: Connection) {
     return storeFlatScopeConfig(flattenCondition(condition));
   }
 
-  /** `storeScopeConfig` for a condition already flat, e.g. with hand-picked capture IDs. */
+  /** `storeScopeConfig` for a condition already flat. */
   async function storeFlatScopeConfig(
     flat: ReturnType<typeof flattenCondition>,
   ): Promise<Address> {

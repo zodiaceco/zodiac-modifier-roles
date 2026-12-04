@@ -30,16 +30,16 @@ import {Units} from "./Units.sol";
 library WithinAllowance {
     function evaluate(
         Rule memory rule,
-        Captures memory captures,
         Context memory ctx
     ) internal view returns (Status status) {
         Operand[] memory ops = rule.operands;
+        Captures memory captures = ctx.captures;
 
-        (bytes32 allowanceKey, bool ok) = OperandValue.asWord(ops[0], captures);
+        (bool ok, bytes32 allowanceKey) = OperandValue.asWord(ops[0], captures);
         if (!ok) return Status.Malformed;
 
         uint256 amount;
-        (amount, ok) = OperandValue.asUint(ops[1], captures);
+        (ok, amount) = OperandValue.asUint(ops[1], captures);
         if (!ok) return Status.Malformed;
 
         uint256 denominator;

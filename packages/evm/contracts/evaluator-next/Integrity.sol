@@ -11,20 +11,20 @@ import {AbiShapeFlat, ConditionFlat, Encoding, IllFormedRule, IllFormedShape, In
  * @notice Validates a `ConditionFlat` before `Packer` serializes it,
  *         enforcing `specs/integrity.md`.
  *
- * @dev Violations in `shape` revert with `IllFormedShape()`; violations in
+ * @dev Violations in `shapes` revert with `IllFormedShape()`; violations in
  *      `rule` revert with `IllFormedRule()`. `Unpacker`, `AbiScanner`,
  *      `OperandValue`, `Engine`, and all operators assume conditions accepted
  *      here.
  */
 library Integrity {
     function enforce(ConditionFlat memory condition) internal pure {
-        _rule(condition.rule, _shape(condition.shape));
+        _rule(condition.rule, _shapes(condition.shapes));
     }
 
-    /// @dev Validates `shape` layout (§1) and structure (§2).
-    function _shape(
+    /// @dev Validates `shapes` layout (§1) and structure (§2).
+    function _shapes(
         AbiShapeFlat[] memory nodes
-    ) private pure returns (Capture[] memory captures) {
+    ) private pure returns (ShapeInfo[] memory shapes) {
         uint256 count = nodes.length;
         if (count == 0 || count > type(uint16).max) revert IllFormedShape();
 
@@ -36,9 +36,9 @@ library Integrity {
             ++children[nodes[i].parent];
         }
 
-        captures = new Capture[](256);
-        // Bitmask of the `Array` capture IDs enclosing each node.
-        uint256[] memory arrays = new uint256[](count);
+        shapes = new ShapeInfo[](count);
+        // `Array`s seen so far: each one gets the next bit.
+        uint256 arrayCount;
 
         for (uint256 i; i < count; ++i) {
             Encoding encoding = nodes[i].encoding;
@@ -47,32 +47,37 @@ library Integrity {
                 (encoding != Encoding.Tuple || n > 0) &&
                 (encoding != Encoding.Array || n == 1);
 
+            uint256 arrays;
             if (i == 0) {
                 ok = ok && encoding == Encoding.Buffer;
             } else {
                 uint256 p = nodes[i].parent;
                 Encoding parent = nodes[p].encoding;
-                // Inside a Buffer: its one Tuple (normal), or one of its 2+
-                // opaque/normal Buffers (variant).
+                // Inside a Buffer: its one Tuple or Word (normal), or one of
+                // its 2+ opaque/normal Buffers (variant).
                 bool fits = children[p] == 1
-                    ? encoding == Encoding.Tuple
+                    ? encoding == Encoding.Tuple || encoding == Encoding.Word
                     : encoding == Encoding.Buffer && n <= 1;
                 ok = ok && (parent != Encoding.Buffer || fits);
-                arrays[i] = parent == Encoding.Array
-                    ? arrays[p] | (uint256(1) << nodes[p].captureId)
-                    : arrays[p];
+                // `bit` is zero unless the parent is an `Array`
+                arrays = shapes[p].arrays | shapes[p].bit;
             }
 
-            uint8 id = nodes[i].captureId;
-            if (!ok || captures[id].declared) revert IllFormedShape();
-            if (id != 0) captures[id] = Capture(true, encoding, arrays[i]);
+            uint256 bit;
+            if (encoding == Encoding.Array) {
+                ok = ok && arrayCount < 256;
+                bit = uint256(1) << arrayCount++;
+            }
+
+            if (!ok) revert IllFormedShape();
+            shapes[i] = ShapeInfo(encoding, arrays, bit);
         }
     }
 
     /// @dev Validates `rule` layout (§1), then each node top-down.
     function _rule(
         RuleFlat[] memory nodes,
-        Capture[] memory captures
+        ShapeInfo[] memory shapes
     ) private pure {
         uint256 count = nodes.length;
         _check(count != 0 && count <= type(uint16).max);
@@ -85,7 +90,7 @@ library Integrity {
 
         // Scope each node hands to its children.
         Scope[] memory scopes = new Scope[](count);
-        Scope memory root = Scope(captures, 0, 0, false);
+        Scope memory root = Scope(shapes, 0, 0, false);
         uint256 operands;
 
         for (uint256 i; i < count; ++i) {
@@ -110,7 +115,7 @@ library Integrity {
         Operand[] memory ops = node.operands;
         uint256 n = ops.length;
         next = Scope(
-            scope.captures,
+            scope.shapes,
             scope.iterated,
             scope.sliced,
             scope.returnData
@@ -126,17 +131,17 @@ library Integrity {
             _check(n != 0 && children == 1);
             for (uint256 i; i < n; ++i) {
                 _check(_is(ops[i], "c", scope));
-                _check(_encoding(ops[i], scope) == Encoding.Array);
-                next.iterated |= uint256(1) << ops[i].captureId;
+                ShapeInfo memory array = _shape(ops[i], scope);
+                _check(array.encoding == Encoding.Array);
+                next.iterated |= array.bit;
             }
         } else if (operator == Operator.Slice) {
             // [target, start | end]
-            _check(children == 1 && _match(ops, "cw|w", scope));
-            Encoding encoding = _encoding(ops[0], scope);
-            _check(encoding != Encoding.Tuple);
-            if (encoding == Encoding.Array) {
-                next.sliced |= uint256(1) << ops[0].captureId;
-            }
+            _check(children == 1 && _match(ops, "cn|n", scope));
+            ShapeInfo memory target = _shape(ops[0], scope);
+            _check(target.encoding != Encoding.Tuple);
+            // `bit` is zero unless the target is an `Array`
+            next.sliced |= target.bit;
         } else if (operator == Operator.Call) {
             // [target, callData] or [target, selector, arg, ...]
             _check(children == 1 && n >= 2);
@@ -197,11 +202,12 @@ library Integrity {
 
     /// @dev True if `op` is of `kind` (§3, §4):
     ///
-    ///      b  byte operand: `Raw`, and not a sliced `Array` capture
-    ///      w  word operand: not a `Tuple` or `Array` capture
+    ///      b  byte operand: `Raw`, and not a sliced `Array`
+    ///      w  word operand: not a `Tuple` or an `Array`
     ///      u  word operand with `Uint`
+    ///      n  word operand with `Uint` or `Int`
     ///      v  byte operand, or word operand with `Uint` or `Int`
-    ///      c  `Capture` (`Raw`), and not an `Array` being iterated
+    ///      c  `Calldata` (`Raw`), and not an `Array` being iterated
     ///      a  pricing adapter: `Literal` (`Raw`) of `0` or `20` bytes
     function _is(
         Operand memory op,
@@ -209,20 +215,22 @@ library Integrity {
         Scope memory scope
     ) private pure returns (bool) {
         bool raw = op.i == Interpretation.Raw;
-        bool capture = op.source == Source.Capture;
-        uint256 bit = uint256(1) << op.captureId;
-        Encoding encoding = _encoding(op, scope);
+        bool isCalldata = op.source == Source.Calldata;
+        ShapeInfo memory shape = _shape(op, scope);
 
-        bool isBytes = raw && !(capture && scope.sliced & bit != 0);
-        bool isWord = !capture ||
-            encoding == Encoding.Word ||
-            encoding == Encoding.Buffer;
+        bool isBytes = raw && scope.sliced & shape.bit == 0;
+        bool isWord = !isCalldata ||
+            shape.encoding == Encoding.Word ||
+            shape.encoding == Encoding.Buffer;
 
         if (kind == "b") return isBytes;
         if (kind == "w") return isWord;
         if (kind == "u") return isWord && op.i == Interpretation.Uint;
+        if (kind == "n") return isWord && !raw;
         if (kind == "v") return raw ? isBytes : isWord;
-        if (kind == "c") return capture && raw && scope.iterated & bit == 0;
+        if (kind == "c") {
+            return isCalldata && raw && scope.iterated & shape.bit == 0;
+        }
         if (kind == "a") {
             uint256 length = op.literal.length;
             return
@@ -233,15 +241,15 @@ library Integrity {
         return false;
     }
 
-    /// @dev §1 literal limit, and §5 capture declaration, array-element
-    ///      scoping, and `ReturnData` scoping.
+    /// @dev §1 literal limit, and §5 shape index, array-element scoping, and
+    ///      `ReturnData` scoping.
     function _inScope(
         Operand memory op,
         Scope memory scope
     ) private pure returns (bool) {
-        Capture memory capture = scope.captures[op.captureId];
-        if (op.source == Source.Capture) {
-            return capture.declared && capture.arrays & ~scope.iterated == 0;
+        if (op.source == Source.Calldata) {
+            if (op.index >= scope.shapes.length) return false;
+            return scope.shapes[op.index].arrays & ~scope.iterated == 0;
         }
         if (op.source == Source.ReturnData) return scope.returnData;
         if (op.source == Source.Literal) {
@@ -250,12 +258,13 @@ library Integrity {
         return true;
     }
 
-    /// @dev `Encoding` of the capture `op` references.
-    function _encoding(
+    /// @dev The shape a `Calldata` operand reads, already known to be in
+    ///      scope. All zero for any other source.
+    function _shape(
         Operand memory op,
         Scope memory scope
-    ) private pure returns (Encoding) {
-        return scope.captures[op.captureId].encoding;
+    ) private pure returns (ShapeInfo memory shape) {
+        if (op.source == Source.Calldata) shape = scope.shapes[op.index];
     }
 
     function _isZeroLiteral(Operand memory op) private pure returns (bool) {
@@ -278,22 +287,23 @@ library Integrity {
         if (!ok) revert IllFormedRule();
     }
 
-    /// @dev What `rule` needs to know about a capture ID.
-    struct Capture {
-        bool declared;
+    /// @dev What `rule` needs to know about a shape.
+    struct ShapeInfo {
         Encoding encoding;
-        /// Bitmask of the capture IDs of its enclosing `Array`s. Bit 0 is set
-        /// when one of them has no capture ID, leaving the capture unreachable.
+        /// Bitmask of its enclosing `Array`s.
         uint256 arrays;
+        /// Its own bit if it is an `Array` (one per `Array`, in the order
+        /// they appear in `shapes`), zero otherwise.
+        uint256 bit;
     }
 
     /// @dev Scope a rule node receives from its parent (§5).
     struct Scope {
-        /// By capture ID (`0..255`); the same for every node.
-        Capture[] captures;
-        /// Bitmask of `Array` capture IDs iterated by `Some`/`Every`.
+        /// By shape index; the same for every node.
+        ShapeInfo[] shapes;
+        /// Bitmask of the `Array`s iterated by `Some`/`Every`.
         uint256 iterated;
-        /// Bitmask of `Array` capture IDs narrowed by `Slice`.
+        /// Bitmask of the `Array`s narrowed by `Slice`.
         uint256 sliced;
         /// True inside a `Call`'s child subtree.
         bool returnData;

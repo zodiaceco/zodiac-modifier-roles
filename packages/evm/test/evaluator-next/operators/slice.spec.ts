@@ -12,7 +12,6 @@ import type { Hex } from "viem";
 import { network } from "../../network.ts";
 import { Status, call, encode, setup, w32 } from "../helpers.ts";
 import {
-  Operator,
   and,
   eq,
   etherValue,
@@ -21,7 +20,6 @@ import {
   int,
   lt,
   or,
-  raw,
   ret,
   slice,
   some,
@@ -933,7 +931,23 @@ describe("Operator - Slice", () => {
       );
     });
 
-    it("reads a captured word with the top bit set as negative (maxUint256 is -1)", async () => {
+    it("rejects a 32-byte Uint bound with the top bit set as Malformed instead of wrapping negative", async () => {
+      const buf = capture();
+      const bound = capture();
+      const shape = calldata(tuple(buffer({ as: buf }), word({ as: bound })));
+      const fn = "function fn(bytes,uint256)";
+
+      const uintBound = await storeScopeConfig({
+        shape,
+        rule: slice(buf, 0, uint(bound), eq(buf, "0x112233")),
+      });
+      assert.equal(
+        await evaluate(uintBound, call(fn, ["0x11223344", maxUint256])),
+        Status.Malformed,
+      );
+    });
+
+    it("reads a captured Int word with the top bit set as negative (maxUint256 is -1)", async () => {
       const buf = capture();
       const bound = capture();
       const scopeConfig = await storeScopeConfig({
@@ -1121,30 +1135,31 @@ describe("Operator - Slice", () => {
       );
     });
 
-    it("a Raw bound must be exactly 32 bytes, else Malformed", async () => {
+    it("a captured bound must be 1..32 bytes, else Malformed", async () => {
       const buf = capture();
       const bound = capture();
       const shape = calldata(tuple(buffer({ as: buf }), buffer({ as: bound })));
       const scopeConfig = await storeScopeConfig({
         shape,
-        rule: {
-          operator: Operator.Slice,
-          operands: [raw(buf), raw(bound)],
-          children: [eq(buf, "0x3344")],
-        },
+        rule: slice(buf, uint(bound), eq(buf, "0x3344")),
       });
       const fn = "function fn(bytes,bytes)";
-      // 32-byte Raw bound = 2 succeeds
+      // 32-byte bound = 2 succeeds
       assert.equal(
         await evaluate(scopeConfig, call(fn, ["0x11223344", w32(2)])),
         Status.Ok,
       );
-      // 1-byte Raw bound fails as Malformed
+      // 1-byte bound = 2 succeeds, widened to a word
       assert.equal(
         await evaluate(scopeConfig, call(fn, ["0x11223344", "0x02"])),
+        Status.Ok,
+      );
+      // Empty bound fails as Malformed
+      assert.equal(
+        await evaluate(scopeConfig, call(fn, ["0x11223344", "0x"])),
         Status.Malformed,
       );
-      // 33-byte Raw bound fails as Malformed
+      // 33-byte bound fails as Malformed
       assert.equal(
         await evaluate(
           scopeConfig,

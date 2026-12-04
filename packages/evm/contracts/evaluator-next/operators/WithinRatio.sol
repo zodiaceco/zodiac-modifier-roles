@@ -38,22 +38,22 @@ library WithinRatio {
     ) internal view returns (Status status) {
         Operand[] memory ops = rule.operands;
 
-        (uint256 referenceAmount, bool ok) = OperandValue.asUint(
+        (bool ok, uint256 referenceAmount) = OperandValue.asUint(
             ops[0],
             captures
         );
         if (!ok) return Status.Malformed;
 
         uint256 relativeAmount;
-        (relativeAmount, ok) = OperandValue.asUint(ops[1], captures);
+        (ok, relativeAmount) = OperandValue.asUint(ops[1], captures);
         if (!ok) return Status.Malformed;
 
         uint256 minRatio;
-        (minRatio, ok) = OperandValue.asUint(ops[2], captures);
+        (ok, minRatio) = OperandValue.asUint(ops[2], captures);
         if (!ok) return Status.Malformed;
 
         uint256 maxRatio;
-        (maxRatio, ok) = OperandValue.asUint(ops[3], captures);
+        (ok, maxRatio) = OperandValue.asUint(ops[3], captures);
         if (!ok) return Status.Malformed;
 
         (status, referenceAmount, relativeAmount) = Units.align(

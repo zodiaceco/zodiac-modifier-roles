@@ -140,6 +140,72 @@ describe("AbiScanner - buffer forms", () => {
         Status.Ok,
       );
     });
+
+    it("reads a single Word directly without a Tuple wrapper", async () => {
+      const x = capture();
+
+      // Root with 4 leading bytes
+      let scopeConfig = await storeScopeConfig({
+        shape: calldata(word({ as: x })),
+        rule: eq(x, w32(7)),
+      });
+      assert.equal(
+        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(8)])),
+        Status.NotEqual,
+      );
+      // Short or trailing bytes are malformed
+      assert.equal(
+        await evaluate(scopeConfig, concat(["0xaabbccdd", "0x0007"])),
+        Status.Malformed,
+      );
+      assert.equal(
+        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7), "0x00"])),
+        Status.Malformed,
+      );
+
+      // Nested with no leading bytes
+      scopeConfig = await storeScopeConfig({
+        shape: calldata(tuple(buffer({ leadingBytes: 0 }, word({ as: x })))),
+        rule: eq(x, w32(42)),
+      });
+      assert.equal(
+        await evaluate(scopeConfig, call("function fn(bytes)", [w32(42)])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(
+          scopeConfig,
+          call("function fn(bytes)", [concat([w32(42), w32(0)])]),
+        ),
+        Status.Malformed,
+      );
+    });
+
+    it("skips the leading bytes ahead of a single nested Word", async () => {
+      const x = capture();
+      const scopeConfig = await storeScopeConfig({
+        shape: calldata(tuple(buffer({ leadingBytes: 3 }, word({ as: x })))),
+        rule: eq(x, w32(9)),
+      });
+      const fn = "function fn(bytes)";
+      assert.equal(
+        await evaluate(scopeConfig, call(fn, [concat(["0x112233", w32(9)])])),
+        Status.Ok,
+      );
+      // No leading bytes, or nothing behind them
+      assert.equal(
+        await evaluate(scopeConfig, call(fn, [w32(9)])),
+        Status.Malformed,
+      );
+      assert.equal(
+        await evaluate(scopeConfig, call(fn, ["0x112233"])),
+        Status.Malformed,
+      );
+    });
   });
 
   describe("Variant", () => {
@@ -281,6 +347,58 @@ describe("AbiScanner - buffer forms", () => {
       rule = eq(a, w32(7));
       scopeConfig = await storeScopeConfig({ shape, rule });
       assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+    });
+
+    it("compares against a variant whose branch is a single static Word", async () => {
+      const a = capture();
+      const b = capture();
+      const singleWord = capture();
+      const shape = calldata(
+        tuple(
+          buffer(
+            buffer(
+              { leadingBytes: 4 },
+              tuple(word({ as: a }), word({ as: b })),
+            ),
+            buffer({ leadingBytes: 0 }, word({ as: singleWord })),
+          ),
+        ),
+      );
+      const rule = or(
+        and(eq(a, w32(1)), eq(b, w32(2))),
+        eq(singleWord, w32(7)),
+      );
+      const scopeConfig = await storeScopeConfig({ shape, rule });
+
+      // Matches the single-Word branch
+      assert.equal(
+        await evaluate(scopeConfig, call("function fn(bytes)", [w32(7)])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(scopeConfig, call("function fn(bytes)", [w32(8)])),
+        Status.OrViolation,
+      );
+
+      // Matches the Tuple branch (Word branch gets zeroed despite starting with 7)
+      assert.equal(
+        await evaluate(
+          scopeConfig,
+          call("function fn(bytes)", [concat(["0xaabbccdd", w32(1), w32(2)])]),
+        ),
+        Status.Ok,
+      );
+      const wordOnly = await storeScopeConfig({
+        shape,
+        rule: eq(singleWord, w32(7)),
+      });
+      assert.equal(
+        await evaluate(
+          wordOnly,
+          call("function fn(bytes)", [concat([w32(7), w32(2)])]),
+        ),
+        Status.Malformed,
+      );
     });
 
     describe("nested", () => {

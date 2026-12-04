@@ -38,7 +38,7 @@ library Units {
      * @param b        Second amount.
      * @param operands All operands of the rule.
      * @param offset   Start index in `operands`
-     * @param captures Captured spans, for operands read from calldata.
+     * @param captures Values in scope, for operands read from calldata.
      *
      * @return status `Ok`, `Malformed`, or a `PricingAdapter*` failure.
      * @return Aligned first amount.
@@ -58,11 +58,11 @@ library Units {
          * 1. Decimals
          */
         {
-            (uint256 aDecimals, bool aOk) = OperandValue.asUint(
+            (bool aOk, uint256 aDecimals) = OperandValue.asUint(
                 operands[offset],
                 captures
             );
-            (uint256 bDecimals, bool bOk) = OperandValue.asUint(
+            (bool bOk, uint256 bDecimals) = OperandValue.asUint(
                 operands[offset + 1],
                 captures
             );
@@ -108,7 +108,7 @@ library Units {
         Captures memory captures
     ) private view returns (Status, uint256) {
         address adapter = address(bytes20(adapterOp.literal));
-        (bytes memory params, bool ok) = OperandValue.asBytes(
+        (bool ok, bytes memory params) = OperandValue.asBytes(
             paramsOp,
             captures
         );
