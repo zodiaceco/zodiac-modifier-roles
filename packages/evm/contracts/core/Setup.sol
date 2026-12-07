@@ -4,6 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
+import "./Accrual.sol";
 import "./ExtCode.sol";
 import "./Storage.sol";
 
@@ -346,11 +347,16 @@ abstract contract Setup is RolesStorage {
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
 
-    /// @dev Updates only the refill parameters of an existing allowance, preserving balance and timestamp.
+    /// @dev Updates an allowance's refill parameters going forward. Settles
+    ///      the balance accrued under the old parameters without clamping it
+    ///      to the new `maxRefill`, and resets the refill timestamp to the
+    ///      current block timestamp (dropping any partial period) unless it
+    ///      is already in the future. On a key that was never set, creates
+    ///      the allowance with a zero balance.
     /// @param key The allowance key.
     /// @param maxRefill Cap at which refilling stops. Pass 0 to set to max uint128.
     /// @param refill Amount added to balance each period.
-    /// @param period Refill interval in seconds.
+    /// @param period Refill interval in seconds. Pass 0 to disable refilling.
     function updateAllowance(
         bytes32 key,
         uint128 maxRefill,
@@ -358,12 +364,22 @@ abstract contract Setup is RolesStorage {
         uint64 period
     ) external onlyOwner {
         maxRefill = maxRefill != 0 ? maxRefill : type(uint128).max;
-        uint64 timestamp = allowances[key].timestamp;
-        uint128 balance = allowances[key].balance;
 
-        allowances[key].refill = refill;
-        allowances[key].maxRefill = maxRefill;
-        allowances[key].period = period;
+        // Settle what accrued under the old terms, then restart the clock
+        (uint128 balance, uint64 timestamp) = Accrual.accrue(
+            allowances[key],
+            uint64(block.timestamp)
+        );
+        if (timestamp < block.timestamp) timestamp = uint64(block.timestamp);
+
+        // New terms apply going forward
+        allowances[key] = Allowance({
+            refill: refill,
+            maxRefill: maxRefill,
+            period: period,
+            balance: balance,
+            timestamp: timestamp
+        });
 
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
