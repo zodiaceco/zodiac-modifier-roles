@@ -49,6 +49,9 @@ abstract contract Authorization is RolesStorage {
         try
             ITransactionUnwrapper(adapter).unwrap(to, value, data, operation)
         returns (UnwrappedTransaction[] memory unwrapped) {
+            if (unwrapped.length == 0) {
+                revert MalformedMultiEntrypoint();
+            }
             for (uint256 i; i < unwrapped.length; ++i) {
                 UnwrappedTransaction memory entry = unwrapped[i];
                 consumptions = _transaction(
