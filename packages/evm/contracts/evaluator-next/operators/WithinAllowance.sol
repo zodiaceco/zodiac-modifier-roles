@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption, IRolesCore} from "../../IEvaluator.sol";
 import {Captures, Context, Operand, Rule, Status} from "../EvaluatorTypes.sol";
@@ -75,8 +75,9 @@ library WithinAllowance {
         if (index < length) {
             entry = consumptions[index];
         } else {
-            (entry.balance, entry.timestamp) = IRolesCore(ctx.core)
-                .accruedAllowance(allowanceKey);
+            (entry.balance, ) = IRolesCore(ctx.core).accruedAllowance(
+                allowanceKey
+            );
         }
 
         if (amount > entry.balance - entry.consumed) {
@@ -93,8 +94,7 @@ library WithinAllowance {
         next[index] = Consumption(
             allowanceKey,
             entry.balance,
-            entry.consumed + uint128(amount),
-            entry.timestamp
+            entry.consumed + uint128(amount)
         );
         ctx.consumptions = next;
         return Status.Ok;

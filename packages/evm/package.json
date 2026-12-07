@@ -11,6 +11,12 @@
     },
     "./contracts/*": "./contracts/*"
   },
+  "files": [
+    "build/abis.js",
+    "build/abis.d.ts",
+    "contracts",
+    "!contracts/__test__"
+  ],
   "scripts": {
     "build": "bun scripts/compile.ts",
     "clean": "rm -rf build",

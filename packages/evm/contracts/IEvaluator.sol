@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol";
 
@@ -22,8 +22,9 @@ interface IEvaluator {
      * @param operation    Call or DelegateCall.
      * @param consumptions Allowances consumed so far (e.g. in a bundle).
      *
-     * @return             Evaluation result: `status == 0` with updated
-     *                     consumptions, or a violation code and location.
+     * @return status       `0` if the condition passes, otherwise an
+     *                      Evaluator-defined violation code.
+     * @return next         Updated consumptions on pass, empty on failure.
      */
     function evaluate(
         uint256 scopeConfig,
@@ -32,17 +33,21 @@ interface IEvaluator {
         bytes calldata data,
         Operation operation,
         Consumption[] calldata consumptions
-    ) external view returns (Result memory);
+    ) external view returns (uint8 status, Consumption[] memory next);
 }
 
 /**
  * @title IRolesCore
  * @notice Read-only view interface exposed by Roles Core for stateless
  *         Evaluators and custom conditions.
+ * @dev    Core also exposes `avatar()`, but it is not declared here: Core
+ *         inherits it as a public state variable from zodiac-core's `Module`,
+ *         which cannot implement an interface function. Evaluators read it
+ *         through `Module`.
+ *         TODO: declare `avatar()` here once zodiac-core's `Module` implements
+ *         an interface that declares it.
  */
 interface IRolesCore {
-    function avatar() external view returns (address);
-
     function accruedAllowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp);
@@ -56,18 +61,4 @@ struct Consumption {
     bytes32 allowanceKey;
     uint128 balance;
     uint128 consumed;
-    uint64 timestamp;
-}
-
-/// @dev Evaluation outcome returned by an Evaluator.
-///      - On pass (`status == 0`): `consumptions` holds the updated allowance
-///        consumptions.
-///      - On failure (`status != 0`): `status` is an Evaluator-defined
-///        violation code, with `violatedNodeIndex` and `calldataOffset`
-///        locating the failure (`consumptions` is empty).
-struct Result {
-    uint8 status;
-    uint256 violatedNodeIndex;
-    uint256 calldataOffset;
-    Consumption[] consumptions;
 }

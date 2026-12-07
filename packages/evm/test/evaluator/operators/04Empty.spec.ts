@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import type { Hex } from "viem";
 
@@ -86,11 +85,7 @@ describe("Operator - Empty", () => {
         invoke("0xdeadbeef"),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CalldataNotEmpty,
-          0n, // Empty node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CalldataNotEmpty],
       );
     });
   });
@@ -110,33 +105,7 @@ describe("Operator - Empty", () => {
         invoke("0xdeadbeef"),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CalldataNotEmpty,
-          0n, // Empty node at BFS index 0
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowTarget, invoke } = await loadFixture(setup);
-
-      await allowTarget(
-        flattenCondition({
-          paramType: Encoding.None,
-          operator: Operator.Empty,
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke("0xdeadbeef"),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.CalldataNotEmpty,
-          anyValue,
-          0n, // calldataOffset: Empty checks entire calldata
-        ],
+        [ConditionViolationStatus.CalldataNotEmpty],
       );
     });
   });

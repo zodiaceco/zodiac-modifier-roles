@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
-import {IRolesCore} from "../../IEvaluator.sol";
+import {Module} from "@gnosis-guild/zodiac-core/contracts/core/Module.sol";
 import {Condition} from "../EvaluatorTypes.sol";
 
 /**
@@ -173,7 +173,7 @@ library Unpacker {
         address to,
         uint256 value
     ) private view {
-        bytes4 avatarSelector = IRolesCore.avatar.selector;
+        bytes4 avatarSelector = Module(core).avatar.selector;
         assembly {
             let litPtr := add(opPtr, mul(count, OPERAND_BYTES))
             let endOp := add(blockStart, mul(count, OPERAND_SIZE))

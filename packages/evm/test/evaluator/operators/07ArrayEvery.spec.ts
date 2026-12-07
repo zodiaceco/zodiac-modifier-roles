@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, parseAbiParameters, toHex } from "viem";
 
@@ -92,11 +91,7 @@ describe("Operator - ArrayEvery", () => {
         invoke([10, 20, 150, 40]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryArrayElementPasses,
-          2n, // LessThan node (failing element's child)
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryArrayElementPasses],
       );
     });
 
@@ -153,11 +148,7 @@ describe("Operator - ArrayEvery", () => {
         invoke([10, 60, 20]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryArrayElementPasses,
-          3n, // LessThan node (failing element's child)
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryArrayElementPasses],
       );
 
       // Allowance unchanged - transaction reverted so no consumption persisted
@@ -272,50 +263,7 @@ describe("Operator - ArrayEvery", () => {
         invoke([42, 99, 42]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryArrayElementPasses,
-          2n, // EqualTo node at BFS index 2
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupArrayParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.ArrayEvery,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [42n],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke([1, 2, 3]),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryArrayElementPasses,
-          anyValue,
-          68n, // calldataOffset: first element at byte 68 (4 + 32 + 32)
-        ],
+        [ConditionViolationStatus.NotEveryArrayElementPasses],
       );
     });
   });

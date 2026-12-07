@@ -1257,7 +1257,7 @@ describe("Operator - Call", () => {
       const res = await evaluateResult(cfg, "0x");
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 1000n, consumed: 250n, timestamp: 5n },
+        { allowanceKey: key, balance: 1000n, consumed: 250n },
       ]);
     });
 
@@ -1282,7 +1282,7 @@ describe("Operator - Call", () => {
       const ok = await evaluateResult(cfg, call(FN_UINT, [40n]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 100n, consumed: 100n, timestamp: 7n },
+        { allowanceKey: key, balance: 100n, consumed: 100n },
       ]);
 
       const exceeded = await evaluateResult(cfg, call(FN_UINT, [41n]));
@@ -1296,9 +1296,7 @@ describe("Operator - Call", () => {
       await core.write.setAllowance([key1, 500n, 1n]);
       await core.write.setAllowance([key2, 500n, 2n]);
 
-      const incoming = [
-        { allowanceKey: key1, balance: 500n, consumed: 100n, timestamp: 1n },
-      ];
+      const incoming = [{ allowanceKey: key1, balance: 500n, consumed: 100n }];
       // Failing Call inside Or; second branch passes and preserves incoming list
       const cfg = await storeScopeConfig({
         shape: buffer(),
@@ -1336,7 +1334,7 @@ describe("Operator - Call", () => {
       const res = await evaluateResult(cfg, "0x");
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 100n, consumed: 90n, timestamp: 3n },
+        { allowanceKey: key, balance: 100n, consumed: 90n },
       ]);
     });
 
@@ -1361,7 +1359,7 @@ describe("Operator - Call", () => {
       const res = await evaluateResult(cfg, "0x");
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 100n, consumed: 90n, timestamp: 4n },
+        { allowanceKey: key, balance: 100n, consumed: 90n },
       ]);
     });
   });

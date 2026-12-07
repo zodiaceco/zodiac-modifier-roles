@@ -75,7 +75,7 @@ describe("Operator - WithinAllowance", () => {
       const zero = await evaluateResult(cfg, call(FN_ONE, [0n]));
       assert.equal(zero.status, Status.Ok);
       assert.deepEqual(zero.consumptions, [
-        { allowanceKey: unknownKey, balance: 0n, consumed: 0n, timestamp: 0n },
+        { allowanceKey: unknownKey, balance: 0n, consumed: 0n },
       ]);
 
       assert.equal(
@@ -118,7 +118,7 @@ describe("Operator - WithinAllowance", () => {
       const resA = await evaluateResult(cfg, call(fn, [keyA, 500n]));
       assert.equal(resA.status, Status.Ok);
       assert.deepEqual(resA.consumptions, [
-        { allowanceKey: keyA, balance: 500n, consumed: 500n, timestamp: 1n },
+        { allowanceKey: keyA, balance: 500n, consumed: 500n },
       ]);
 
       assert.equal(
@@ -141,7 +141,7 @@ describe("Operator - WithinAllowance", () => {
       const first = await evaluateResult(cfg, "0x");
       assert.equal(first.status, Status.Ok);
       assert.deepEqual(first.consumptions, [
-        { allowanceKey: key, balance: 2n, consumed: 1n, timestamp: 7n },
+        { allowanceKey: key, balance: 2n, consumed: 1n },
       ]);
 
       const second = await evaluateResult(cfg, "0x", {
@@ -149,7 +149,7 @@ describe("Operator - WithinAllowance", () => {
       });
       assert.equal(second.status, Status.Ok);
       assert.deepEqual(second.consumptions, [
-        { allowanceKey: key, balance: 2n, consumed: 2n, timestamp: 7n },
+        { allowanceKey: key, balance: 2n, consumed: 2n },
       ]);
 
       assert.equal(
@@ -202,13 +202,8 @@ describe("Operator - WithinAllowance", () => {
       const ok = await evaluateResult(cfg, call(FN_ONE, [400n]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: callKey, balance: 1n, consumed: 1n, timestamp: 10n },
-        {
-          allowanceKey: amountKey,
-          balance: 1000n,
-          consumed: 400n,
-          timestamp: 20n,
-        },
+        { allowanceKey: callKey, balance: 1n, consumed: 1n },
+        { allowanceKey: amountKey, balance: 1000n, consumed: 400n },
       ]);
 
       // Amount exceeds balance -> neither key is consumed
@@ -237,7 +232,7 @@ describe("Operator - WithinAllowance", () => {
       const ok = await evaluateResult(cfg, call(FN_ARRAY, [[10n, 20n, 30n]]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 3n, consumed: 3n, timestamp: 5n },
+        { allowanceKey: key, balance: 3n, consumed: 3n },
       ]);
 
       assert.equal(
@@ -248,7 +243,7 @@ describe("Operator - WithinAllowance", () => {
   });
 
   describe("consumption entries", () => {
-    it("first use of a key appends an entry with Core's balance and timestamp", async () => {
+    it("first use of a key appends an entry with Core's balance", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 42n]);
 
@@ -257,7 +252,7 @@ describe("Operator - WithinAllowance", () => {
 
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 1000n, consumed: 250n, timestamp: 42n },
+        { allowanceKey: key, balance: 1000n, consumed: 250n },
       ]);
     });
 
@@ -267,7 +262,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 9999n, 999n]);
 
       const incoming: Consumption[] = [
-        { allowanceKey: key, balance: 500n, consumed: 200n, timestamp: 10n },
+        { allowanceKey: key, balance: 500n, consumed: 200n },
       ];
 
       const cfg = await oneWord(key);
@@ -276,7 +271,7 @@ describe("Operator - WithinAllowance", () => {
       });
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 500n, consumed: 500n, timestamp: 10n },
+        { allowanceKey: key, balance: 500n, consumed: 500n },
       ]);
 
       // 301 exceeds the incoming remaining (300) even though Core has 9999
@@ -299,7 +294,7 @@ describe("Operator - WithinAllowance", () => {
       });
       assert.equal(second.status, Status.Ok);
       assert.deepEqual(second.consumptions, [
-        { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 15n },
+        { allowanceKey: key, balance: 1000n, consumed: 1000n },
       ]);
 
       assert.equal(
@@ -318,24 +313,9 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([newKey, 300n, 30n]);
 
       const incoming: Consumption[] = [
-        {
-          allowanceKey: beforeKey,
-          balance: 100n,
-          consumed: 10n,
-          timestamp: 1n,
-        },
-        {
-          allowanceKey: targetKey,
-          balance: 500n,
-          consumed: 200n,
-          timestamp: 2n,
-        },
-        {
-          allowanceKey: afterKey,
-          balance: 900n,
-          consumed: 300n,
-          timestamp: 3n,
-        },
+        { allowanceKey: beforeKey, balance: 100n, consumed: 10n },
+        { allowanceKey: targetKey, balance: 500n, consumed: 200n },
+        { allowanceKey: afterKey, balance: 900n, consumed: 300n },
       ];
 
       const a = capture();
@@ -351,14 +331,9 @@ describe("Operator - WithinAllowance", () => {
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
         incoming[0],
-        {
-          allowanceKey: targetKey,
-          balance: 500n,
-          consumed: 250n,
-          timestamp: 2n,
-        },
+        { allowanceKey: targetKey, balance: 500n, consumed: 250n },
         incoming[2],
-        { allowanceKey: newKey, balance: 300n, consumed: 75n, timestamp: 30n },
+        { allowanceKey: newKey, balance: 300n, consumed: 75n },
       ]);
     });
 
@@ -370,7 +345,7 @@ describe("Operator - WithinAllowance", () => {
       const res = await evaluateResult(cfg, call(FN_ONE, [0n]));
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 0n, consumed: 0n, timestamp: 123n },
+        { allowanceKey: key, balance: 0n, consumed: 0n },
       ]);
 
       assert.equal(
@@ -385,7 +360,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 100n, 1n]);
 
       const incoming: Consumption[] = [
-        { allowanceKey: otherKey, balance: 500n, consumed: 50n, timestamp: 2n },
+        { allowanceKey: otherKey, balance: 500n, consumed: 50n },
       ];
 
       const cfg = await oneWord(key);
@@ -899,7 +874,7 @@ describe("Operator - WithinAllowance", () => {
         const res = await evaluateResult(cfg, call(FN_TWO, [1500n, 1500n]));
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 3000n, consumed: 3000n, timestamp: 5n },
+          { allowanceKey: key, balance: 3000n, consumed: 3000n },
         ]);
       });
 
@@ -935,13 +910,8 @@ describe("Operator - WithinAllowance", () => {
         const res = await evaluateResult(cfg, call(FN_TWO, [500n, 1000n]));
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key1, balance: 1000n, consumed: 500n, timestamp: 1n },
-          {
-            allowanceKey: key2,
-            balance: 2000n,
-            consumed: 1000n,
-            timestamp: 2n,
-          },
+          { allowanceKey: key1, balance: 1000n, consumed: 500n },
+          { allowanceKey: key2, balance: 2000n, consumed: 1000n },
         ]);
       });
 
@@ -988,13 +958,13 @@ describe("Operator - WithinAllowance", () => {
         const second = await evaluateResult(cfg, call(FN_TWO, [700n, 2n]));
         assert.equal(second.status, Status.Ok);
         assert.deepEqual(second.consumptions, [
-          { allowanceKey: key2, balance: 1000n, consumed: 700n, timestamp: 2n },
+          { allowanceKey: key2, balance: 1000n, consumed: 700n },
         ]);
 
         const first = await evaluateResult(cfg, call(FN_TWO, [700n, 1n]));
         assert.equal(first.status, Status.Ok);
         assert.deepEqual(first.consumptions, [
-          { allowanceKey: key1, balance: 1000n, consumed: 700n, timestamp: 1n },
+          { allowanceKey: key1, balance: 1000n, consumed: 700n },
         ]);
       });
 
@@ -1017,7 +987,7 @@ describe("Operator - WithinAllowance", () => {
         const res = await evaluateResult(cfg, call(FN_TWO, [1000n, 2n]));
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 4n },
+          { allowanceKey: key, balance: 1000n, consumed: 1000n },
         ]);
       });
 
@@ -1026,7 +996,7 @@ describe("Operator - WithinAllowance", () => {
         await core.write.setAllowance([key, 1000n, 9n]);
 
         const incoming: Consumption[] = [
-          { allowanceKey: key, balance: 1000n, consumed: 400n, timestamp: 9n },
+          { allowanceKey: key, balance: 1000n, consumed: 400n },
         ];
 
         const a = capture();
@@ -1046,7 +1016,7 @@ describe("Operator - WithinAllowance", () => {
         });
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 9n },
+          { allowanceKey: key, balance: 1000n, consumed: 1000n },
         ]);
       });
 
@@ -1090,7 +1060,7 @@ describe("Operator - WithinAllowance", () => {
         );
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 100n, consumed: 100n, timestamp: 3n },
+          { allowanceKey: key, balance: 100n, consumed: 100n },
         ]);
       });
 
@@ -1131,7 +1101,7 @@ describe("Operator - WithinAllowance", () => {
         // element 1 overflows the 100 balance, and the fallback still sees the
         // untouched incoming entry (40 consumed, 60 remaining).
         const incoming: Consumption[] = [
-          { allowanceKey: key, balance: 100n, consumed: 40n, timestamp: 3n },
+          { allowanceKey: key, balance: 100n, consumed: 40n },
         ];
         const fallback = await storeScopeConfig({
           shape,
@@ -1149,7 +1119,7 @@ describe("Operator - WithinAllowance", () => {
         );
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 100n, consumed: 100n, timestamp: 3n },
+          { allowanceKey: key, balance: 100n, consumed: 100n },
         ]);
       });
     });
@@ -1187,7 +1157,7 @@ describe("Operator - WithinAllowance", () => {
         );
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 8n },
+          { allowanceKey: key, balance: 1000n, consumed: 1000n },
         ]);
       });
 
@@ -1247,7 +1217,7 @@ describe("Operator - WithinAllowance", () => {
         const ok = await evaluateResult(cfg, call(FN_TWO, [600n, 2n]));
         assert.equal(ok.status, Status.Ok);
         assert.deepEqual(ok.consumptions, [
-          { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 6n },
+          { allowanceKey: key, balance: 1000n, consumed: 1000n },
         ]);
 
         assert.equal(
@@ -1280,7 +1250,7 @@ describe("Operator - WithinAllowance", () => {
         const res = await evaluateResult(cfg, call(FN_ONE, [2n]));
         assert.equal(res.status, Status.Ok);
         assert.deepEqual(res.consumptions, [
-          { allowanceKey: key2, balance: 1000n, consumed: 800n, timestamp: 2n },
+          { allowanceKey: key2, balance: 1000n, consumed: 800n },
         ]);
       });
     });
@@ -1301,7 +1271,7 @@ describe("Operator - WithinAllowance", () => {
       const res = await evaluateResult(cfg, call(FN_BYTES, ["0xaa0100bb"]));
       assert.equal(res.status, Status.Ok);
       assert.deepEqual(res.consumptions, [
-        { allowanceKey: key, balance: 256n, consumed: 256n, timestamp: 4n },
+        { allowanceKey: key, balance: 256n, consumed: 256n },
       ]);
     });
   });
@@ -1331,7 +1301,7 @@ describe("Operator - WithinAllowance", () => {
       const ok = await evaluateResult(cfg, call(FN_ONE, [400n]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 1000n, consumed: 400n, timestamp: 11n },
+        { allowanceKey: key, balance: 1000n, consumed: 400n },
       ]);
 
       assert.equal(
@@ -1359,7 +1329,7 @@ describe("Operator - WithinAllowance", () => {
       const ok = await evaluateResult(cfg, call(FN_ONE, [200n]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 500n, consumed: 200n, timestamp: 12n },
+        { allowanceKey: key, balance: 500n, consumed: 200n },
       ]);
     });
 
@@ -1391,7 +1361,7 @@ describe("Operator - WithinAllowance", () => {
       const ok = await evaluateResult(cfg, call(FN_ONE, [500n]));
       assert.equal(ok.status, Status.Ok);
       assert.deepEqual(ok.consumptions, [
-        { allowanceKey: key, balance: 1000n, consumed: 1000n, timestamp: 13n },
+        { allowanceKey: key, balance: 1000n, consumed: 1000n },
       ]);
       assert.equal(
         await evaluate(cfg, call(FN_ONE, [501n])),

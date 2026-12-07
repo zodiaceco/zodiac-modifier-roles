@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol";
 
-import {Consumption, IEvaluator, Result} from "../IEvaluator.sol";
+import {Consumption, IEvaluator} from "../IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
 import {Condition, ConditionFlat, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
@@ -36,12 +36,12 @@ contract Evaluator is IEvaluator {
         bytes calldata data,
         Operation,
         Consumption[] calldata consumptions
-    ) external view override returns (Result memory) {
+    ) external view override returns (uint8, Consumption[] memory) {
         bytes memory buffer = _extcodecopy(address(uint160(scopeConfig)));
 
         // Empty buffer: no payload restrictions (pass-through)
         if (buffer.length == 0) {
-            return Result(0, 0, 0, consumptions);
+            return (0, consumptions);
         }
 
         Condition memory condition = Unpacker.unpack(
@@ -57,9 +57,9 @@ contract Evaluator is IEvaluator {
             consumptions
         );
         if (status != Status.Ok) {
-            return Result(uint8(status), 0, 0, new Consumption[](0));
+            return (uint8(status), new Consumption[](0));
         }
-        return Result(0, 0, 0, next);
+        return (0, next);
     }
 
     /**

@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -138,11 +137,7 @@ describe("Operator - WithinRatio", () => {
             invoke(951n, 1000n),
             roles,
             "ConditionViolation",
-            [
-              ConditionViolationStatus.RatioAboveMax,
-              2n, // WithinRatio node
-              anyValue,
-            ],
+            [ConditionViolationStatus.RatioAboveMax],
           );
         });
 
@@ -238,11 +233,7 @@ describe("Operator - WithinRatio", () => {
             invoke(1000n, 850n),
             roles,
             "ConditionViolation",
-            [
-              ConditionViolationStatus.RatioBelowMin,
-              2n, // WithinRatio node
-              anyValue,
-            ],
+            [ConditionViolationStatus.RatioBelowMin],
           );
         });
 
@@ -311,11 +302,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1970n * 10n ** 6n, 1n * 10n ** 18n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioBelowMin,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioBelowMin],
         );
       });
 
@@ -358,11 +345,7 @@ describe("Operator - WithinRatio", () => {
           invoke(7601n * 10n ** 16n, 1n * 10n ** 8n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -408,11 +391,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n * 10n ** 6n, 2030n * 10n ** 27n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
     });
@@ -453,11 +432,7 @@ describe("Operator - WithinRatio", () => {
           invoke(19700n * 10n ** 18n, 10n * 10n ** 18n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioBelowMin,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioBelowMin],
         );
       });
 
@@ -499,11 +474,7 @@ describe("Operator - WithinRatio", () => {
           invoke(2967n * 10n ** 4n, 45000n * 10n ** 18n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioBelowMin,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioBelowMin],
         );
       });
 
@@ -550,11 +521,7 @@ describe("Operator - WithinRatio", () => {
           invoke(225n * 10n ** 17n, 30225n * 10n ** 4n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -680,11 +647,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1n, 1n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -712,11 +675,7 @@ describe("Operator - WithinRatio", () => {
           invoke(10002n, 10001n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -746,11 +705,7 @@ describe("Operator - WithinRatio", () => {
           invoke(10001n, 10000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -776,11 +731,7 @@ describe("Operator - WithinRatio", () => {
           invoke(99999n, 100000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioBelowMin,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioBelowMin],
         );
       });
 
@@ -832,11 +783,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1n, 0n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.RatioAboveMax,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.RatioAboveMax],
         );
       });
 
@@ -905,11 +852,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterNotAContract,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterNotAContract],
         );
       });
 
@@ -938,11 +881,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterNotAContract,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterNotAContract],
         );
       });
 
@@ -972,11 +911,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterReverted,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterReverted],
         );
       });
 
@@ -1009,11 +944,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterReverted,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterReverted],
         );
       });
 
@@ -1045,11 +976,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterInvalidResult,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterInvalidResult],
         );
       });
 
@@ -1078,11 +1005,7 @@ describe("Operator - WithinRatio", () => {
           invoke(1000n, 1000n),
           roles,
           "ConditionViolation",
-          [
-            ConditionViolationStatus.PricingAdapterZeroPrice,
-            2n, // WithinRatio node
-            anyValue,
-          ],
+          [ConditionViolationStatus.PricingAdapterZeroPrice],
         );
       });
     });
@@ -1124,7 +1047,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1n, 2000n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.PricingAdapterReverted, 2n, anyValue],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
 
       // correct params
@@ -1152,7 +1075,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1n, 1600n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.RatioBelowMin, 2n, anyValue],
+        [ConditionViolationStatus.RatioBelowMin],
       );
     });
 
@@ -1190,7 +1113,7 @@ describe("Operator - WithinRatio", () => {
         invoke(100n, 60n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.PricingAdapterReverted, 2n, anyValue],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
 
       // correct params
@@ -1241,7 +1164,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1000n, 500n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.PricingAdapterReverted, 2n, anyValue],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
 
       // correct params, ref blobLen=0 (no adapter)
@@ -1299,11 +1222,7 @@ describe("Operator - WithinRatio", () => {
         invoke(19880n * 10n ** 18n, 10n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // Selling 10 ETH for 20,120 USD → 100.6% > 100.5%
@@ -1311,11 +1230,7 @@ describe("Operator - WithinRatio", () => {
         invoke(20120n * 10n ** 18n, 10n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1357,11 +1272,7 @@ describe("Operator - WithinRatio", () => {
         invoke(94n * 10n ** 6n, 75n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // Selling 75 ETH for 1.06 BTC → 106% > 105%
@@ -1369,11 +1280,7 @@ describe("Operator - WithinRatio", () => {
         invoke(106n * 10n ** 6n, 75n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1411,11 +1318,7 @@ describe("Operator - WithinRatio", () => {
         invoke(4987n * 10n ** 24n, 1000n * 10n ** 6n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
     });
 
@@ -1442,11 +1345,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1000n * 10n ** 18n, 249n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // 250 / 1000 = 25% → pass
@@ -1486,11 +1385,7 @@ describe("Operator - WithinRatio", () => {
         invoke(5001n * 10n ** 18n, 1000n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1529,11 +1424,7 @@ describe("Operator - WithinRatio", () => {
         invoke(45000n * 10n ** 18n, 2967n * 10n ** 4n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
     });
 
@@ -1574,11 +1465,7 @@ describe("Operator - WithinRatio", () => {
         invoke(949n * 10n ** 5n, 75n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // Relative: 1.051 WBTC → 78.825 / 75 = 105.1% → fail
@@ -1586,11 +1473,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1051n * 10n ** 5n, 75n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
     it("handles WBTC (8 decimals) vs FunkyToken (27 decimals) both with adapters", async () => {
@@ -1634,11 +1517,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1n * 10n ** 8n, 49400n * 10n ** 27n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // Relative: 50,600 FunkyToken × $2 = $101,200 → 101.2% > 101%
@@ -1646,11 +1525,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1n * 10n ** 8n, 50600n * 10n ** 27n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
   });
@@ -1724,11 +1599,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1000n, 1201n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node (And=0, Matches=1, WithinRatio=2)
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1815,11 +1686,7 @@ describe("Operator - WithinRatio", () => {
         invoke(encodedFail),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node: And[0] -> Matches[1], WithinRatio[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1905,11 +1772,7 @@ describe("Operator - WithinRatio", () => {
         invoke(500n, 1000n, 800n, 1501n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node: And[0] -> Matches[1], WithinRatio[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -1990,11 +1853,7 @@ describe("Operator - WithinRatio", () => {
         invoke(1000n, 1501n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          4n, // WithinRatio: Matches[0] -> Pluck[1], And[2] -> Pluck[3], WithinRatio[4]
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -2072,11 +1931,7 @@ describe("Operator - WithinRatio", () => {
         invoke([1000n, 500n, 1201n]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          2n, // WithinRatio node: And[0] -> Matches[1], WithinRatio[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -2188,7 +2043,7 @@ describe("Operator - WithinRatio", () => {
         invoke("0x000003e800000379"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.RatioBelowMin, anyValue, anyValue],
+        [ConditionViolationStatus.RatioBelowMin],
       );
 
       // reference = 0x000003e8 (1000), relative = 0x00000451 (1105) → 110.5% > 110%
@@ -2196,7 +2051,7 @@ describe("Operator - WithinRatio", () => {
         invoke("0x000003e800000451"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.RatioAboveMax, anyValue, anyValue],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
 
@@ -2296,11 +2151,7 @@ describe("Operator - WithinRatio", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          3n, // WithinRatio node: And[0] -> Matches[1], Pluck[2], WithinRatio[3]
-          anyValue,
-        ],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
   });
@@ -2328,41 +2179,7 @@ describe("Operator - WithinRatio", () => {
         invoke(850n, 1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioBelowMin,
-          2n, // WithinRatio node at BFS index 3
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupTwoParams);
-
-      const compValue = encodeWithinRatioCompValue({
-        referencePluckIndex: 7,
-        referenceDecimals: 0,
-        relativePluckIndex: 3,
-        relativeDecimals: 0,
-        minRatio: 0,
-        maxRatio: 9000, // 90%
-      });
-
-      await allowFunction(
-        flattenCondition(matchesWithRatio([pluck(3), pluck(7)], compValue)),
-      );
-
-      // 950 / 1000 = 95% > 90% → fail
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(950n, 1000n),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.RatioAboveMax,
-          anyValue,
-          0n, // calldataOffset: WithinRatio uses plucked values, no direct payload
-        ],
+        [ConditionViolationStatus.RatioBelowMin],
       );
     });
   });

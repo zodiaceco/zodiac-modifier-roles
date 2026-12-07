@@ -33,7 +33,6 @@ interface MatrixCase {
   condition: ConditionInput;
   valid: unknown[];
   invalid: unknown[];
-  violatedIndex?: number;
   rawPack?: boolean;
 }
 
@@ -101,11 +100,7 @@ async function runCase(c: MatrixCase) {
     exec(c.invalid),
     roles,
     "ConditionViolation",
-    [
-      ConditionViolationStatus.ParameterNotAllowed,
-      BigInt(c.violatedIndex ?? 1),
-      (offset: bigint) => offset >= 4n,
-    ],
+    [ConditionViolationStatus.ParameterNotAllowed],
   );
 }
 
@@ -499,7 +494,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [enc(["uint256", "uint256"], [100, 200])],
         invalid: [enc(["uint256", "uint256"], [999, 200])],
-        violatedIndex: 2,
       },
       {
         name: "E→N inline: f(uint256) with And wrapper",
@@ -513,7 +507,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [42],
         invalid: [99],
-        violatedIndex: 2,
       },
       {
         name: "E→N pointer: f(bytes) with And wrapper",
@@ -527,7 +520,6 @@ describe("AbiLocation", () => {
         ]),
         valid: ["0xaabb"],
         invalid: ["0xff"],
-        violatedIndex: 2,
       },
     ];
 
@@ -552,7 +544,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [42],
         invalid: [99],
-        violatedIndex: 2,
       },
       {
         name: "N→D pointer: f(bytes)",
@@ -562,7 +553,6 @@ describe("AbiLocation", () => {
         ]),
         valid: ["0xaabb"],
         invalid: ["0xff"],
-        violatedIndex: 2,
       },
       {
         name: "N→T inline: f((uint256, uint256))",
@@ -577,7 +567,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [[10, 20]],
         invalid: [[10, 99]],
-        violatedIndex: 2,
       },
       {
         name: "N→A pointer: f(uint256[])",
@@ -591,7 +580,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [[5, 10, 15]],
         invalid: [[5, 10, 99]],
-        violatedIndex: 2,
       },
       {
         name: "N→E pointer: f(bytes) with nested AbiEncoded Matches",
@@ -608,7 +596,6 @@ describe("AbiLocation", () => {
         ]),
         valid: [enc(["uint256"], [42])],
         invalid: [enc(["uint256"], [999])],
-        violatedIndex: 3,
       },
       {
         name: "N→N: f(uint256) with double And wrapper",
@@ -618,252 +605,11 @@ describe("AbiLocation", () => {
         ]),
         valid: [42],
         invalid: [99],
-        violatedIndex: 3,
       },
     ];
 
     for (const c of cases) {
       it(c.name, () => runCase(c));
     }
-  });
-
-  // ───────────────────────────────────────────────────────────────
-  // Exact `calldataOffset` reported in ConditionViolation (`offsetOf`)
-  // ───────────────────────────────────────────────────────────────
-  describe("Violation calldataOffset", () => {
-    it("static second param: 4 (selector) + 32 (param0) = 36", async () => {
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-      const abi = parseAbi(["function fn(uint256, uint256)"]);
-      const selector = toFunctionSelector(abi[0]);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition(
-            matches([
-              pass(Encoding.Static),
-              eq(Encoding.Static, enc(["uint256"], [1])),
-            ]),
-          ),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "fn", args: [0n, 2n] }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, 36n],
-      );
-    });
-
-    it("dynamic tail: 4 (selector) + 32 (head offset) = 36", async () => {
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-      const abi = parseAbi(["function fn(bytes)"]);
-      const selector = toFunctionSelector(abi[0]);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition(
-            matches([eq(Encoding.Dynamic, enc(["bytes"], ["0x11"]))]),
-          ),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "fn", args: ["0x22"] }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, 36n],
-      );
-    });
-
-    it("nested AbiEncoded: 4 (selector) + 32 (ptr) + 32 (bytes len) + 4 (inner selector) + 32 (inner param0) = 104", async () => {
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-      const abi = parseAbi(["function fn(bytes)"]);
-      const selector = toFunctionSelector(abi[0]);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition(
-            matches([
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                compValue: "0x0004",
-                children: [
-                  pass(Encoding.Static),
-                  eq(Encoding.Static, enc(["uint256"], [1])),
-                ],
-              },
-            ]),
-          ),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      const inner = ("0x11223344" +
-        enc(["uint256", "uint256"], [0, 2]).slice(2)) as Hex;
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "fn", args: [inner] }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 3n, 104n],
-      );
-    });
-
-    it("Slice on Dynamic (shift = 5): 4 (selector) + 32 (ptr) + 32 (len) + 5 (shift) = 73", async () => {
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-      const abi = parseAbi(["function fn(bytes)"]);
-      const selector = toFunctionSelector(abi[0]);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition(
-            matches([
-              {
-                paramType: Encoding.Dynamic,
-                operator: Operator.Slice,
-                compValue: encodePacked(["uint16", "uint8"], [5, 4]),
-                children: [eq(Encoding.Static, enc(["uint256"], [1]))],
-              },
-            ]),
-          ),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({
-              abi,
-              functionName: "fn",
-              args: [("0x" + "00".repeat(10)) as Hex],
-            }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, 73n],
-      );
-    });
-
-    it("ZipEvery failing on element 1 of the second array: 4 (selector) + 64 (2 head ptrs) + 96 (arr0) + 32 (arr1 count) + 32 (arr1[0]) = 228", async () => {
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-      const abi = parseAbi(["function fn(uint256[], uint256[])"]);
-      const selector = toFunctionSelector(abi[0]);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              matches([
-                {
-                  paramType: Encoding.Array,
-                  operator: Operator.Pluck,
-                  compValue: "0x00",
-                  children: [pass(Encoding.Static)],
-                },
-                {
-                  paramType: Encoding.Array,
-                  operator: Operator.Pluck,
-                  compValue: "0x01",
-                  children: [pass(Encoding.Static)],
-                },
-              ]),
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: "0x0001",
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      eq(Encoding.Static, enc(["uint256"], [1])),
-                      eq(Encoding.Static, enc(["uint256"], [2])),
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({
-              abi,
-              functionName: "fn",
-              args: [
-                [1n, 1n],
-                [2n, 99n],
-              ],
-            }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [ConditionViolationStatus.NotEveryZippedElementPasses, 9n, 228n],
-      );
-    });
   });
 });
