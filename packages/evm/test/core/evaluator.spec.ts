@@ -18,6 +18,7 @@ import {
 import type { Hex } from "viem";
 
 import {
+  assertNotEmitted,
   ConditionViolationStatus,
   Encoding,
   ExecutionOptions,
@@ -93,7 +94,7 @@ describe("Core / Evaluator split", () => {
   }
 
   describe("evaluator configuration & hot-swapping", () => {
-    it("sets the initial evaluator during deployment and emits SetEvaluator", async () => {
+    it("sets the initial evaluator during deployment and emits RolesModSetup without SetEvaluator", async () => {
       const { owner, avatarAddress, evaluatorAddress } =
         await loadFixture(setup);
 
@@ -112,8 +113,21 @@ describe("Core / Evaluator split", () => {
       await viem.assertions.emitWithArgs(
         deploymentTransaction.hash,
         roles,
+        "RolesModSetup",
+        [
+          owner.account.address,
+          owner.account.address,
+          avatarAddress,
+          avatarAddress,
+          evaluatorAddress,
+          await roles.read.VERSION(),
+        ],
+      );
+      await assertNotEmitted(
+        viem,
+        deploymentTransaction.hash,
+        roles,
         "SetEvaluator",
-        [evaluatorAddress],
       );
     });
 
@@ -129,6 +143,40 @@ describe("Core / Evaluator split", () => {
         ) as Promise<any>,
         roles,
         "ZeroAddressNotAllowed",
+      );
+    });
+
+    it("reverts ZeroAddressNotAllowed if avatar or target is address(0)", async () => {
+      const { roles, owner, avatarAddress, evaluatorAddress } =
+        await loadFixture(setup);
+
+      for (const [avatar, target] of [
+        [zeroAddress, avatarAddress],
+        [avatarAddress, zeroAddress],
+      ] as const) {
+        await viem.assertions.revertWithCustomError(
+          deployRolesMod(
+            owner.account.address,
+            avatar,
+            target,
+            evaluatorAddress,
+          ) as Promise<any>,
+          roles,
+          "ZeroAddressNotAllowed",
+        );
+      }
+    });
+
+    it("reverts EvaluatorNotAContract when setting an evaluator without code", async () => {
+      const { roles, owner, nonMember } = await loadFixture(setup);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.setEvaluator([nonMember.account.address], {
+          account: owner.account,
+        }),
+        roles,
+        "EvaluatorNotAContract",
+        [getAddress(nonMember.account.address)],
       );
     });
 
@@ -276,18 +324,37 @@ describe("Core / Evaluator split", () => {
     });
 
     it("reverts EvaluatorNotAContract if evaluator has no code", async () => {
-      const { roles, owner, member, nonMember, testContractAddress, roleKey } =
-        await loadFixture(setup);
+      const {
+        owner,
+        member,
+        nonMember,
+        avatarAddress,
+        testContractAddress,
+        roleKey,
+      } = await loadFixture(setup);
 
+      // setEvaluator rejects an address without code; only initialization
+      // can leave one in place
+      const roles = await deployRolesMod(
+        owner.account.address,
+        avatarAddress,
+        avatarAddress,
+        nonMember.account.address,
+      );
+      await roles.write.grantRole([
+        member.account.address,
+        roleKey,
+        0n,
+        0n,
+        0n,
+      ]);
+      await roles.write.setDefaultRole([member.account.address, roleKey]);
       await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
       ]);
-      await roles.write.setEvaluator([nonMember.account.address], {
-        account: owner.account,
-      });
 
       await viem.assertions.revertWithCustomErrorWithArgs(
         roles.write.execTransactionFromModule(

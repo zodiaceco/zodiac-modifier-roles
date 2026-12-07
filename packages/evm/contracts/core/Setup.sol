@@ -86,6 +86,8 @@ abstract contract Setup is RolesStorage {
             address _target,
             address _evaluator
         ) = abi.decode(initParams, (address, address, address, address));
+        _requireNonZeroAddress(_avatar);
+        _requireNonZeroAddress(_target);
         _requireNonZeroAddress(_evaluator);
         _transferOwnership(_owner);
         avatar = _avatar;
@@ -94,14 +96,23 @@ abstract contract Setup is RolesStorage {
 
         setupModules();
 
-        emit RolesModSetup(msg.sender, _owner, _avatar, _target, VERSION);
-        emit SetEvaluator(_evaluator);
+        emit RolesModSetup(
+            msg.sender,
+            _owner,
+            _avatar,
+            _target,
+            _evaluator,
+            VERSION
+        );
     }
 
     /// @dev Sets the stateless condition evaluator contract used by this mod.
     /// @param _evaluator Address of the Evaluator contract.
     function setEvaluator(address _evaluator) external onlyOwner {
         _requireNonZeroAddress(_evaluator);
+        if (_evaluator.code.length == 0) {
+            revert EvaluatorNotAContract(_evaluator);
+        }
         evaluator = _evaluator;
         emit SetEvaluator(_evaluator);
     }

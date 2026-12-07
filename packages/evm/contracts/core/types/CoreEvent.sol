@@ -22,6 +22,7 @@ interface ICoreEvent {
         address indexed owner,
         address indexed avatar,
         address target,
+        address evaluator,
         string version
     );
 
