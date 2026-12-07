@@ -241,25 +241,30 @@ library Integrity {
         return false;
     }
 
-    /// @dev §1 literal limit, and §5 shape index, array-element scoping, and
-    ///      `ReturnData` scoping.
+    /// @dev §1 literal limit, §3 `Length` target, and §5 shape index,
+    ///      array-element scoping, and `ReturnData` scoping.
     function _inScope(
         Operand memory op,
         Scope memory scope
     ) private pure returns (bool) {
-        if (op.source == Source.Calldata) {
+        bool isLength = op.source == Source.Length;
+        if (op.source == Source.Calldata || isLength) {
             if (op.index >= scope.shapes.length) return false;
-            return scope.shapes[op.index].arrays & ~scope.iterated == 0;
+            ShapeInfo memory shape = scope.shapes[op.index];
+            if (
+                isLength &&
+                shape.encoding != Encoding.Array &&
+                shape.encoding != Encoding.Buffer
+            ) return false;
+            return shape.arrays & ~scope.iterated == 0;
         }
-        if (op.source == Source.ReturnData) return scope.returnData;
         if (op.source == Source.Literal) {
             return op.literal.length <= type(uint16).max;
         }
+        if (op.source == Source.ReturnData) return scope.returnData;
         return true;
     }
 
-    /// @dev The shape a `Calldata` operand reads, already known to be in
-    ///      scope. All zero for any other source.
     function _shape(
         Operand memory op,
         Scope memory scope

@@ -35,13 +35,14 @@ library Unpacker {
 
     // Struct memory layouts (32 bytes per field):
     //   Rule:     [0x00 operator, 0x20 operands, 0x40 children]
-    //   Operand:  [0x00 source, 0x20 index, 0x40 literal, 0x60 i]
+    //   Operand:  [0x00 source, 0x20 i, 0x40 index, 0x60 literal]
     uint256 private constant RULE_SIZE = 0x60;
     uint256 private constant OPERAND_SIZE = 0x80;
 
     // Source enum ordinals (must match `Source` in EvaluatorTypes.sol):
-    //   0 = Calldata, 1 = ReturnData, 2 = Literal, 3 = From, 4 = To, 5 = Value
-    uint256 private constant SRC_LITERAL = 2;
+    //   0 = Calldata, 1 = Length, 2 = ReturnData, 3 = Literal,
+    //   4 = From, 5 = To, 6 = Value
+    uint256 private constant SRC_LITERAL = 3;
 
     function unpack(
         bytes memory buffer,
@@ -185,27 +186,28 @@ library Unpacker {
                  * operand, 24 bits, 3 bytes:
                  *   source [23-20] | interpretation [19-16] | index [15-0]
                  *
-                 *   0 = Calldata, 1 = ReturnData -> indexed (shape, word)
-                 *   2 = Literal                  -> [uint16 len | bytes] from litPtr
-                 *   3 = From, 4 = To, 5 = Value  -> 32-byte Literal
+                 *   0 = Calldata, 1 = Length,
+                 *   2 = ReturnData               -> indexed (shape or return word)
+                 *   3 = Literal                  -> [uint16 len | bytes] from litPtr
+                 *   4 = From, 5 = To, 6 = Value  -> 32-byte Literal
                  */
                 let packed := mload(opPtr)
                 opPtr := add(opPtr, OPERAND_BYTES)
                 let src := shr(252, packed)
                 let lit := 0x60
 
-                if gt(src, 1) {
+                if gt(src, 2) {
                     // Written in place, then allocated once `len` is known
                     lit := mload(0x40)
                     let len := 0x20
                     switch src
-                    case 2 {
+                    case 3 {
                         // Source.Literal
                         len := shr(240, mload(litPtr))
                         mcopy(add(lit, 0x20), add(litPtr, 2), len)
                         litPtr := add(litPtr, add(len, 2))
                     }
-                    case 3 {
+                    case 4 {
                         // Source.From -> staticcall core.avatar() directly into bytes
                         mstore(0x00, avatarSelector)
                         let success := staticcall(
@@ -220,7 +222,7 @@ library Unpacker {
                             revert(0, 0)
                         }
                     }
-                    case 4 {
+                    case 5 {
                         // Source.To
                         mstore(add(lit, 0x20), to)
                     }
@@ -236,9 +238,9 @@ library Unpacker {
                 }
 
                 mstore(op, src)
-                mstore(add(op, 0x20), and(shr(232, packed), 0xffff))
-                mstore(add(op, 0x40), lit)
-                mstore(add(op, 0x60), and(byte(0, packed), 0x0f))
+                mstore(add(op, 0x20), and(byte(0, packed), 0x0f))
+                mstore(add(op, 0x40), and(shr(232, packed), 0xffff))
+                mstore(add(op, 0x60), lit)
             }
         }
     }

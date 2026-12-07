@@ -92,13 +92,16 @@ export function flattenCondition({ shape, rule }: Condition) {
     parent,
     operator: node.operator,
     operands: (node.operands ?? []).map((operand) => {
-      if (operand.source === Source.Calldata) {
+      if (
+        operand.source === Source.Calldata ||
+        operand.source === Source.Length
+      ) {
         const index = indexes.get(operand.capture);
         if (index === undefined) {
           throw new Error("Rule references a capture not bound in shape");
         }
         return {
-          source: Source.Calldata,
+          source: operand.source,
           i: operand.i,
           index,
           literal: "0x" as Hex,

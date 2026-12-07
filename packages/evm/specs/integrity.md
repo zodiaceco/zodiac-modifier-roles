@@ -38,6 +38,14 @@ Two value kinds appear across operators:
 - **Byte operand:** `Interpretation.Raw`, and not a sliced `Array`.
 - **Word operand:** not a `Tuple` or an `Array`.
 
+Both describe what a `Calldata` operand reads. Every other source is one
+`32`-byte word (or the bytes of a `Literal`), so it is a word operand, and a
+byte operand with `Raw`.
+
+- **`Length` operand:** its `index` is the position of an `Array` or a
+  `Buffer` in `shapes`. It reads the element count of the `Array`, or the
+  byte length of the `Buffer`, as one `32`-byte word.
+
 ## 4. Operators (`Rule`)
 
 | Operator                           | Operands               | Children |
@@ -91,14 +99,16 @@ scope the node receives. `Some`, `Every`, `Slice`, and `Call` then extend that
 scope for their child (`children[0]`) and the whole subtree below it. `And` and
 `Or` pass their scope to every child unchanged.
 
-- **Shape index.** The `index` of every `Calldata` operand is the position of
-  a shape in `shapes`. Any shape can be read, the root included.
+- **Shape index.** The `index` of every `Calldata` and `Length` operand is the
+  position of a shape in `shapes`. Any shape can be read, the root included.
 - **Array elements.** A shape inside an `Array` is only in scope inside `Some`
-  or `Every` over that `Array` (and each outer `Array` around it). An `Array`
-  being iterated by `Some` or `Every` cannot be iterated again or sliced
-  inside its child.
-- **Sliced arrays.** Inside a `Slice` over an `Array`, that `Array` can only
-  be passed to `Some` or `Every`, or as `target` of a nested `Slice`.
+  or `Every` over that `Array` (and each outer `Array` around it), for
+  `Calldata` and `Length` operands alike. An `Array` being iterated by `Some`
+  or `Every` cannot be iterated again or sliced inside its child.
+- **Sliced arrays.** Inside a `Slice` over an `Array`, a `Calldata` operand of
+  that `Array` can only be passed to `Some` or `Every`, or as `target` of a
+  nested `Slice`. A `Length` operand of it is not restricted, and reads the
+  element count of the slice.
 - **Return data.** `ReturnData` operands are only in scope inside a `Call`'s
   child, and read the return of the nearest enclosing `Call`. Their `index` is
   a zero-based word index into that return, not a position in `shapes`.

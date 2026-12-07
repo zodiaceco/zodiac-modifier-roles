@@ -6,23 +6,13 @@ pragma solidity >=0.8.17 <0.9.0;
 
 import {Consumption} from "../IEvaluator.sol";
 
-/*
- * A condition splits into two trees:
+/**
+ * @dev A condition, as `Unpacker` builds it and `Engine` evaluates it.
  *
- *   shapes  Describe how calldata is ABI-encoded.
- *   rule    Evaluates checks over operands (calldata, literals, or context).
+ *      shapes  How calldata is ABI-encoded, one word per shape.
+ *      rule    The checks to run over it.
  *
- * `shapes` holds one word per shape and stays the way `Unpacker` lays it
- * out: the pointer to where a shape is found in calldata is packed into the
- * shape's own word (see `Shape`).
- *
- * Evaluation runs in two passes: `AbiScanner.scan` walks `shapes` over
- * calldata, checking canonical layout and packing the pointer of every
- * top-level shape; `Engine` then walks `rule` over those shapes, calling
- * `AbiScanner.scanArrayElement` on demand to pack the pointers of each
- * iterated Array element.
  */
-
 struct Condition {
     bytes32[] shapes;
     Rule rule;
@@ -73,41 +63,55 @@ struct Rule {
 }
 
 /**
- * @dev A value read by a `Rule` operator, resolved according to `source`:
+ * @dev An input to a `Rule`'s `Operator`.
  *
- *      Calldata    Calldata the shape at `index` points at.
- *      Literal     Fixed bytes configured in the rule (`literal`).
- *      ReturnData  32-byte word `index` of the enclosing `Call`'s returnData.
- *      From        `avatar()` of the Roles Core (32-byte word).
- *      To          Destination `to` of the call (32-byte word).
- *      Value       `msg.value` of the call (32-byte word).
- *
- *      `Unpacker` turns `From`, `To`, and `Value` into `Literal`s, so
- *      `Engine` only sees the first three.
+ *      `Source` and `Interpretation` together determine how the value is read
  */
 struct Operand {
     Source source;
-    uint16 index; /// @dev Source.Calldata shape index or Source.ReturnData word index
-    bytes literal; /// @dev only Source.Literal
     Interpretation i;
+    uint16 index;
+    bytes literal;
 }
 
+/**
+ * @dev Where an `Operand`'s bytes come from:
+ *
+ *      Evaluated (0..3):
+ *        Calldata    `shapes[index]`: unpacks the calldata pointer
+ *        Length      `shapes[index]`: unpacks the calldata pointer for its
+ *                    length (`Array` element count or `Buffer` byte length)
+ *        ReturnData  `returnData[index]`: one 32-byte word of the enclosing `Call`
+ *        Literal     fixed bytes copied into the `Operand` struct (.`literal`)
+ *
+ *      Patched (4..6, patched to `Literal` by `Unpacker`; `Engine` never sees these 3):
+ *        From        `avatar()` of the Roles Core
+ *        To          destination `to` of the call
+ *        Value       `msg.value` of the call
+ */
 enum Source {
+    // Indexed (0..2)
     Calldata,
+    Length,
     ReturnData,
+    // Inline (3)
     Literal,
-    // Patched to `Literal` during `Unpacker.unpack`; never seen by `Engine`
-    From, // the avatar
+    // Patched (4..6)
+    From,
     To,
     Value
 }
 
+/**
+ * @dev How an `Operand`'s bytes are read (`OperandValue`):
+ *
+ *      Raw   bytes as-is (exact 32 bytes when read as a word)
+ *      Uint  1..32 bytes, right-aligned & zero-extended to uint256
+ *      Int   1..32 bytes, right-aligned & sign-extended to int256
+ */
 enum Interpretation {
-    /// Raw bytes as-is.
     Raw,
-    /// 1..32 bytes right-aligned & zero-extended to uint256.
     Uint,
-    /// 1..32 bytes right-aligned & sign-extended to int256.
     Int
 }
 
@@ -164,8 +168,7 @@ error PointerWithoutCode();
 //////////////////////////////////////////////////////////////*/
 
 /// @dev `shapes` and `rule` in breadth-first order, each entry with the
-///      index of its parent. A `Calldata` operand reads the shape at its
-///      `index` in `shapes`.
+///      index of its parent.
 struct ConditionFlat {
     AbiShapeFlat[] shapes;
     RuleFlat[] rule;

@@ -46,7 +46,7 @@ import {AbiShapeFlat, ConditionFlat, Operand, RuleFlat, Source} from "../Evaluat
  * ║ │ Each entry (24 bits = 3 bytes), in rule-then-operand order:         │ ║
  * ║ │   • source                4 bits  [23-20]                           │ ║
  * ║ │   • interpretation        4 bits  [19-16]                           │ ║
- * ║ │   • index                16 bits  [15-0] (Calldata: shape;          │ ║
+ * ║ │   • index                16 bits  [15-0] (Calldata, Length: shape;  │ ║
  * ║ │                                           ReturnData: word;         │ ║
  * ║ │                                           0 otherwise)              │ ║
  * ║ └─────────────────────────────────────────────────────────────────────┘ ║
@@ -131,7 +131,9 @@ library Packer {
 
                 operands = abi.encodePacked(
                     uint8((uint256(source) << 4) | uint256(op.i)),
-                    source == Source.Calldata || source == Source.ReturnData
+                    source == Source.Calldata ||
+                        source == Source.Length ||
+                        source == Source.ReturnData
                         ? op.index
                         : uint16(0),
                     operands
