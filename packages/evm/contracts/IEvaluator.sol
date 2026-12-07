@@ -40,10 +40,14 @@ interface IEvaluator {
  * @title IRolesCore
  * @notice Read-only view interface exposed by Roles Core for stateless
  *         Evaluators and custom conditions.
+ * @dev    Core also exposes `avatar()`, but it is not declared here: Core
+ *         inherits it as a public state variable from zodiac-core's `Module`,
+ *         which cannot implement an interface function. Evaluators read it
+ *         through `Module`.
+ *         TODO: declare `avatar()` here once zodiac-core's `Module` implements
+ *         an interface that declares it.
  */
 interface IRolesCore {
-    function avatar() external view returns (address);
-
     function accruedAllowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp);

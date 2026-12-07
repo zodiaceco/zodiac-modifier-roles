@@ -22,7 +22,7 @@ import "../../evaluator/types/EvaluatorTypes.sol";
 contract MockEvaluator is IRolesCore, IEvaluatorError {
     mapping(bytes32 => uint128) private _balances;
 
-    function avatar() external pure override returns (address) {
+    function avatar() external pure returns (address) {
         return address(0);
     }
 
