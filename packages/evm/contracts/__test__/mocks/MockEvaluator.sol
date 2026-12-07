@@ -82,12 +82,7 @@ contract MockEvaluator is IRolesCore, IEvaluatorError {
             pluckedValues: new bytes32[](maxPluck),
             pluckedLocations: new Span[](maxPluck)
         });
-        Result memory result = Engine.evaluate(
-            root,
-            new Consumption[](0),
-            context
-        );
-        return (Status(result.status), result.consumptions);
+        return Engine.evaluate(root, new Consumption[](0), context);
     }
 
     /// @dev Reverts with Integrity's error if it rejects `conditions`.
@@ -116,7 +111,11 @@ contract MockEvaluator is IRolesCore, IEvaluatorError {
             pluckedLocations: new Span[](maxPluck)
         });
 
-        return
-            Status(Engine.evaluate(root, new Consumption[](0), context).status);
+        (Status status, ) = Engine.evaluate(
+            root,
+            new Consumption[](0),
+            context
+        );
+        return status;
     }
 }

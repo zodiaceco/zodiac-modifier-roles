@@ -256,7 +256,7 @@ describe("Operands - Avatar", () => {
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
-    const { status: okStatus } = await otherCore.read.evaluate([
+    const [okStatus] = await otherCore.read.evaluate([
       evaluator.address,
       BigInt(scopeConfig),
       zeroAddress,
@@ -267,7 +267,7 @@ describe("Operands - Avatar", () => {
     ]);
     assert.equal(okStatus, Status.Ok);
 
-    const { status: failStatus } = await otherCore.read.evaluate([
+    const [failStatus] = await otherCore.read.evaluate([
       evaluator.address,
       BigInt(scopeConfig),
       zeroAddress,
@@ -284,7 +284,7 @@ describe("Operands - Avatar", () => {
       shape: singleAddr,
       rule: eq(addr, pad(OTHER_ADDRESS)),
     });
-    const { status } = await evaluator.read.evaluate([
+    const [status] = await evaluator.read.evaluate([
       BigInt(withoutAvatar),
       zeroAddress,
       0n,

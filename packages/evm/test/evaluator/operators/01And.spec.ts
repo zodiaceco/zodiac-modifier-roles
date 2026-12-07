@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, parseAbiParameters, toHex } from "viem";
 
@@ -109,11 +108,7 @@ describe("Operator - And", () => {
         invoke(5),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterLessThanAllowed,
-          2n, // GreaterThan node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterLessThanAllowed],
       );
     });
 
@@ -158,11 +153,7 @@ describe("Operator - And", () => {
         invoke(25),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterGreaterThanAllowed,
-          3n, // LessThan node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterGreaterThanAllowed],
       );
     });
   });
@@ -289,11 +280,7 @@ describe("Operator - And", () => {
         invoke(wrongFirst),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          4n, // EqualTo node in first Matches child
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Wrong second bytes - fails child 2
@@ -305,11 +292,7 @@ describe("Operator - And", () => {
         invoke(wrongSecond),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          6n, // Second EqualTo in second Matches child
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -359,11 +342,7 @@ describe("Operator - And", () => {
         invoke(99, { value: 123 }),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node for param
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Wrong ether value
@@ -371,11 +350,7 @@ describe("Operator - And", () => {
         invoke(42, { value: 999 }),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          3n, // EtherValue/EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -449,11 +424,7 @@ describe("Operator - And", () => {
         invoke(30, 30),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          6n, // Second WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -498,57 +469,7 @@ describe("Operator - And", () => {
         invoke(5),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterLessThanAllowed,
-          2n, // GreaterThan node at BFS index 2
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } = await loadFixture(setupOneParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.None,
-              operator: Operator.And,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.GreaterThan,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [10n],
-                  ),
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.LessThan,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [100n],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(5),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterLessThanAllowed,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.ParameterLessThanAllowed],
       );
     });
   });

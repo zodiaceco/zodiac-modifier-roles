@@ -185,7 +185,7 @@ export async function setup({ viem }: Connection) {
       consumptions?: readonly Consumption[];
     } = {},
   ): Promise<{ status: Status; consumptions: readonly Consumption[] }> {
-    const { status, consumptions: next } = await core.read.evaluate([
+    const [status, next] = await core.read.evaluate([
       evaluator.address,
       BigInt(scopeConfig),
       to,

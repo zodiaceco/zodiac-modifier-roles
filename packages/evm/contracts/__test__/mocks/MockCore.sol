@@ -6,7 +6,7 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol";
 
-import {Consumption, IEvaluator, IRolesCore, Result} from "../../IEvaluator.sol";
+import {Consumption, IEvaluator, IRolesCore} from "../../IEvaluator.sol";
 
 /// @dev Minimal Core mock exposing `avatar()` and `accruedAllowance()` and
 ///      forwarding `evaluate` to an `IEvaluator` so `msg.sender` is a Core
@@ -51,7 +51,7 @@ contract MockCore is IRolesCore {
         bytes calldata data,
         Operation operation,
         Consumption[] calldata consumptions
-    ) external view returns (Result memory) {
+    ) external view returns (uint8 status, Consumption[] memory next) {
         return
             evaluator.evaluate(
                 scopeConfig,

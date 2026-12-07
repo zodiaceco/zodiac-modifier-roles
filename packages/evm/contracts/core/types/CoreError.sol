@@ -44,12 +44,8 @@ interface ICoreError {
     /// Calldata unwrapping failed
     error MalformedMultiEntrypoint();
 
-    /// Authorization check failed with violation information
-    error ConditionViolation(
-        uint8 status,
-        uint256 violatedNodeIndex,
-        uint256 calldataOffset
-    );
+    /// Authorization check failed with an Evaluator-defined status
+    error ConditionViolation(uint8 status);
 
     /// Settlement attempted to consume more than the accrued allowance balance
     error AllowanceExceeded(bytes32 allowanceKey);

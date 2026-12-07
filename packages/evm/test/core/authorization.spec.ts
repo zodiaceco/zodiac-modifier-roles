@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
-import { anyValue } from "../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -447,7 +446,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -534,7 +533,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
 
@@ -1292,7 +1291,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       await exec(
@@ -1315,7 +1314,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1357,7 +1356,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1396,7 +1395,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1755,7 +1754,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Inner short calldata (1-3 bytes)
@@ -1852,7 +1851,7 @@ describe("Authorization", () => {
         exec(multisendAddress, overflowBatch, { operation: 1 }),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       assert.equal(

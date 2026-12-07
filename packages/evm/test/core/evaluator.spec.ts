@@ -277,7 +277,7 @@ describe("Core / Evaluator split", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 7n, 4n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Swap back to a freshly deployed real Evaluator: membership, permission, and allowance balance (60) remain intact
@@ -945,7 +945,7 @@ describe("Core / Evaluator split", () => {
         ),
         roles,
         "ConditionViolation",
-        [200, 3n, 36n],
+        [200],
       );
     });
   });

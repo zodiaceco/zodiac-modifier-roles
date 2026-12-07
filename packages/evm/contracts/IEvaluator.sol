@@ -22,8 +22,9 @@ interface IEvaluator {
      * @param operation    Call or DelegateCall.
      * @param consumptions Allowances consumed so far (e.g. in a bundle).
      *
-     * @return             Evaluation result: `status == 0` with updated
-     *                     consumptions, or a violation code and location.
+     * @return status       `0` if the condition passes, otherwise an
+     *                      Evaluator-defined violation code.
+     * @return next         Updated consumptions on pass, empty on failure.
      */
     function evaluate(
         uint256 scopeConfig,
@@ -32,7 +33,7 @@ interface IEvaluator {
         bytes calldata data,
         Operation operation,
         Consumption[] calldata consumptions
-    ) external view returns (Result memory);
+    ) external view returns (uint8 status, Consumption[] memory next);
 }
 
 /**
@@ -57,17 +58,4 @@ struct Consumption {
     uint128 balance;
     uint128 consumed;
     uint64 timestamp;
-}
-
-/// @dev Evaluation outcome returned by an Evaluator.
-///      - On pass (`status == 0`): `consumptions` holds the updated allowance
-///        consumptions.
-///      - On failure (`status != 0`): `status` is an Evaluator-defined
-///        violation code, with `violatedNodeIndex` and `calldataOffset`
-///        locating the failure (`consumptions` is empty).
-struct Result {
-    uint8 status;
-    uint256 violatedNodeIndex;
-    uint256 calldataOffset;
-    Consumption[] consumptions;
 }

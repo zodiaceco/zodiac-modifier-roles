@@ -180,7 +180,8 @@ abstract contract Authorization is RolesStorage {
             revert EvaluatorNotAContract(_evaluator);
         }
 
-        Result memory result = IEvaluator(_evaluator).evaluate(
+        uint8 status;
+        (status, consumptions) = IEvaluator(_evaluator).evaluate(
             scopeConfig,
             transaction.to,
             transaction.value,
@@ -189,14 +190,10 @@ abstract contract Authorization is RolesStorage {
             consumptions
         );
 
-        if (result.status != 0) {
-            revert ConditionViolation(
-                result.status,
-                result.violatedNodeIndex,
-                result.calldataOffset
-            );
+        if (status != 0) {
+            revert ConditionViolation(status);
         }
 
-        return result.consumptions;
+        return consumptions;
     }
 }
