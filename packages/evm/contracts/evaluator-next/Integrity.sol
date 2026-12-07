@@ -92,6 +92,7 @@ library Integrity {
         Scope[] memory scopes = new Scope[](count);
         Scope memory root = Scope(shapes, 0, 0, false);
         uint256 operands;
+        uint256 literalOffset;
 
         for (uint256 i; i < count; ++i) {
             scopes[i] = _node(
@@ -99,7 +100,14 @@ library Integrity {
                 children[i],
                 i == 0 ? root : scopes[nodes[i].parent]
             );
-            operands += nodes[i].operands.length;
+            Operand[] memory ops = nodes[i].operands;
+            operands += ops.length;
+            for (uint256 j; j < ops.length; ++j) {
+                if (ops[j].source == Source.Literal) {
+                    _check(literalOffset <= type(uint16).max);
+                    literalOffset += 2 + ops[j].literal.length;
+                }
+            }
         }
         _check(operands <= type(uint16).max);
     }

@@ -15,7 +15,7 @@ reverts with `IllFormedRule()`.
 - **Operand and literal limits.**
   - A rule node has at most `255` operands (`uint8`).
   - The whole rule has at most `65,535` operands (`uint16`).
-  - A `Literal` operand has at most `65,535` bytes (`uint16`).
+  - A `Literal` operand has at most `65,535` bytes (`uint16`), and its byte offset in the packed literal pool fits in `uint16` (`<= 65,535`).
 
 ## 2. Shape (`AbiShapeFlat`)
 

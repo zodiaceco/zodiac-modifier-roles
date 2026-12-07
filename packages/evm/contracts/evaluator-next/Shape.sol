@@ -15,7 +15,7 @@ library Shape {
     /*
      * Each shape is a `bytes32` word containing two parts:
      *
-     *            64 bits                             192 bits
+     *            96 bits                             160 bits
      * ┌───────────────────────────┬──────────────────────────────────────────┐
      * │      tree (`Unpacker`)    │           pointer (`AbiScanner`)         │
      * └───────────────────────────┴──────────────────────────────────────────┘
@@ -23,23 +23,62 @@ library Shape {
      * Tree part:
      * Flat BFS tree node, children sit contiguously starting at `firstChild`.
      *
-     *     8         8           16            16           16
-     * ┌────────┬──────────┬──────────────┬────────────┬────────────┐
-     * │ unused │ encoding │ leadingBytes │ childCount │ firstChild │
-     * └────────┴──────────┴──────────────┴────────────┴────────────┘
+     *     24      4        4          16           16          16          16
+     * ┌────────┬───────┬──────────┬──────────────┬───────────┬────────────┬────────────┐
+     * │ unused │ flags │ encoding │ leadingBytes │ headWords │ childCount │ firstChild │
+     * └────────┴───────┴──────────┴──────────────┴───────────┴────────────┴────────────┘
      *
      * Pointer part:
      * Where the shape sits in calldata, written by `AbiScanner`.
      *
-     *           48                    48                  48              48
+     *           40                    40                  40              40
      * ┌────────────────────┬───────────────────────┬───────────────┬──────────────┐
      * │  arrayStartIndex   │   arrayElementCount   │  dataOffset   │  dataLength  │
      * └────────────────────┴───────────────────────┴───────────────┴──────────────┘
      * ◄───────────── 0 when not Array ─────────────►◄───── calldata location ─────►
+     *
+     * Every slot is bounded by the size of `msg.data`, far below 40 bits.
+     *
+     * Fields (read in place with a shift and mask/cast):
+     *   encoding      Encoding(uint8(uint256(shape) >> 224) & 0x0f)
+     *   leadingBytes  uint16(uint256(shape) >> 208)
+     *   headWords     uint16(uint256(shape) >> 192)
+     *   childCount    uint16(uint256(shape) >> 176)
+     *   firstChild    uint16(uint256(shape) >> 160)
+     *
+     * Flags (bits [231..228]):
+     *   IS_INLINE         1 << 228  Word, or Tuple with only inline children
+     *   CAPTURED          1 << 229  targeted by a Calldata or Length operand
+     *   SUBTREE_CAPTURED  1 << 230  this shape or any descendant has CAPTURED
+     *
+     * headWords (width in 32-byte words of the shape's own ABI head):
+     *   Word    1   the word itself
+     *   Buffer  1   the length word (when ABI-encoded as `bytes`)
+     *   Array   1   the element-count word
+     *   Tuple   N   sum of its fields' head slots (inline field: its `headWords`;
+     *               dynamic field: 1 for its offset)
+     *
+     * For inline shapes (`IS_INLINE`), `headWords` is also the shape's full
+     * size in its parent's head (and its stride in an `Array`). Dynamic shapes
+     * always take 1 word (an offset) in their parent's head regardless of their
+     * own `headWords`.
      */
 
-    uint256 private constant POINTER_MASK = (1 << 192) - 1;
-    uint256 private constant MASK_48 = (1 << 48) - 1;
+    uint256 internal constant IS_INLINE = 1 << 228;
+    uint256 internal constant CAPTURED = 1 << 229;
+    uint256 internal constant SUBTREE_CAPTURED = 1 << 230;
+
+    uint256 private constant POINTER_MASK = (1 << 160) - 1;
+    uint256 private constant MASK_40 = (1 << 40) - 1;
+
+    /// @dev Byte size of `shape` in its parent's head when encoded inline, or
+    ///      0 if dynamic.
+    function inlineSize(bytes32 shape) internal pure returns (uint256) {
+        return
+            uint256(shape) & IS_INLINE != 0
+                ? uint256(uint16(uint256(shape) >> 192)) << 5
+                : 0;
+    }
 
     function packPointer(
         bytes32 shape,
@@ -47,7 +86,7 @@ library Shape {
     ) internal pure returns (bytes32) {
         uint256 pointer;
         assembly {
-            pointer := or(shl(48, data.offset), data.length)
+            pointer := or(shl(40, data.offset), data.length)
         }
         return bytes32((uint256(shape) & ~POINTER_MASK) | pointer);
     }
@@ -61,8 +100,8 @@ library Shape {
         uint256 pointer;
         assembly {
             pointer := or(
-                or(shl(48, data.offset), data.length),
-                or(shl(144, arrayStartIndex), shl(96, arrayElementCount))
+                or(shl(40, data.offset), data.length),
+                or(shl(120, arrayStartIndex), shl(80, arrayElementCount))
             )
         }
         return bytes32((uint256(shape) & ~POINTER_MASK) | pointer);
@@ -73,8 +112,8 @@ library Shape {
     ) internal pure returns (bool found, bytes calldata data) {
         found = uint256(shape) & POINTER_MASK != 0;
         assembly {
-            data.length := and(shape, MASK_48)
-            data.offset := and(shr(48, shape), MASK_48)
+            data.length := and(shape, MASK_40)
+            data.offset := and(shr(40, shape), MASK_40)
         }
     }
 
@@ -92,10 +131,10 @@ library Shape {
     {
         found = uint256(shape) & POINTER_MASK != 0;
         assembly {
-            data.length := and(shape, MASK_48)
-            data.offset := and(shr(48, shape), MASK_48)
-            arrayElementCount := and(shr(96, shape), MASK_48)
-            arrayStartIndex := and(shr(144, shape), MASK_48)
+            data.length := and(shape, MASK_40)
+            data.offset := and(shr(40, shape), MASK_40)
+            arrayElementCount := and(shr(80, shape), MASK_40)
+            arrayStartIndex := and(shr(120, shape), MASK_40)
         }
     }
 
@@ -111,35 +150,12 @@ library Shape {
         bytes32 shape
     ) internal pure returns (bool found, uint256 length) {
         found = uint256(shape) & POINTER_MASK != 0;
-        bool isArray = Encoding(uint8(uint256(shape) >> 240)) == Encoding.Array;
-        length = uint48(uint256(shape) >> (isArray ? 96 : 0));
+        bool isArray = Encoding(uint8(uint256(shape) >> 224) & 0x0f) ==
+            Encoding.Array;
+        length = uint40(uint256(shape) >> (isArray ? 80 : 0));
     }
 
     function clearPointer(bytes32 shape) internal pure returns (bytes32) {
         return bytes32(uint256(shape) & ~POINTER_MASK);
-    }
-
-    /// @dev Returns the inline byte size of shape `index` in its parent's
-    ///      head, or 0 if dynamic (non-zero only for a `Word` or a static
-    ///      `Tuple`).
-    function inlineSize(
-        bytes32[] memory shapes,
-        uint256 index
-    ) internal pure returns (uint256 result) {
-        bytes32 shape = shapes[index];
-        Encoding enc = Encoding(uint8(uint256(shape) >> 240));
-        if (enc == Encoding.Word) return 32;
-        if (enc != Encoding.Tuple) return 0;
-
-        uint256 field = uint16(uint256(shape) >> 192);
-        for (
-            uint256 end = field + uint16(uint256(shape) >> 208);
-            field < end;
-            ++field
-        ) {
-            uint256 size = inlineSize(shapes, field);
-            if (size == 0) return 0;
-            result += size;
-        }
     }
 }

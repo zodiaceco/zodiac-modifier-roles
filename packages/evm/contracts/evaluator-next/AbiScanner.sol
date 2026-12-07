@@ -44,8 +44,8 @@ library AbiScanner {
         (, bytes calldata region, uint256 arrayStartIndex, ) = Shape
             .unpackArrayPointer(shape);
         bytes calldata body = region[32:];
-        uint256 child = uint16(uint256(shape) >> 192);
-        uint256 size = Shape.inlineSize(shapes, child);
+        uint256 child = uint16(uint256(shape) >> 160);
+        uint256 size = Shape.inlineSize(shapes[child]);
         elementIndex += arrayStartIndex;
 
         uint256 start = size > 0
@@ -62,7 +62,9 @@ library AbiScanner {
         bytes32[] memory shapes,
         uint256 index
     ) private pure returns (uint256) {
-        Encoding encoding = Encoding(uint8(uint256(shapes[index]) >> 240));
+        Encoding encoding = Encoding(
+            uint8(uint256(shapes[index]) >> 224) & 0x0f
+        );
         if (encoding == Encoding.Word) return _word(region, shapes, index);
         if (encoding == Encoding.Buffer) return _bytes(region, shapes, index);
         if (encoding == Encoding.Tuple) return _tuple(region, shapes, index);
@@ -109,11 +111,11 @@ library AbiScanner {
         uint256 index
     ) private pure returns (bool) {
         bytes32 shape = shapes[index];
-        uint256 child = uint16(uint256(shape) >> 192);
-        uint256 count = uint16(uint256(shape) >> 208);
+        uint256 child = uint16(uint256(shape) >> 160);
+        uint256 count = uint16(uint256(shape) >> 176);
 
         if (count == 1) {
-            uint256 leadingBytes = uint16(uint256(shape) >> 224);
+            uint256 leadingBytes = uint16(uint256(shape) >> 208);
             // `>=` because a Tuple or Word is always at least 32 bytes
             if (leadingBytes >= data.length) return false;
             bytes calldata params = data[leadingBytes:];
@@ -135,19 +137,19 @@ library AbiScanner {
         uint256 index
     ) private pure returns (uint256) {
         bytes32 shape = shapes[index];
-        uint256 first = uint16(uint256(shape) >> 192);
-        uint256 count = uint16(uint256(shape) >> 208);
+        uint256 first = uint16(uint256(shape) >> 160);
+        uint256 count = uint16(uint256(shape) >> 176);
 
         uint256 cursor;
         for (uint256 i; i < count; ++i) {
-            uint256 size = Shape.inlineSize(shapes, first + i);
+            uint256 size = Shape.inlineSize(shapes[first + i]);
             cursor += size > 0 ? size : 32;
         }
         if (cursor > region.length) return 0;
 
         uint256 head;
         for (uint256 i; i < count; ++i) {
-            uint256 size = Shape.inlineSize(shapes, first + i);
+            uint256 size = Shape.inlineSize(shapes[first + i]);
             if (size > 0) {
                 bytes calldata field = region[head:head + size];
                 if (_walk(field, shapes, first + i) == 0) return 0;
@@ -174,8 +176,8 @@ library AbiScanner {
         uint256 count = uint256(bytes32(region));
         bytes calldata body = region[32:];
 
-        uint256 element = uint16(uint256(shapes[index]) >> 192);
-        uint256 size = Shape.inlineSize(shapes, element);
+        uint256 element = uint16(uint256(shapes[index]) >> 160);
+        uint256 size = Shape.inlineSize(shapes[element]);
         uint256 stride = size > 0 ? size : 32;
         if (count > body.length / stride) return 0;
 
@@ -210,8 +212,8 @@ library AbiScanner {
         bytes32 shape = shapes[index];
         shapes[index] = Shape.clearPointer(shape);
 
-        uint256 child = uint16(uint256(shape) >> 192);
-        uint256 end = child + uint16(uint256(shape) >> 208);
+        uint256 child = uint16(uint256(shape) >> 160);
+        uint256 end = child + uint16(uint256(shape) >> 176);
         for (; child < end; ++child) {
             _clear(shapes, child);
         }
