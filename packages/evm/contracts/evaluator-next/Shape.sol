@@ -13,59 +13,34 @@ import {Encoding} from "./EvaluatorTypes.sol";
  */
 library Shape {
     /*
-     * One word per shape, in the breadth-first order of the packed condition
-     * (root at index 0, the children of a shape next to each other):
+     * Each shape is a `bytes32` word containing two parts:
      *
-     *     8         8           16            16           16         192
-     * ┌────────┬──────────┬──────────────┬────────────┬────────────┬─────────┐
-     * │ unused │ encoding │ leadingBytes │ childCount │ firstChild │ pointer │
-     * └────────┴──────────┴──────────────┴────────────┴────────────┴─────────┘
-     * ◄─────────────────────── `Unpacker` ────────────────────────►
+     *            64 bits                             192 bits
+     * ┌───────────────────────────┬──────────────────────────────────────────┐
+     * │      tree (`Unpacker`)    │           pointer (`AbiScanner`)         │
+     * └───────────────────────────┴──────────────────────────────────────────┘
      *
-     * A rule reads a shape by its index (`Operand.index`).
+     * Tree part:
+     * Flat BFS tree node, children sit contiguously starting at `firstChild`.
      *
-     * These four fields are read in place, with a shift and a cast, wherever
-     * they are needed (a function call for each one costs gas on every shape
-     * visited):
+     *     8         8           16            16           16
+     * ┌────────┬──────────┬──────────────┬────────────┬────────────┐
+     * │ unused │ encoding │ leadingBytes │ childCount │ firstChild │
+     * └────────┴──────────┴──────────────┴────────────┴────────────┘
      *
-     *     encoding      Encoding(uint8(uint256(shape) >> 240))
-     *     leadingBytes  uint16(uint256(shape) >> 224)
-     *     childCount    uint16(uint256(shape) >> 208)
-     *     firstChild    uint16(uint256(shape) >> 192)
-     *
-     * - `encoding`      `Encoding` of the shape.
-     * - `leadingBytes`  Bytes ahead of a normal `Buffer`'s `Tuple` or `Word`.
-     * - `childCount`    Number of children.
-     * - `firstChild`    Index of the first child, the others follow it.
-     * - `pointer`       Where the shape sits in calldata. Zero until
-     *                   `AbiScanner` packs it.
-     *
-     * The pointer has four slots:
+     * Pointer part:
+     * Where the shape sits in calldata, written by `AbiScanner`.
      *
      *           48                    48                  48              48
      * ┌────────────────────┬───────────────────────┬───────────────┬──────────────┐
      * │  arrayStartIndex   │   arrayElementCount   │  dataOffset   │  dataLength  │
      * └────────────────────┴───────────────────────┴───────────────┴──────────────┘
-     * ◄─────────── Array only (0 otherwise) ───────►
-     *
-     * - `arrayStartIndex`   Start element index of the active array slice (`0`
-     *                       or in bounds of the underlying calldata array).
-     * - `arrayElementCount` Element count of the active array slice (bounds-
-     *                       checked against calldata:
-     *                       `arrayStartIndex + arrayElementCount <= total`).
-     * - `dataOffset`        Calldata byte offset (always `> 0` for valid
-     *                       calldata params, so a zero pointer means the
-     *                       shape was not found).
-     * - `dataLength`        Calldata byte length, bounds-checked against
-     *                       `msg.data`.
-     *
-     * Every slot is bounded by the size of `msg.data`, far below 48 bits.
+     * ◄───────────── 0 when not Array ─────────────►◄───── calldata location ─────►
      */
 
     uint256 private constant POINTER_MASK = (1 << 192) - 1;
-    uint256 private constant SLOT_MASK = 0xffffffffffff;
+    uint256 private constant MASK_48 = (1 << 48) - 1;
 
-    /// @dev Returns `shape` pointing at `data`, with the Array slots zero.
     function packPointer(
         bytes32 shape,
         bytes calldata data
@@ -77,9 +52,6 @@ library Shape {
         return bytes32((uint256(shape) & ~POINTER_MASK) | pointer);
     }
 
-    /// @dev Returns `shape` pointing at the Array in `data` and at its
-    ///      bounds-checked `[arrayStartIndex, arrayStartIndex + arrayElementCount)`
-    ///      slice.
     function packArrayPointer(
         bytes32 shape,
         bytes calldata data,
@@ -96,21 +68,16 @@ library Shape {
         return bytes32((uint256(shape) & ~POINTER_MASK) | pointer);
     }
 
-    /// @dev Unpacks the calldata `shape` points at. `found` is false if the
-    ///      shape has no pointer.
     function unpackPointer(
         bytes32 shape
     ) internal pure returns (bool found, bytes calldata data) {
         found = uint256(shape) & POINTER_MASK != 0;
         assembly {
-            data.length := and(shape, SLOT_MASK)
-            data.offset := and(shr(48, shape), SLOT_MASK)
+            data.length := and(shape, MASK_48)
+            data.offset := and(shr(48, shape), MASK_48)
         }
     }
 
-    /// @dev Unpacks all four slots of the pointer (`arrayStartIndex` and
-    ///      `arrayElementCount` are 0 for non-Arrays). `found` is false if
-    ///      the shape has no pointer.
     function unpackArrayPointer(
         bytes32 shape
     )
@@ -125,14 +92,29 @@ library Shape {
     {
         found = uint256(shape) & POINTER_MASK != 0;
         assembly {
-            data.length := and(shape, SLOT_MASK)
-            data.offset := and(shr(48, shape), SLOT_MASK)
-            arrayElementCount := and(shr(96, shape), SLOT_MASK)
-            arrayStartIndex := and(shr(144, shape), SLOT_MASK)
+            data.length := and(shape, MASK_48)
+            data.offset := and(shr(48, shape), MASK_48)
+            arrayElementCount := and(shr(96, shape), MASK_48)
+            arrayStartIndex := and(shr(144, shape), MASK_48)
         }
     }
 
-    /// @dev Returns `shape` pointing nowhere.
+    /**
+     * @dev Unpacks the length from `shape`, taking any active `Slice` into
+     *      account:
+     *      - `Array`: element count.
+     *      - `Buffer`: byte length.
+     *
+     *      `found` is false if the shape has no pointer to calldata stored.
+     */
+    function unpackLength(
+        bytes32 shape
+    ) internal pure returns (bool found, uint256 length) {
+        found = uint256(shape) & POINTER_MASK != 0;
+        bool isArray = Encoding(uint8(uint256(shape) >> 240)) == Encoding.Array;
+        length = uint48(uint256(shape) >> (isArray ? 96 : 0));
+    }
+
     function clearPointer(bytes32 shape) internal pure returns (bytes32) {
         return bytes32(uint256(shape) & ~POINTER_MASK);
     }

@@ -25,6 +25,7 @@ export enum Operator {
 
 export enum Source {
   Calldata = 0,
+  Length,
   ReturnData,
   Literal,
   // Patched to Literal on unpack
@@ -41,11 +42,12 @@ export enum Interpretation {
 
 export type Operand =
   | { source: Source.Calldata; i: Interpretation; capture: Capture }
+  | { source: Source.Length; i: Interpretation; capture: Capture }
+  | { source: Source.ReturnData; i: Interpretation; index: number }
   | { source: Source.Literal; i: Interpretation; literal: Hex }
   | { source: Source.From; i: Interpretation }
   | { source: Source.To; i: Interpretation }
-  | { source: Source.Value; i: Interpretation }
-  | { source: Source.ReturnData; i: Interpretation; index: number };
+  | { source: Source.Value; i: Interpretation };
 
 export const from: Operand = {
   source: Source.From,
@@ -65,6 +67,15 @@ export const ret = (index = 0): Operand => ({
   source: Source.ReturnData,
   i: Interpretation.Raw,
   index,
+});
+/**
+ * The length of an `Array` (element count) or `Buffer` (byte length) capture,
+ * as one unsigned word. Wrap with `int()` or `raw()` to read it otherwise.
+ */
+export const len = (capture: Capture): Operand => ({
+  source: Source.Length,
+  i: Interpretation.Uint,
+  capture,
 });
 
 export type Rule = {

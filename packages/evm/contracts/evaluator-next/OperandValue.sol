@@ -16,16 +16,6 @@ library OperandValue {
      * @dev Reads the operand's bytes as they are, with no padding or
      *      alignment. `operand.source` determines where they come from.
      *
-     *      Literal     The bytes stored in the rule. Any length.
-     *      Calldata    The calldata the shape at `index` points at. Any
-     *                  length, and narrowed if a `Slice` is in effect.
-     *      ReturnData  Word `index` of the enclosing `Call`'s return
-     *                  data. Always 32 bytes.
-     *
-     *      Use this when the bytes themselves matter (`Raw` equality, a
-     *      bitmask, params forwarded to another contract). Use `asWord`
-     *      when they stand for a number.
-     *
      *      Returns `ok = false` if the shape has no pointer or the
      *      `ReturnData` index is past the last returned word.
      */
@@ -33,16 +23,26 @@ library OperandValue {
         Operand memory operand,
         Captures memory captures
     ) internal pure returns (bool, bytes memory) {
+        if (operand.source == Source.Calldata) {
+            return Shape.unpackPointer(captures.shapes[operand.index]);
+        }
+
         if (operand.source == Source.Literal) {
             return (true, operand.literal);
         }
 
-        if (operand.source == Source.ReturnData) {
-            if (operand.index >= captures.returnData.length) return (false, "");
-            return (true, abi.encode(captures.returnData[operand.index]));
+        if (operand.source == Source.Length) {
+            (bool found, uint256 length) = Shape.unpackLength(
+                captures.shapes[operand.index]
+            );
+            return (found, abi.encode(length));
         }
 
-        return Shape.unpackPointer(captures.shapes[operand.index]);
+        // Source.ReturnData
+        return
+            operand.index < captures.returnData.length
+                ? (true, abi.encode(captures.returnData[operand.index]))
+                : (false, bytes(""));
     }
 
     /**
@@ -84,6 +84,13 @@ library OperandValue {
             (head, length) = (bytes32(data), data.length);
         } else if (operand.source == Source.Literal) {
             (head, length) = (bytes32(operand.literal), operand.literal.length);
+        } else if (operand.source == Source.Length) {
+            (bool found, uint256 shapeLength) = Shape.unpackLength(
+                captures.shapes[operand.index]
+            );
+            if (!found) return (false, bytes32(0));
+
+            (head, length) = (bytes32(shapeLength), 32);
         } else {
             // Source.ReturnData
             if (operand.index >= captures.returnData.length) {

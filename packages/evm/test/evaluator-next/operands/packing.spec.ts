@@ -13,6 +13,7 @@ import {
   from,
   gt,
   int,
+  len,
   ret,
   slice,
   some,
@@ -41,17 +42,20 @@ describe("Operands - packed form", () => {
     await connection.close();
   });
 
-  it("a rule mixing all six sources evaluates as written", async () => {
+  it("a rule mixing all seven sources evaluates as written", async () => {
     const currentAvatar = await core.read.avatar();
     const dest: Address = "0x000000000000000000000000000000000000cafe";
+    const root = capture();
     const recipient = capture();
     const amount = capture();
     const shape = calldata(
+      { as: root },
       tuple(word({ as: recipient }), word({ as: amount })),
     );
     const scopeConfig = await storeScopeConfig({
       shape,
       rule: and(
+        eq(len(root), 4 + 64),
         eq(recipient, from),
         gt(amount, 100n),
         eq(amount, value),
@@ -446,7 +450,20 @@ describe("Operands - packed form", () => {
     // source Calldata, Raw, shape 4
     assert.equal(operand(packed, 5, 0), "000004");
     // source Literal, Raw, no index
-    assert.equal(operand(packed, 5, 1), "200000");
+    assert.equal(operand(packed, 5, 1), "300000");
+
+    // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 Word, 3 xs, 4 its element
+    const xs = capture();
+    const packedLength = await evaluator.read.pack([
+      flattenCondition({
+        shape: calldata(tuple(word(), array({ as: xs }, word()))),
+        rule: eq(len(xs), 2),
+      }),
+    ]);
+    // source Length, Uint, shape 3
+    assert.equal(operand(packedLength, 5, 0), "110003");
+    // source Literal, Uint, no index
+    assert.equal(operand(packedLength, 5, 1), "310000");
   });
 
   it("a shape past index 255 is read by its operand", async () => {

@@ -15,8 +15,10 @@ import {
   from,
   gt,
   int,
+  len,
   lt,
   or,
+  raw,
   ret,
   slice,
   some,
@@ -116,6 +118,11 @@ const opLiteral = (
   i: Interpretation = Interpretation.Raw,
 ): FlatOperand => ({ source: Source.Literal, captureId: 0, literal, i });
 
+const opLength = (
+  captureId: number,
+  i: Interpretation = Interpretation.Uint,
+): FlatOperand => ({ source: Source.Length, captureId, literal: "0x", i });
+
 const opReturn = (
   index: number,
   i: Interpretation = Interpretation.Raw,
@@ -151,7 +158,10 @@ function resolve(flat: FlatCondition | Indexed): Indexed {
       operator,
       operands: operands.map(({ source, captureId, literal, i }) => ({
         source,
-        index: source === Source.Calldata ? indexOf(captureId) : captureId,
+        index:
+          source === Source.Calldata || source === Source.Length
+            ? indexOf(captureId)
+            : captureId,
         literal,
         i,
       })),
@@ -1215,6 +1225,176 @@ describe("Integrity", () => {
         });
       }
     });
+
+    it("Length: Array or Buffer target; a word operand under any Interpretation, a byte operand with Raw", async () => {
+      const child = ruleNode(0, Operator.Equal, [
+        opCapture(1),
+        opLiteral("0x01"),
+      ]);
+      const one = (i: Interpretation = Interpretation.Uint) =>
+        opLiteral(w32(1), i);
+
+      // Target: a Buffer (2) or an Array (4), never a Word (1) or a Tuple (3)
+      for (const id of [2, 4]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
+        });
+      }
+      for (const id of [1, 3]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
+        });
+      }
+
+      // Comparisons: any Interpretation, as long as both sides share it
+      for (const i of [
+        Interpretation.Uint,
+        Interpretation.Int,
+        Interpretation.Raw,
+      ]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Equal, [opLength(4, i), one(i)])],
+        });
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Equal, [one(i), opLength(4, i)])],
+        });
+      }
+      for (const op of [Operator.GreaterThan, Operator.LessThan]) {
+        for (const i of [Interpretation.Uint, Interpretation.Int]) {
+          await expectPackOk({
+            shape: allKindsShape,
+            rule: [ruleNode(0, op, [opLength(4, i), opLength(2, i)])],
+          });
+        }
+        // Raw only under Equal
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [
+            ruleNode(0, op, [
+              opLength(4, Interpretation.Raw),
+              one(Interpretation.Raw),
+            ]),
+          ],
+        });
+      }
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Equal, [opLength(4), one(Interpretation.Int)]),
+        ],
+      });
+
+      // Word slots: Slice bounds, WithinRatio, WithinAllowance amount, Call
+      // target and args
+      const length = opLength(4);
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Slice, [opCapture(2), length]), child],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Slice, [
+            opCapture(2),
+            one(),
+            opLength(4, Interpretation.Int),
+          ]),
+          child,
+        ],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.WithinRatio, [
+            length,
+            opLength(2),
+            opLiteral(w32(9500), Interpretation.Uint),
+            opLiteral(w32(10500), Interpretation.Uint),
+          ]),
+        ],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.WithinAllowance, [opLiteral(KEY), length])],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Call, [
+            opLiteral(ADAPTER, Interpretation.Uint),
+            opLiteral(SELECTOR),
+            length,
+          ]),
+          child,
+        ],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Call, [length, opLiteral(SELECTOR)]),
+          child,
+        ],
+      });
+
+      // Byte slots, with Raw only: Bitmask, Call callData, WithinAllowance key
+      const rawLength = opLength(4, Interpretation.Raw);
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Bitmask, [
+            rawLength,
+            opLiteral(w32(1)),
+            opLiteral(w32(1)),
+          ]),
+        ],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Call, [
+            opLiteral(ADAPTER, Interpretation.Uint),
+            rawLength,
+          ]),
+          child,
+        ],
+      });
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.WithinAllowance, [rawLength, one()])],
+      });
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Bitmask, [
+            length,
+            opLiteral(w32(1)),
+            opLiteral(w32(1)),
+          ]),
+        ],
+      });
+
+      // Not the shape itself: never iterated, never a Slice target
+      for (const op of [Operator.Some, Operator.Every]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, op, [rawLength]), child],
+        });
+      }
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [
+          ruleNode(0, Operator.Slice, [
+            rawLength,
+            opLiteral(w32(0), Interpretation.Int),
+          ]),
+          child,
+        ],
+      });
+    });
   });
 
   describe("§5. Scope", () => {
@@ -1514,6 +1694,77 @@ describe("Integrity", () => {
           ruleNode(1, Operator.Equal, [opReturn(255), opLiteral(w32(1))]),
         ],
       });
+    });
+
+    it("scopes a Length operand like a Calldata one (shape index, Array elements), but not by Slice", async () => {
+      // Shapes: 0 Buffer, 1 Tuple, 2 Array, 3 Buffer (its element)
+      const reads = (index: number): Indexed => ({
+        shapes: [
+          rawShape(0, Encoding.Buffer, 4),
+          rawShape(0, Encoding.Tuple),
+          rawShape(1, Encoding.Array),
+          rawShape(2, Encoding.Buffer),
+        ],
+        rule: [
+          {
+            parent: 0,
+            operator: Operator.Equal,
+            operands: [
+              { ...at(index, Interpretation.Uint), source: Source.Length },
+              { ...lit(w32(1)), i: Interpretation.Uint },
+            ],
+          },
+        ],
+      });
+
+      // The root and a top-level Array can be read
+      await expectPackOk(reads(0));
+      await expectPackOk(reads(2));
+
+      // An element outside Some/Every, one past the last shape, the highest index
+      await expectRuleError(reads(3));
+      await expectRuleError(reads(4));
+      await expectRuleError(reads(65535));
+
+      const items = capture();
+      const item = capture();
+      const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
+
+      // The length of an element, only inside Some/Every over its Array
+      await expectPackOk(
+        flattenCondition({ shape, rule: every(items, eq(len(item), 4n)) }),
+      );
+      await expectRuleError(
+        flattenCondition({
+          shape,
+          rule: and(every(items, eq(item, "0x01")), eq(len(item), 4n)),
+        }),
+      );
+
+      // The length of an Array while it is iterated, and while it is sliced
+      await expectPackOk(
+        flattenCondition({ shape, rule: every(items, eq(len(items), 2n)) }),
+      );
+      await expectPackOk(
+        flattenCondition({ shape, rule: slice(items, 1, eq(len(items), 2n)) }),
+      );
+
+      // With Raw too: a byte operand, where the sliced Array itself is not
+      await expectPackOk(
+        flattenCondition({
+          shape,
+          rule: slice(items, 1, eq(raw(len(items)), w32(2))),
+        }),
+      );
+      await expectPackOk(
+        flattenCondition({
+          shape,
+          rule: slice(items, 1, bitmask(len(items), w32(1), w32(0))),
+        }),
+      );
+      await expectRuleError(
+        flattenCondition({ shape, rule: slice(items, 1, eq(items, w32(2))) }),
+      );
     });
   });
 
