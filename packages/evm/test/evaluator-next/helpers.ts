@@ -47,7 +47,6 @@ export type Consumption = {
   allowanceKey: Hex;
   balance: bigint;
   consumed: bigint;
-  timestamp: bigint;
 };
 
 /*//////////////////////////////////////////////////////////////

@@ -71,7 +71,7 @@ contract TestMutatingEvaluator {
 }
 
 /// @dev Malicious evaluator returning arbitrary caller-configured consumptions
-///      (e.g. forged balance/timestamp, overspend, or duplicate keys).
+///      (e.g. forged balance, overspend, or duplicate keys).
 contract TestForgingConsumptionEvaluator is IEvaluator {
     Consumption[] private _forged;
 

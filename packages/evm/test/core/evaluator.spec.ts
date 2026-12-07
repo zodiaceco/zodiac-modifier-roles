@@ -814,14 +814,14 @@ describe("Core / Evaluator split", () => {
         return { ...ctx, forging, allowanceKey, exec };
       }
 
-      it("cannot set the balance or timestamp settlement stores", async () => {
+      it("cannot forge the balance settlement stores", async () => {
         const { roles, forging, allowanceKey, exec } = await loadFixture(
           setupWithForgingEvaluator,
         );
         const before = await roles.read.allowances([allowanceKey]);
 
         await forging.write.setForged([
-          [{ allowanceKey, balance: 999999n, consumed: 5n, timestamp: 12345n }],
+          [{ allowanceKey, balance: 999999n, consumed: 5n }],
         ]);
         // two periods later: Core accrues 120 itself, from storage
         await time.setNextBlockTimestamp(before[4] + 1200n);
@@ -843,21 +843,18 @@ describe("Core / Evaluator split", () => {
       const OVERSPENDS = {
         "a consumption above the stored balance, whatever balance it claims": (
           allowanceKey: Hex,
-        ) => [
-          { allowanceKey, balance: 999999n, consumed: 101n, timestamp: 0n },
-        ],
+        ) => [{ allowanceKey, balance: 999999n, consumed: 101n }],
         "entries for one key that together exceed its balance": (
           allowanceKey: Hex,
         ) => [
-          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
-          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
+          { allowanceKey, balance: 100n, consumed: 60n },
+          { allowanceKey, balance: 100n, consumed: 60n },
         ],
         "a consumption of an allowance never set": () => [
           {
             allowanceKey: keccak256(toBytes("NEVER_SET")),
             balance: 999999n,
             consumed: 1n,
-            timestamp: 0n,
           },
         ],
       };

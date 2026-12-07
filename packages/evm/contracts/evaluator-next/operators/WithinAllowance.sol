@@ -75,8 +75,9 @@ library WithinAllowance {
         if (index < length) {
             entry = consumptions[index];
         } else {
-            (entry.balance, entry.timestamp) = IRolesCore(ctx.core)
-                .accruedAllowance(allowanceKey);
+            (entry.balance, ) = IRolesCore(ctx.core).accruedAllowance(
+                allowanceKey
+            );
         }
 
         if (amount > entry.balance - entry.consumed) {
@@ -93,8 +94,7 @@ library WithinAllowance {
         next[index] = Consumption(
             allowanceKey,
             entry.balance,
-            entry.consumed + uint128(amount),
-            entry.timestamp
+            entry.consumed + uint128(amount)
         );
         ctx.consumptions = next;
         return Status.Ok;
