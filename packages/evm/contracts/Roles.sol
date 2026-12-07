@@ -122,6 +122,10 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
         moduleOnlySigned(RoleTxLib.hashStruct(roleTx), signature)
         returns (bytes memory returnData)
     {
+        address signer = sentOrSignedByModule();
+        if (signer != roleTx.module) {
+            revert NotAuthorized(signer);
+        }
         if (block.timestamp > roleTx.deadline) {
             revert SignatureExpired();
         }

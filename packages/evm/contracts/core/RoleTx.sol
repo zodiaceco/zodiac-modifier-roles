@@ -15,6 +15,8 @@ import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol"
  * @custom:member data Transaction calldata.
  * @custom:member operation Transaction operation.
  * @custom:member roleKey Role under which the transaction is authorized.
+ * @custom:member module Module authorizing the transaction; must match the
+ *                recovered or ERC-1271 signer.
  * @custom:member salt Distinguishes otherwise identical messages; each
  *                digest executes at most once.
  * @custom:member deadline Last timestamp at which the transaction may
@@ -26,6 +28,7 @@ struct RoleTx {
     bytes data;
     Operation operation;
     bytes32 roleKey;
+    address module;
     bytes32 salt;
     uint64 deadline;
 }
@@ -33,7 +36,7 @@ struct RoleTx {
 library RoleTxLib {
     bytes32 internal constant TYPEHASH =
         keccak256(
-            "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,bytes32 salt,uint64 deadline)"
+            "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)"
         );
 
     /**
@@ -54,6 +57,7 @@ library RoleTxLib {
                     keccak256(roleTx.data),
                     roleTx.operation,
                     roleTx.roleKey,
+                    roleTx.module,
                     roleTx.salt,
                     roleTx.deadline
                 )
