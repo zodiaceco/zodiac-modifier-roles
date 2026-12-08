@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { toFunctionSelector, type Address, type Hex } from "viem";
+import {
+  concatHex,
+  numberToHex,
+  size,
+  toFunctionSelector,
+  type Address,
+  type Hex,
+} from "viem";
 
 import { network } from "../../network.ts";
 import { Status, call, flattenCondition, setup, w32 } from "../helpers.ts";
@@ -248,6 +255,21 @@ describe("Operands - packed form", () => {
       "IllFormedRule",
     );
 
+    // A second literal starting past byte offset 65535 overflows the 16-bit literalOffset
+    await viem.assertions.revertWithCustomError(
+      evaluator.read.pack([
+        flattenCondition({
+          shape,
+          rule: and(
+            eq(payload, `0x${"ef".repeat(65535)}` as Hex),
+            eq(payload, "0x01"),
+          ),
+        }),
+      ]),
+      evaluator,
+      "IllFormedRule",
+    );
+
     const flat = flattenCondition({ shape, rule: eq(payload, "0x") });
     flat.rule[0] = {
       parent: 0,
@@ -427,9 +449,9 @@ describe("Operands - packed form", () => {
   });
 
   it("a Calldata operand is packed with the index of its shape", async () => {
-    // header (6 bytes) | shapes (5 each) | rule nodes (4 each) | operands (3 each)
+    // header (8 bytes) | shapes (9 each) | rule nodes (8 each) | operands (3 each)
     const operand = (packed: Hex, shapes: number, n: number) => {
-      const start = 2 + (6 + shapes * 5 + 1 * 4 + n * 3) * 2;
+      const start = 2 + (8 + shapes * 9 + 1 * 8 + n * 3) * 2;
       return packed.slice(start, start + 6);
     };
 
@@ -445,12 +467,12 @@ describe("Operands - packed form", () => {
         rule: eq(c, w32(1)),
       }),
     ]);
-    // Header: shapeCount (2), ruleNodeCount (2), operandCount (2)
-    assert.equal(packed.slice(2, 14), "000500010002");
-    // source Calldata, Raw, shape 4
+    // Header: version (1), shapeCount (2), ruleNodeCount (2), operandCount (2), flags (1)
+    assert.equal(packed.slice(2, 18), "0100050001000200");
+    // source Calldata (0), Raw (0), shape 4
     assert.equal(operand(packed, 5, 0), "000004");
-    // source Literal, Raw, no index
-    assert.equal(operand(packed, 5, 1), "300000");
+    // source Literal (4), Raw (0), literal offset 0
+    assert.equal(operand(packed, 5, 1), "400000");
 
     // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 Word, 3 xs, 4 its element
     const xs = capture();
@@ -460,10 +482,320 @@ describe("Operands - packed form", () => {
         rule: eq(len(xs), 2),
       }),
     ]);
-    // source Length, Uint, shape 3
+    // source Length (1), Uint (1), shape 3
     assert.equal(operand(packedLength, 5, 0), "110003");
-    // source Literal, Uint, no index
-    assert.equal(operand(packedLength, 5, 1), "310000");
+    // source Literal (4), Uint (1), literal offset 0
+    assert.equal(operand(packedLength, 5, 1), "410000");
+  });
+
+  it("shapes pack flags, headWords, childCount and firstChild (including nested dynamic tuples)", async () => {
+    // header (8B) | shapes (9B each: flags|encoding 1, leadingBytes 2, headWords 2, childCount 2, firstChild 2)
+    const shapeEntry = (packed: Hex, shape: number) => {
+      const start = 2 + (8 + shape * 9) * 2;
+      const byte0 = parseInt(packed.slice(start, start + 2), 16);
+      return {
+        flags: byte0 >> 4,
+        encoding: byte0 & 0x0f,
+        headWords: parseInt(packed.slice(start + 6, start + 10), 16),
+        childCount: parseInt(packed.slice(start + 10, start + 14), 16),
+        firstChild: parseInt(packed.slice(start + 14, start + 18), 16),
+      };
+    };
+
+    const a = capture();
+    const packed = await evaluator.read.pack([
+      flattenCondition({
+        shape: calldata(
+          tuple(
+            word({ as: a }),
+            tuple(tuple(word(), word()), word()),
+            buffer(),
+            array(tuple(word(), word(), word())),
+            tuple(word(), buffer()),
+            tuple(tuple(word(), word(), buffer()), word()),
+            array(tuple(word(), buffer())),
+          ),
+        ),
+        rule: eq(a, w32(1)),
+      }),
+    ]);
+
+    // Breadth-first:
+    //    0 Buffer         1 Tuple (7 children: slot words 1+3+1+1+1+1+1 = 9)
+    //    2 Word(a)        3 Tuple(Tuple(W,W), W)
+    //    4 Buffer         5 Array(Tuple(W,W,W))   6 Tuple(W, Buf)
+    //    7 Tuple(Tuple(W,W,Buf), W)               8 Array(Tuple(W, Buf))
+    //    9 Tuple(W,W), 10 W                       (fields of 3)
+    //   11 Tuple(W,W,W)                           (element of 5)
+    //   12 W, 13 Buf                              (fields of 6)
+    //   14 Tuple(W,W,Buf), 15 W                   (fields of 7)
+    //   16 Tuple(W,Buf)                           (element of 8)
+    //   17..18 W (of 9), 19..21 W (of 11), 22..24 W,W,Buf (of 14), 25..26 W,Buf (of 16)
+    const IS_INLINE = 0x1;
+    const CAPTURED = 0x2;
+    const SUBTREE_CAPTURED = 0x4;
+
+    assert.equal(parseInt(packed.slice(4, 8), 16), 27);
+    const entries = Array.from({ length: 27 }, (_, i) => shapeEntry(packed, i));
+
+    assert.deepEqual(
+      entries.map((e) => e.headWords),
+      [
+        1, 9, 1, 3, 1, 1, 2, 2, 1, 2, 1, 3, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1,
+      ],
+    );
+    assert.deepEqual(
+      entries.map((e) => e.flags),
+      [
+        SUBTREE_CAPTURED,
+        SUBTREE_CAPTURED,
+        IS_INLINE | CAPTURED | SUBTREE_CAPTURED,
+        IS_INLINE,
+        0,
+        0,
+        0,
+        0,
+        0,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        0,
+        0,
+        IS_INLINE,
+        0,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE,
+        0,
+        IS_INLINE,
+        0,
+      ],
+    );
+    assert.deepEqual(
+      entries.slice(0, 17).map((e) => [e.childCount, e.firstChild]),
+      [
+        [1, 1],
+        [7, 2],
+        [0, 0],
+        [2, 9],
+        [0, 0],
+        [1, 11],
+        [2, 12],
+        [2, 14],
+        [1, 16],
+        [2, 17],
+        [0, 0],
+        [3, 19],
+        [0, 0],
+        [0, 0],
+        [3, 22],
+        [0, 0],
+        [2, 25],
+      ],
+    );
+  });
+
+  it("header flags, rule flags/links, blocked sources and literal offsets are packed", async () => {
+    const x = capture();
+    const y = capture();
+    const packed = await evaluator.read.pack([
+      flattenCondition({
+        shape: calldata(tuple(word({ as: x }), word({ as: y }))),
+        rule: and(
+          eq(x, from),
+          eq(y, to),
+          gt(x, value),
+          withinAllowance(w32(7), x),
+          staticcall(callTarget.address, SEL_CONSTANT, eq(ret(0), w32(42))),
+        ),
+      }),
+    ]);
+
+    // Header: version=1, shapeCount=4, ruleNodeCount=7, operandCount=12, flags=0x1f (all 5 set)
+    assert.equal(packed.slice(2, 18), "0100040007000c1f");
+
+    // Rule nodes (8 bytes each, starting at byte 8 + 4*9 = 44):
+    //   0: And (0 ops, 5 children @ 1, flags=ALLOWANCE|CALL = 3)
+    //   1: Equal(x, from) (2 ops @ 0, 0 children, flags=0)
+    //   2: Equal(y, to) (2 ops @ 2, 0 children, flags=0)
+    //   3: GreaterThan(x, value) (2 ops @ 4, 0 children, flags=0)
+    //   4: WithinAllowance(w32(7), x) (2 ops @ 6, 0 children, flags=ALLOWANCE = 1)
+    //   5: Call(target, sel) (2 ops @ 8, 1 child @ 6, flags=CALL = 2)
+    //   6: Equal(ret(0), w32(42)) (2 ops @ 10, 0 children, flags=0)
+    const ruleNode = (n: number) => {
+      const start = 2 + (8 + 4 * 9 + n * 8) * 2;
+      const byte0 = parseInt(packed.slice(start, start + 2), 16);
+      return {
+        flags: byte0 >> 5,
+        operator: byte0 & 0x1f,
+        operandCount: parseInt(packed.slice(start + 2, start + 4), 16),
+        childCount: parseInt(packed.slice(start + 4, start + 8), 16),
+        firstOperand: parseInt(packed.slice(start + 8, start + 12), 16),
+        firstChild: parseInt(packed.slice(start + 12, start + 16), 16),
+      };
+    };
+    assert.deepEqual(
+      Array.from({ length: 7 }, (_, i) => ruleNode(i)),
+      [
+        {
+          flags: 3,
+          operator: Operator.And,
+          operandCount: 0,
+          childCount: 5,
+          firstOperand: 0,
+          firstChild: 1,
+        },
+        {
+          flags: 0,
+          operator: Operator.Equal,
+          operandCount: 2,
+          childCount: 0,
+          firstOperand: 0,
+          firstChild: 0,
+        },
+        {
+          flags: 0,
+          operator: Operator.Equal,
+          operandCount: 2,
+          childCount: 0,
+          firstOperand: 2,
+          firstChild: 0,
+        },
+        {
+          flags: 0,
+          operator: Operator.GreaterThan,
+          operandCount: 2,
+          childCount: 0,
+          firstOperand: 4,
+          firstChild: 0,
+        },
+        {
+          flags: 1,
+          operator: Operator.WithinAllowance,
+          operandCount: 2,
+          childCount: 0,
+          firstOperand: 6,
+          firstChild: 0,
+        },
+        {
+          flags: 2,
+          operator: Operator.Call,
+          operandCount: 2,
+          childCount: 1,
+          firstOperand: 8,
+          firstChild: 6,
+        },
+        {
+          flags: 0,
+          operator: Operator.Equal,
+          operandCount: 2,
+          childCount: 0,
+          firstOperand: 10,
+          firstChild: 0,
+        },
+      ],
+    );
+
+    // Operands (3 bytes each, starting at byte 8 + 4*9 + 7*8 = 100):
+    //   1: From (wire 8), 3: To (wire 9), 5: Value (wire 10)
+    //   6: Literal w32(7) (wire 4, offset 0 -> 2+32=34 bytes)
+    //   8: Literal callTarget (wire 4, offset 34 -> 2+20=22 bytes)
+    //   9: Literal SEL_CONSTANT (wire 4, offset 56 -> 2+4=6 bytes)
+    //  10: ReturnData 0 (wire 2)
+    //  11: Literal w32(42) (wire 4, offset 62)
+    const operandHex = (n: number) => {
+      const start = 2 + (8 + 4 * 9 + 7 * 8 + n * 3) * 2;
+      return packed.slice(start, start + 6);
+    };
+    assert.equal(operandHex(1), "800000");
+    assert.equal(operandHex(3), "900000");
+    assert.equal(operandHex(5), "a10000");
+    assert.equal(operandHex(6), "400000");
+    assert.equal(operandHex(8), "410022"); // 34 = 0x22
+    assert.equal(operandHex(9), "400038"); // 56 = 0x38
+    assert.equal(operandHex(10), "200000");
+    assert.equal(operandHex(11), "40003e"); // 62 = 0x3e
+  });
+
+  it("nested dynamic tuples and arrays of dynamic tuples evaluate cleanly", async () => {
+    const innerWord = capture();
+    const outerWord = capture();
+    const arr = capture();
+    const elemBuf = capture();
+    const scopeConfig = await storeScopeConfig({
+      shape: calldata(
+        tuple(
+          tuple(
+            tuple(word({ as: innerWord }), word(), buffer()),
+            word({ as: outerWord }),
+          ),
+          array({ as: arr }, tuple(word(), buffer({ as: elemBuf }))),
+        ),
+      ),
+      rule: and(
+        eq(innerWord, w32(11)),
+        eq(outerWord, w32(22)),
+        some(arr, eq(elemBuf, "0xbeef")),
+      ),
+    });
+    const fn =
+      "function fn(((uint256,uint256,bytes),uint256),(uint256,bytes)[])";
+    assert.equal(
+      await evaluate(
+        scopeConfig,
+        call(fn, [
+          [[11n, 0n, "0x1234"], 22n],
+          [
+            [1n, "0xaaaa"],
+            [2n, "0xbeef"],
+          ],
+        ]),
+      ),
+      Status.Ok,
+    );
+    assert.equal(
+      await evaluate(
+        scopeConfig,
+        call(fn, [[[11n, 0n, "0x1234"], 23n], [[2n, "0xbeef"]]]),
+      ),
+      Status.NotEqual,
+    );
+  });
+
+  it("reverts with UnsupportedVersion on an unrecognized packed format version", async () => {
+    const a = capture();
+    const packed = await evaluator.read.pack([
+      flattenCondition({
+        shape: calldata(tuple(word({ as: a }))),
+        rule: eq(a, w32(1)),
+      }),
+    ]);
+    const badVersion = `0x02${packed.slice(4)}` as Hex;
+    const [wallet] = await viem.getWalletClients();
+    const publicClient = await viem.getPublicClient();
+    const hash = await wallet.sendTransaction({
+      data: concatHex([
+        "0x63",
+        numberToHex(size(badVersion) + 1, { size: 4 }),
+        "0x80600e6000396000f3",
+        "0x00",
+        badVersion,
+      ]),
+    });
+    const { contractAddress } = await publicClient.waitForTransactionReceipt({
+      hash,
+    });
+    await viem.assertions.revertWithCustomError(
+      evaluate(contractAddress!, call("function fn(uint256)", [1n])),
+      evaluator,
+      "UnsupportedVersion",
+    );
   });
 
   it("a shape past index 255 is read by its operand", async () => {

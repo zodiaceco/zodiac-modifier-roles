@@ -32,21 +32,23 @@ library WithinAllowance {
         Rule memory rule,
         Context memory ctx
     ) internal view returns (Status status) {
-        Operand[] memory ops = rule.operands;
         Captures memory captures = ctx.captures;
 
-        (bool ok, bytes32 allowanceKey) = OperandValue.asWord(ops[0], captures);
+        (bool ok, bytes32 allowanceKey) = OperandValue.asWord(
+            rule.operands[0],
+            captures
+        );
         if (!ok) return Status.Malformed;
 
         uint256 amount;
-        (ok, amount) = OperandValue.asUint(ops[1], captures);
+        (ok, amount) = OperandValue.asUint(rule.operands[1], captures);
         if (!ok) return Status.Malformed;
 
         uint256 denominator;
         (status, amount, denominator) = Units.align(
             amount,
             1,
-            ops,
+            rule.operands,
             2,
             captures
         );

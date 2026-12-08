@@ -163,6 +163,9 @@ error IllFormedRule();
 /// The `scopeConfig` pointer has no deployed code.
 error PointerWithoutCode();
 
+/// The packed condition buffer has an unrecognized format version.
+error UnsupportedVersion();
+
 /*//////////////////////////////////////////////////////////////
                               FLAT FORMS
 //////////////////////////////////////////////////////////////*/

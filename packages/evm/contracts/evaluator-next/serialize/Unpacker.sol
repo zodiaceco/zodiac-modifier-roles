@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Module} from "@gnosis-guild/zodiac-core/contracts/core/Module.sol";
-import {Condition} from "../EvaluatorTypes.sol";
+import {Condition, UnsupportedVersion} from "../EvaluatorTypes.sol";
 
 /**
  * @title Unpacker
@@ -28,9 +28,10 @@ import {Condition} from "../EvaluatorTypes.sol";
  *      count, or enum range checks).
  */
 library Unpacker {
-    uint256 private constant HEADER_BYTES = 6;
-    uint256 private constant SHAPE_BYTES = 5;
-    uint256 private constant RULE_BYTES = 4;
+    uint256 private constant FORMAT_VERSION = 1;
+    uint256 private constant HEADER_BYTES = 8;
+    uint256 private constant SHAPE_BYTES = 9;
+    uint256 private constant RULE_BYTES = 8;
     uint256 private constant OPERAND_BYTES = 3;
 
     // Struct memory layouts (32 bytes per field):
@@ -39,9 +40,11 @@ library Unpacker {
     uint256 private constant RULE_SIZE = 0x60;
     uint256 private constant OPERAND_SIZE = 0x80;
 
-    // Source enum ordinals (must match `Source` in EvaluatorTypes.sol):
-    //   0 = Calldata, 1 = Length, 2 = ReturnData, 3 = Literal,
-    //   4 = From, 5 = To, 6 = Value
+    // Solidity `Source.Literal` ordinal (must match `Source` in EvaluatorTypes.sol).
+    // Wire source blocks (see `Packer`):
+    //   0..2 = Calldata, Length, ReturnData (pass through unchanged)
+    //   4    = Literal
+    //   8..10 = From, To, Value
     uint256 private constant SRC_LITERAL = 3;
 
     function unpack(
@@ -50,6 +53,12 @@ library Unpacker {
         address to,
         uint256 value
     ) internal view returns (Condition memory condition) {
+        if (
+            buffer.length < HEADER_BYTES || uint8(buffer[0]) != FORMAT_VERSION
+        ) {
+            revert UnsupportedVersion();
+        }
+
         uint256 ptr; // read position in `buffer`
         uint256 operands; // block of all `Operand` structs
         uint256 operandCount;
@@ -74,32 +83,34 @@ library Unpacker {
 
             /*
              * ┌───────────────────────────────────────────────────────────┐
-             * │ header 48 bits, 6 bytes:                                  │
-             * │   • shapeCount           16 bits  [47-32]                 │
-             * │   • ruleNodeCount        16 bits  [31-16]                 │
-             * │   • operandCount         16 bits  [15-0]                  │
+             * │ header 64 bits, 8 bytes:                                  │
+             * │   • version               8 bits  [63-56]                 │
+             * │   • shapeCount           16 bits  [55-40]                 │
+             * │   • ruleNodeCount        16 bits  [39-24]                 │
+             * │   • operandCount         16 bits  [23-8]                  │
+             * │   • flags                 8 bits  [7-0]                   │
              * └───────────────────────────────────────────────────────────┘
              */
             ptr := add(buffer, 0x20)
             let header := mload(ptr)
             ptr := add(ptr, HEADER_BYTES)
-            operandCount := and(shr(208, header), 0xffff)
+            operandCount := and(shr(200, header), 0xffff)
 
             // Reserved here so rules can point at their operands; filled by
             // `_operands` once `ptr` is past both trees.
             operands := mload(0x40)
             mstore(0x40, add(operands, mul(operandCount, OPERAND_SIZE)))
 
-            // Shapes (5 bytes each: encoding | leadingBytes | childCount)
+            // Shapes (9 bytes each: flags|encoding | leadingBytes | headWords |
+            // childCount | firstChild)
             //
-            // A `bytes32[]` with one word per shape (see `Shape`): the five
-            // packed bytes, then the index of the shape's first child, then
-            // 192 zero bits for the pointer to where the shape is found.
+            // A `bytes32[]` with one word per shape (see `Shape`): the nine
+            // packed bytes shifted into [231..160], then 160 zero bits for the
+            // pointer to where the shape is found.
             {
                 let shapes := mload(0x40)
-                let shapeCount := shr(240, header)
+                let shapeCount := and(shr(232, header), 0xffff)
                 let end := add(add(shapes, 0x20), shl(5, shapeCount))
-                let nextChild := 1
                 mstore(0x40, end)
                 mstore(condition, shapes)
                 mstore(shapes, shapeCount)
@@ -109,20 +120,18 @@ library Unpacker {
                 } lt(shape, end) {
                     shape := add(shape, 0x20)
                 } {
-                    let packed := shr(216, mload(ptr))
+                    mstore(shape, shl(160, shr(184, mload(ptr))))
                     ptr := add(ptr, SHAPE_BYTES)
-
-                    mstore(shape, shl(192, or(shl(16, packed), nextChild)))
-                    nextChild := add(nextChild, and(packed, 0xffff))
                 }
             }
 
-            // Rule tree (4 bytes/node: operator | operandCount | childCount)
+            // Rule tree (8 bytes/node: flags|operator | operandCount |
+            // childCount | firstOperand | firstChild)
             {
                 let root := mload(0x40)
                 let end := add(
                     root,
-                    mul(and(shr(224, header), 0xffff), RULE_SIZE)
+                    mul(and(shr(216, header), 0xffff), RULE_SIZE)
                 )
                 let nextChild := add(root, RULE_SIZE)
                 let nextOperand := operands
@@ -136,7 +145,7 @@ library Unpacker {
                     let packed := mload(ptr)
                     ptr := add(ptr, RULE_BYTES)
 
-                    mstore(node, byte(0, packed))
+                    mstore(node, and(byte(0, packed), 0x1f))
 
                     let ops := 0x60
                     let opCount := byte(1, packed)
@@ -175,7 +184,7 @@ library Unpacker {
     ) private view {
         bytes4 avatarSelector = Module(core).avatar.selector;
         assembly {
-            let litPtr := add(opPtr, mul(count, OPERAND_BYTES))
+            let litBase := add(opPtr, mul(count, OPERAND_BYTES))
             let endOp := add(blockStart, mul(count, OPERAND_SIZE))
             for {
                 let op := blockStart
@@ -184,30 +193,30 @@ library Unpacker {
             } {
                 /*
                  * operand, 24 bits, 3 bytes:
-                 *   source [23-20] | interpretation [19-16] | index [15-0]
+                 *   source [23-20] | interpretation [19-16] | indexOrOffset [15-0]
                  *
                  *   0 = Calldata, 1 = Length,
-                 *   2 = ReturnData               -> indexed (shape or return word)
-                 *   3 = Literal                  -> [uint16 len | bytes] from litPtr
-                 *   4 = From, 5 = To, 6 = Value  -> 32-byte Literal
+                 *   2 = ReturnData                 -> indexed (shape or return word)
+                 *   4 = Literal                    -> [uint16 len | bytes] at litBase + offset
+                 *   8 = From, 9 = To, 10 = Value   -> 32-byte Literal
                  */
                 let packed := mload(opPtr)
                 opPtr := add(opPtr, OPERAND_BYTES)
                 let src := shr(252, packed)
                 let lit := 0x60
 
-                if gt(src, 2) {
+                if gt(src, 3) {
                     // Written in place, then allocated once `len` is known
                     lit := mload(0x40)
                     let len := 0x20
                     switch src
-                    case 3 {
-                        // Source.Literal
-                        len := shr(240, mload(litPtr))
-                        mcopy(add(lit, 0x20), add(litPtr, 2), len)
-                        litPtr := add(litPtr, add(len, 2))
-                    }
                     case 4 {
+                        // Source.Literal
+                        let entry := add(litBase, and(shr(232, packed), 0xffff))
+                        len := shr(240, mload(entry))
+                        mcopy(add(lit, 0x20), add(entry, 2), len)
+                    }
+                    case 8 {
                         // Source.From -> staticcall core.avatar() directly into bytes
                         mstore(0x00, avatarSelector)
                         let success := staticcall(
@@ -222,12 +231,12 @@ library Unpacker {
                             revert(0, 0)
                         }
                     }
-                    case 5 {
+                    case 9 {
                         // Source.To
                         mstore(add(lit, 0x20), to)
                     }
                     default {
-                        // Source.Value
+                        // Source.Value (10)
                         mstore(add(lit, 0x20), value)
                     }
                     mstore(lit, len)
@@ -235,6 +244,8 @@ library Unpacker {
 
                     // Literal and context sources all resolve to Source.Literal
                     src := SRC_LITERAL
+                    // Clear indexOrOffset so unpacked Literal has index 0
+                    packed := and(packed, shl(248, 0xff))
                 }
 
                 mstore(op, src)

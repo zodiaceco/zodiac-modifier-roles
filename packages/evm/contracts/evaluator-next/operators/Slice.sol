@@ -48,7 +48,8 @@ library Slice {
         ) = Shape.unpackArrayPointer(prev);
         if (!ok) return (Status.Malformed, index, prev, next);
 
-        bool isArray = Encoding(uint8(uint256(prev) >> 240)) == Encoding.Array;
+        bool isArray = Encoding(uint8(uint256(prev) >> 224) & 0x0f) ==
+            Encoding.Array;
 
         uint256 startIndex;
         uint256 endIndex;
