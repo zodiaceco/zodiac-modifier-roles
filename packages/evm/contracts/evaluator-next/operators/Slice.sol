@@ -4,86 +4,80 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Captures, Encoding, Operand, Rule, Status} from "../EvaluatorTypes.sol";
+import {Captures, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
-import {Shape} from "../Shape.sol";
+import {Location, LocationLib} from "../packed/Location.sol";
+import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Slice
- * @notice Cuts a shape down to the range `[start, end)` for the child
- *         rule: byte index for Word/Buffer, element index for Array.
+ * @notice Narrows a shape's location to `[start, end)` for the child rule.
  *
  * @dev Operand layout:
- *
- *      [ shape, start ]        up to the end
- *      [ shape, start, end ]   `end` not included
- *
- *      An `Int` index may be negative, counting from the end: -1 is the
- *      last one. A `Uint` index is never negative.
+ *      [ shape, start ]  or  [ shape, start, end ]
+ *        └──── 2 ───┘          └────── 3 ──────┘
  */
 library Slice {
     /**
-     * @dev Returns the `index` of the shape to slice, the shape as it is
-     *      (`prev`), and the same shape with its pointer narrowed (`next`).
-     *      `captures` is not modified.
+     * @dev Resolves the target shape's `Location` slot and packs the next
+     *      narrowed location word without mutating `captures`.
      *
-     *      `Malformed` if the shape has no pointer, or an index is unreadable
-     *      or out of bounds.
+     *      Bounds are byte indices for `Word`/`Buffer` and element indices
+     *      for `Array`. `start` is inclusive and `end` is exclusive
+     *      (defaults to current length when omitted).
+     *
+     *      Negative `Int` indices count backward from the end (`-1` is the
+     *      last item). Out-of-bounds or inverted ranges fail with `Malformed`
+     *      rather than clamping.
      */
     function narrow(
-        Rule memory rule,
+        Operand operands,
+        uint256 operandCount,
         Captures memory captures
-    )
-        internal
-        pure
-        returns (Status, uint256 index, bytes32 prev, bytes32 next)
-    {
-        index = rule.operands[0].index;
-        prev = captures.shapes[index];
+    ) internal pure returns (Status, Location loc, bytes32 next) {
+        loc = captures.locations.atIndex(operands.indexOrOffset());
+
         (
-            bool ok,
+            bool isArray,
             bytes calldata data,
-            uint256 arrayBaseIndex,
-            uint256 arrayElementCount
-        ) = Shape.unpackArrayPointer(prev);
-        if (!ok) return (Status.Malformed, index, prev, next);
+            uint256 startElement,
+            uint256 length
+        ) = loc.asArray();
 
-        bool isArray = Encoding(uint8(uint256(prev) >> 224) & 0x0f) ==
-            Encoding.Array;
+        if (!isArray) {
+            bool found;
+            (found, data) = loc.asCalldata();
+            if (!found) return (Status.Malformed, loc, 0);
+            length = data.length;
+        }
 
-        uint256 startIndex;
-        uint256 endIndex;
-        (ok, startIndex, endIndex) = _bounds(
-            rule.operands,
-            isArray ? arrayElementCount : data.length,
+        (bool ok, uint256 start, uint256 end) = _bounds(
+            operands.next(),
+            operandCount == 3,
+            length,
             captures
         );
-        if (!ok) return (Status.Malformed, index, prev, next);
+        if (!ok) return (Status.Malformed, loc, 0);
 
         next = isArray
-            ? Shape.packArrayPointer(
-                prev,
-                data,
-                arrayBaseIndex + startIndex,
-                endIndex - startIndex
-            )
-            : Shape.packPointer(prev, data[startIndex:endIndex]);
-        return (Status.Ok, index, prev, next);
+            ? LocationLib.packArray(data, startElement + start, end - start)
+            : LocationLib.pack(data[start:end]);
+        return (Status.Ok, loc, next);
     }
 
-    /**
-     * @dev Given `length` (byte length or element count), resolves `startIndex`
-     *      and optional `endIndex` from the slice operands, checks both are in
-     *      bounds against calldata, and returns the bounds.
-     */
+    /// @dev Resolves `[start, end)` against `length` (counting negative `Int`
+    ///      indices from the end) and checks `0 <= start <= end <= length`.
     function _bounds(
-        Operand[] memory operands,
+        Operand bounds,
+        bool hasEnd,
         uint256 length,
         Captures memory captures
     ) private pure returns (bool, uint256, uint256) {
+        (Operand startOperand, Operand endOperand) = bounds.pair();
+
         // Start index (inclusive)
         (bool startOk, int256 startIndex) = OperandValue.asInt(
-            operands[1],
+            startOperand,
             captures
         );
         if (!startOk) return (false, 0, 0);
@@ -91,8 +85,8 @@ library Slice {
         if (startIndex < 0) startIndex += int256(length);
 
         // End index (exclusive)
-        (bool endOk, int256 endIndex) = operands.length == 3
-            ? OperandValue.asInt(operands[2], captures)
+        (bool endOk, int256 endIndex) = hasEnd
+            ? OperandValue.asInt(endOperand, captures)
             : (true, int256(length));
         if (!endOk) return (false, 0, 0);
         // negative counts back from `length`

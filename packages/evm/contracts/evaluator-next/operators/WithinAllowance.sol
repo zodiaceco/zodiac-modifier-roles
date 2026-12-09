@@ -5,51 +5,55 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption, IRolesCore} from "../../IEvaluator.sol";
-import {Captures, Context, Operand, Rule, Status} from "../EvaluatorTypes.sol";
+import {Captures, Context, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
+import {Operand} from "../packed/Operand.sol";
 import {Units} from "./Units.sol";
 
 /**
  * @title WithinAllowance
- * @notice Validates allowance consumption with optional amount conversion.
+ * @notice Checks whether an amount fits within the remaining allowance and
+ *         consumes it.
  *
- * @dev Checks that an amount is within an allowance and consumes it. The
- *      amount is first converted to balance units, optionally through a
- *      price adapter.
+ * @dev The amount can be scaled to the balance's decimal precision and then
+ *      optionally priced using an `IPricing` adapter.
  *
  *      Operand layout:
+ *                                  (optional)               (optional)
+ *      [ key, amount | inputDecimals, balanceDecimals | adapter, params ]
+ *        └─── 2 ───┘
+ *        └─────────────────── 4 ────────────────────┘
+ *        └──────────────────────────── 6 ─────────────────────────────┘
  *
- *      [ allowanceKey, amount | inputDecimals, balanceDecimals | adapter, params ]
- *        └──────── 2 ───────┘
- *        └──────────────────────── 4 ────────────────────────┘
- *        └───────────────────────────────── 6 ─────────────────────────────────┘
+ *      Consumptions are tracked copy-on-write so failed `Or` / `Some`
+ *      branches roll back without leaking spends.
  *
- *      When scaled or priced, dust rounds up (`ceilDiv`) so split spends
- *      cannot bypass an allowance.
+ *      Scaling and pricing round up so dust cannot bypass an allowance.
  */
 library WithinAllowance {
     function evaluate(
-        Rule memory rule,
+        Operand operands,
+        uint256 operandCount,
         Context memory ctx
     ) internal view returns (Status status) {
         Captures memory captures = ctx.captures;
 
         (bool ok, bytes32 allowanceKey) = OperandValue.asWord(
-            rule.operands[0],
+            operands, // .atIndex(0)
             captures
         );
         if (!ok) return Status.Malformed;
 
         uint256 amount;
-        (ok, amount) = OperandValue.asUint(rule.operands[1], captures);
+        (ok, amount) = OperandValue.asUint(operands.atIndex(1), captures);
         if (!ok) return Status.Malformed;
 
         uint256 denominator;
         (status, amount, denominator) = Units.align(
             amount,
             1,
-            rule.operands,
-            2,
+            operands.advance(2),
+            operandCount - 2,
             captures
         );
         if (status != Status.Ok) return status;
@@ -103,8 +107,7 @@ library WithinAllowance {
     }
 
     /// @dev Shallow copy with one spare slot past the length, so the caller
-    ///      can append by bumping the length. Entries are shared with the
-    ///      source and must not be mutated.
+    ///      can append by bumping the length.
     function _shallowCopy(
         Consumption[] memory list
     ) private pure returns (Consumption[] memory copy) {

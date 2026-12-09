@@ -344,7 +344,7 @@ describe("Integrity", () => {
     });
   });
 
-  describe("§2. Shape (AbiShapeFlat)", () => {
+  describe("§2. Shape", () => {
     it("requires node 0 to be a Buffer", async () => {
       await expectShapeError({
         shape: [shapeNode(0, Encoding.Word, 1)],
