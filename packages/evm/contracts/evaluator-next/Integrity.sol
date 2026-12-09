@@ -4,11 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {AbiShapeFlat, ConditionFlat, Encoding, IllFormedRule, IllFormedShape, Interpretation, Operand, Operator, RuleFlat, Source} from "./EvaluatorTypes.sol";
+import {Encoding, IllFormedRule, IllFormedShape, Interpretation, Operator, Source} from "./EvaluatorTypes.sol";
+import {Condition, Operand, Rule, Shape} from "./PackTypes.sol";
 
 /**
  * @title Integrity
- * @notice Validates a `ConditionFlat` before `Packer` serializes it,
+ * @notice Validates a `Condition` before `Packer` serializes it,
  *         enforcing `specs/integrity.md`.
  *
  * @dev Violations in `shapes` revert with `IllFormedShape()`; violations in
@@ -17,13 +18,13 @@ import {AbiShapeFlat, ConditionFlat, Encoding, IllFormedRule, IllFormedShape, In
  *      here.
  */
 library Integrity {
-    function enforce(ConditionFlat memory condition) internal pure {
+    function enforce(Condition memory condition) internal pure {
         _rule(condition.rule, _shapes(condition.shapes));
     }
 
     /// @dev Validates `shapes` layout (§1) and structure (§2).
     function _shapes(
-        AbiShapeFlat[] memory nodes
+        Shape[] memory nodes
     ) private pure returns (ShapeInfo[] memory shapes) {
         uint256 count = nodes.length;
         if (count == 0 || count > type(uint16).max) revert IllFormedShape();
@@ -76,7 +77,7 @@ library Integrity {
 
     /// @dev Validates `rule` layout (§1), then each node top-down.
     function _rule(
-        RuleFlat[] memory nodes,
+        Rule[] memory nodes,
         ShapeInfo[] memory shapes
     ) private pure {
         uint256 count = nodes.length;
@@ -115,7 +116,7 @@ library Integrity {
     /// @dev Validates one node's operands (§1, §3), operator (§4), and scoping
     ///      (§5). Returns the scope it hands to its children.
     function _node(
-        RuleFlat memory node,
+        Rule memory node,
         uint256 children,
         Scope memory scope
     ) private pure returns (Scope memory next) {

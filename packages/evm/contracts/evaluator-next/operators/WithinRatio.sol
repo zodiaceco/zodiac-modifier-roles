@@ -4,26 +4,24 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Captures, Operand, Rule, Status} from "../EvaluatorTypes.sol";
+import {Captures, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
+import {Operand} from "../packed/Operand.sol";
 import {Units} from "./Units.sol";
 
 /**
  * @title WithinRatio
- * @notice Validates that a relative amount falls within a ratio range of a
- *         reference amount, with optional decimal scaling and `IPricing`
- *         adapter conversion.
+ * @notice Checks whether the relative amount divided by the reference
+ *         amount is within the configured bounds.
  *
- * @dev Bounds are in basis points (`10,000 = 100%`), and a bound of `0` is
- *      disabled. A reference amount of `0` fails with `RatioZeroReference`.
- *      Both amounts are read from operands, so each is either in
- *      calldata or a constant. They are scaled to a shared precision,
- *      optionally priced via adapters, then checked against
- *      `[minRatio, maxRatio]` using exact cross-multiplied comparisons (no
- *      rounding; overflow reverts).
+ * @dev Bounds are inclusive and expressed in basis points (`10,000 = 100%`).
+ *      A zero bound disables that side of the check.
+ *
+ *      Amounts can be scaled to a common decimal precision and then
+ *      optionally priced using `IPricing` adapters.
  *
  *      Operand layout:
- *
+ *                                              (optional)               (optional)              (optional)
  *      [ ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams ]
  *        └──────────── 4 ───────────┘
  *        └───────────────────────── 6 ─────────────────────────┘
@@ -34,34 +32,36 @@ library WithinRatio {
     uint256 private constant BPS = 10_000;
 
     function evaluate(
-        Rule memory rule,
+        Operand operands,
+        uint256 operandCount,
         Captures memory captures
     ) internal view returns (Status status) {
-        Operand[] memory ops = rule.operands;
-
         (bool ok, uint256 referenceAmount) = OperandValue.asUint(
-            ops[0],
+            operands, // .atIndex(0)
             captures
         );
         if (!ok) return Status.Malformed;
 
         uint256 relativeAmount;
-        (ok, relativeAmount) = OperandValue.asUint(ops[1], captures);
+        (ok, relativeAmount) = OperandValue.asUint(
+            operands.atIndex(1),
+            captures
+        );
         if (!ok) return Status.Malformed;
 
         uint256 minRatio;
-        (ok, minRatio) = OperandValue.asUint(ops[2], captures);
+        (ok, minRatio) = OperandValue.asUint(operands.atIndex(2), captures);
         if (!ok) return Status.Malformed;
 
         uint256 maxRatio;
-        (ok, maxRatio) = OperandValue.asUint(ops[3], captures);
+        (ok, maxRatio) = OperandValue.asUint(operands.atIndex(3), captures);
         if (!ok) return Status.Malformed;
 
         (status, referenceAmount, relativeAmount) = Units.align(
             referenceAmount,
             relativeAmount,
-            ops,
-            4,
+            operands.advance(4),
+            operandCount - 4,
             captures
         );
         if (status != Status.Ok) return status;
@@ -70,7 +70,7 @@ library WithinRatio {
 
         /*
          *                 relativeAmount
-         *   ratio (bps) = ─────────────── × 10,000   within [minRatio, maxRatio]
+         *   ratio (bps) = ─────────────── × 10,000  within [minRatio, maxRatio]
          *                 referenceAmount
          *
          * With `referenceAmount > 0`, it is equivalent to the following, which

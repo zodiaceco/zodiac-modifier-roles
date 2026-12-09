@@ -1,7 +1,7 @@
 # Condition integrity
 
-The rules a `ConditionFlat` must satisfy to be packed by `Evaluator.pack`.
-A condition has two flat trees: `shapes` (`AbiShapeFlat[]`) and `rule` (`RuleFlat[]`).
+The rules a `Condition` must satisfy to be packed by `Evaluator.pack`.
+A condition has two flat trees: `shapes` (`Shape[]`) and `rule` (`Rule[]`).
 
 A violation in `shapes` (its layout in §1, and §2) reverts with
 `IllFormedShape()`. A violation in `rule` (its layout in §1, and §3 to §5)
@@ -17,7 +17,7 @@ reverts with `IllFormedRule()`.
   - The whole rule has at most `65,535` operands (`uint16`).
   - A `Literal` operand has at most `65,535` bytes (`uint16`), and its byte offset in the packed literal pool fits in `uint16` (`<= 65,535`).
 
-## 2. Shape (`AbiShapeFlat`)
+## 2. Shape (`Shape`)
 
 - **Root.** Node `0` is a `Buffer`.
 - **Children by encoding.**

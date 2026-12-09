@@ -5,12 +5,13 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Encoding} from "./EvaluatorTypes.sol";
-import {Shape} from "./Shape.sol";
+import {Location} from "./packed/Location.sol";
+import {Shape} from "./packed/Shape.sol";
 
 /**
  * @title AbiScanner
- * @notice Validates canonical ABI encoding of calldata against `shapes` and
- *         packs each shape's calldata pointer into its word in place.
+ * @notice Validates canonical ABI encoding of calldata against a shape
+ *         definition and records its calldata locations.
  *
  * @dev Canonical rules: all nodes in bounds, tails contiguous and in field
  *      order, zero-padded `bytes` tails, and no trailing bytes past a normal
@@ -18,75 +19,94 @@ import {Shape} from "./Shape.sol";
  *
  *      Mismatches never revert: inside a variant `Buffer`, a failing branch
  *      has its subtree cleared and siblings still run; outside any variant,
- *      `scan` returns `false` and pointers are unspecified. Assumes
- *      well-formed `shapes` (`Integrity`).
+ *      `scan` returns `false`.
+ *
+ *      Assumes a well-formed shape tree (`Integrity`, `Packer`).
  */
 library AbiScanner {
-    /// @notice Validates `data` against `shapes` and packs calldata pointers
-    ///         into `shapes` in place. Returns `false` if `data` is malformed.
+    /**
+     * @notice Validates `data` against `rootShape` and records its calldata
+     *         locations into `locations`.
+     *
+     * @dev Returns `false` if `data` violates canonical ABI encoding outside
+     *      a variant branch. `Array` element subtrees are validated here, but
+     *      their locations are recorded per iteration by `scanArrayElement`.
+     *
+     * @param data      Calldata to validate and scan.
+     * @param rootShape Root of the packed shape tree prepared by `Unpacker`.
+     * @param locations Zero-initialized location table aligned with `rootShape`.
+     * @return          `true` if `data` is canonically encoded for `rootShape`.
+     */
     function scan(
         bytes calldata data,
-        bytes32[] memory shapes
+        Shape rootShape,
+        Location locations
     ) internal pure returns (bool) {
-        return _buffer(data, shapes, 0);
+        return _buffer(data, rootShape, locations);
     }
 
-    /// @notice Points the element subtree of `Array` `shapes[arrayIndex]` at
-    ///         element `elementIndex` (offset from the active slice start).
-    /// @dev All elements of an `Array` share the same slots in `shapes`, so
-    ///      each iteration overrides the previous element's pointers.
+    /**
+     * @notice Records the calldata locations of `arrayShape`'s element subtree
+     *         at `elementIndex` (relative to the active slice).
+     *
+     * @dev Shifts `elementIndex` by `startElement` into the full encoded array
+     *      body. Assumes `arrayLocation` was already validated by `scan` and
+     *      `elementIndex` is in bounds. Each call overwrites the shared
+     *      element slots from the prior iteration.
+     *
+     * @param arrayShape    `Array` node in the packed shape tree.
+     * @param arrayLocation Location slot for `arrayShape`, populated by `scan`
+     *                      (and optionally narrowed by `Slice`).
+     * @param elementIndex  Zero-based index within the active array slice.
+     */
     function scanArrayElement(
-        bytes32[] memory shapes,
-        uint256 arrayIndex,
+        Shape arrayShape,
+        Location arrayLocation,
         uint256 elementIndex
     ) internal pure {
-        bytes32 shape = shapes[arrayIndex];
-        (, bytes calldata region, uint256 arrayStartIndex, ) = Shape
-            .unpackArrayPointer(shape);
+        (, bytes calldata region, uint256 startElement, ) = arrayLocation
+            .asArray();
+        elementIndex += startElement;
         bytes calldata body = region[32:];
-        uint256 child = uint16(uint256(shape) >> 160);
-        uint256 size = Shape.inlineSize(shapes[child]);
-        elementIndex += arrayStartIndex;
+        {
+            uint256 delta = arrayShape.childOffset();
+            arrayShape = arrayShape.advance(delta);
+            arrayLocation = arrayLocation.advance(delta);
+        }
+        uint256 size = arrayShape.inlineSize();
 
         uint256 start = size > 0
             ? elementIndex * size
             : uint256(bytes32(body[elementIndex * 32:]));
-        _walk(body[start:], shapes, child);
+        _walk(body[start:], arrayShape, arrayLocation);
     }
-
-    // ABI decoders: `region` starts at `shapes[index]` (and may run past it).
-    // Return consumed canonical byte length (>= 32), or 0 on mismatch.
 
     function _walk(
         bytes calldata region,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (uint256) {
-        Encoding encoding = Encoding(
-            uint8(uint256(shapes[index]) >> 224) & 0x0f
-        );
-        if (encoding == Encoding.Word) return _word(region, shapes, index);
-        if (encoding == Encoding.Buffer) return _bytes(region, shapes, index);
-        if (encoding == Encoding.Tuple) return _tuple(region, shapes, index);
-        return _array(region, shapes, index);
+        Encoding encoding = shape.encoding();
+        if (encoding == Encoding.Word) return _word(region, location);
+        if (encoding == Encoding.Buffer) return _bytes(region, shape, location);
+        if (encoding == Encoding.Tuple) return _tuple(region, shape, location);
+        return _array(region, shape, location);
     }
 
     function _word(
         bytes calldata region,
-        bytes32[] memory shapes,
-        uint256 index
+        Location location
     ) private pure returns (uint256) {
         if (region.length < 32) return 0;
 
-        shapes[index] = Shape.packPointer(shapes[index], region[:32]);
+        location.mstore(region[:32]);
         return 32;
     }
 
-    // ABI `bytes` (`| length (32B) | data | zero-padding |`) wrapping a nested Buffer.
     function _bytes(
         bytes calldata region,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (uint256) {
         if (region.length < 32) return 0;
         uint256 length = uint256(bytes32(region));
@@ -98,99 +118,111 @@ library AbiScanner {
         uint256 padded = (length + 31) & ~uint256(31);
         if (padded > body.length || bytes32(body[length:padded]) != 0) return 0;
 
-        return _buffer(body[:length], shapes, index) ? 32 + padded : 0;
+        return _buffer(body[:length], shape, location) ? 32 + padded : 0;
     }
 
-    // Validates a Buffer's exact `data` and packs its pointer:
+    // Validates a Buffer's exact `data` and writes its calldata location:
     //   0 children   opaque:  just some bytes
     //   1 child      normal:  `leadingBytes`, then a Tuple or Word covering the rest
     //   2+ children  variant: each child Buffer tried on `data` (mismatches cleared)
     function _buffer(
         bytes calldata data,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (bool) {
-        bytes32 shape = shapes[index];
-        uint256 child = uint16(uint256(shape) >> 160);
-        uint256 count = uint16(uint256(shape) >> 176);
+        (uint256 delta, uint256 count) = shape.children();
 
         if (count == 1) {
-            uint256 leadingBytes = uint16(uint256(shape) >> 208);
+            uint256 leadingBytes = shape.leadingBytes();
             // `>=` because a Tuple or Word is always at least 32 bytes
             if (leadingBytes >= data.length) return false;
             bytes calldata params = data[leadingBytes:];
-            if (_walk(params, shapes, child) != params.length) return false;
+            if (
+                _walk(params, shape.advance(delta), location.advance(delta)) !=
+                params.length
+            ) {
+                return false;
+            }
         } else {
-            for (uint256 end = child + count; child < end; ++child) {
-                if (!_buffer(data, shapes, child)) _clear(shapes, child);
+            Shape childShape = shape.advance(delta);
+            Location childLoc = location.advance(delta);
+            for (uint256 i; i < count; ++i) {
+                if (!_buffer(data, childShape, childLoc)) {
+                    _clear(childShape, childLoc);
+                }
+                childShape = childShape.next();
+                childLoc = childLoc.next();
             }
         }
 
-        shapes[index] = Shape.packPointer(shape, data);
+        location.mstore(data);
         return true;
     }
 
-    // `| field heads | field tails |`
     function _tuple(
         bytes calldata region,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (uint256) {
-        bytes32 shape = shapes[index];
-        uint256 first = uint16(uint256(shape) >> 160);
-        uint256 count = uint16(uint256(shape) >> 176);
+        (uint256 delta, uint256 count) = shape.children();
 
         uint256 cursor;
+        Shape child = shape.advance(delta);
         for (uint256 i; i < count; ++i) {
-            uint256 size = Shape.inlineSize(shapes[first + i]);
+            uint256 size = child.inlineSize();
             cursor += size > 0 ? size : 32;
+            child = child.next();
         }
         if (cursor > region.length) return 0;
 
         uint256 head;
+        child = shape.advance(delta);
+        Location childLoc = location.advance(delta);
         for (uint256 i; i < count; ++i) {
-            uint256 size = Shape.inlineSize(shapes[first + i]);
+            uint256 size = child.inlineSize();
             if (size > 0) {
                 bytes calldata field = region[head:head + size];
-                if (_walk(field, shapes, first + i) == 0) return 0;
+                if (_walk(field, child, childLoc) == 0) return 0;
             } else {
-                cursor = _tail(region, head, cursor, shapes, first + i);
+                cursor = _tail(region, head, cursor, child, childLoc);
                 if (cursor == 0) return 0;
                 size = 32;
             }
             head += size;
+            child = child.next();
+            childLoc = childLoc.next();
         }
 
-        shapes[index] = Shape.packPointer(shape, region[:cursor]);
+        location.mstore(region[:cursor]);
         return cursor;
     }
 
-    // `| count (32B) | element heads | element tails |`
-    // Static elements only need the aggregate length check; `scanArrayElement` packs them on demand.
     function _array(
         bytes calldata region,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (uint256) {
         if (region.length < 32) return 0;
         uint256 count = uint256(bytes32(region));
         bytes calldata body = region[32:];
 
-        uint256 element = uint16(uint256(shapes[index]) >> 160);
-        uint256 size = Shape.inlineSize(shapes[element]);
+        uint256 delta = shape.childOffset();
+        Shape element = shape.advance(delta);
+        uint256 size = element.inlineSize();
         uint256 stride = size > 0 ? size : 32;
         if (count > body.length / stride) return 0;
 
         uint256 end = count * stride;
         if (size == 0) {
+            Location elementLoc = location.advance(delta);
             for (uint256 i; i < count; ++i) {
-                end = _tail(body, i * 32, end, shapes, element);
+                end = _tail(body, i * 32, end, element, elementLoc);
                 if (end == 0) return 0;
             }
         }
 
         region = region[:32 + end];
-        shapes[index] = Shape.packArrayPointer(shapes[index], region, 0, count);
+        location.mstoreAsArray(region, 0, count);
         return region.length;
     }
 
@@ -199,23 +231,25 @@ library AbiScanner {
         bytes calldata body,
         uint256 head,
         uint256 cursor,
-        bytes32[] memory shapes,
-        uint256 index
+        Shape shape,
+        Location location
     ) private pure returns (uint256) {
         if (uint256(bytes32(body[head:])) != cursor) return 0;
 
-        uint256 size = _walk(body[cursor:], shapes, index);
+        uint256 size = _walk(body[cursor:], shape, location);
         return size == 0 ? 0 : cursor + size;
     }
 
-    function _clear(bytes32[] memory shapes, uint256 index) private pure {
-        bytes32 shape = shapes[index];
-        shapes[index] = Shape.clearPointer(shape);
+    function _clear(Shape shape, Location location) private pure {
+        location.mstore(bytes32(0));
 
-        uint256 child = uint16(uint256(shape) >> 160);
-        uint256 end = child + uint16(uint256(shape) >> 176);
-        for (; child < end; ++child) {
-            _clear(shapes, child);
+        (uint256 delta, uint256 count) = shape.children();
+        Shape childShape = shape.advance(delta);
+        Location childLocation = location.advance(delta);
+        for (uint256 i; i < count; ++i) {
+            _clear(childShape, childLocation);
+            childShape = childShape.next();
+            childLocation = childLocation.next();
         }
     }
 }

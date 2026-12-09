@@ -5,18 +5,10 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption} from "../IEvaluator.sol";
-
-/**
- * @dev A condition, as `Unpacker` builds it and `Engine` evaluates it.
- *
- *      shapes  How calldata is ABI-encoded, one word per shape.
- *      rule    The checks to run over it.
- *
- */
-struct Condition {
-    bytes32[] shapes;
-    Rule rule;
-}
+import {Literal} from "./packed/Literal.sol";
+import {Operand} from "./packed/Operand.sol";
+import {Location} from "./packed/Location.sol";
+import {Shape} from "./packed/Shape.sol";
 
 enum Encoding {
     Word,
@@ -44,47 +36,32 @@ enum Operator {
 }
 
 /**
- * @dev Node in a rule tree (`operands` = inputs, `children` = child checks).
+ * @dev Operators in a rule tree (`operands` = inputs, `children` = child checks).
  *
  *      operator        operands                    children
  *      And, Or         none                        1+ checks
  *      Some, Every     1+ Arrays                   1 element check (zipped in lockstep)
- *      Slice           Calldata, start [, end]     1 check (narrows shape in place)
+ *      Slice           Calldata, start [, end]     1 check (narrows pointer in place)
  *      Call            target, data | sel, args..  1 check (with returnData in scope)
  *      Bitmask         value, mask, expected       none
  *      WithinRatio     4, 6, 8, or 10 operands     none
  *      WithinAllowance 2, 4, or 6 operands         none
  *      Comparisons     2 values                    none
  */
-struct Rule {
-    Operator operator;
-    Operand[] operands;
-    Rule[] children;
-}
 
 /**
- * @dev An input to a `Rule`'s `Operator`.
+ * @dev Where an operand's bytes come from:
  *
- *      `Source` and `Interpretation` together determine how the value is read
- */
-struct Operand {
-    Source source;
-    Interpretation i;
-    uint16 index;
-    bytes literal;
-}
-
-/**
- * @dev Where an `Operand`'s bytes come from:
- *
- *      Evaluated (0..3):
- *        Calldata    `shapes[index]`: unpacks the calldata pointer
- *        Length      `shapes[index]`: unpacks the calldata pointer for its
- *                    length (`Array` element count or `Buffer` byte length)
+ *      Indexed (0..2):
+ *        Calldata    `locations[index]`: unpacks the stored calldata location
+ *        Length      `locations[index]`: unpacks the stored calldata location
+ *                    for its length (`Array` element count or `Buffer` byte length)
  *        ReturnData  `returnData[index]`: one 32-byte word of the enclosing `Call`
- *        Literal     fixed bytes copied into the `Operand` struct (.`literal`)
  *
- *      Patched (4..6, patched to `Literal` by `Unpacker`; `Engine` never sees these 3):
+ *      Inline (3):
+ *        Literal     fixed bytes stored in the packed literal pool
+ *
+ *      Context (4..6, resolved once into `Captures` by `Unpacker`):
  *        From        `avatar()` of the Roles Core
  *        To          destination `to` of the call
  *        Value       `msg.value` of the call
@@ -96,14 +73,14 @@ enum Source {
     ReturnData,
     // Inline (3)
     Literal,
-    // Patched (4..6)
+    // Context (4..6)
     From,
     To,
     Value
 }
 
 /**
- * @dev How an `Operand`'s bytes are read (`OperandValue`):
+ * @dev How an operand's bytes are read (`OperandValue`):
  *
  *      Raw   bytes as-is (exact 32 bytes when read as a word)
  *      Uint  1..32 bytes, right-aligned & zero-extended to uint256
@@ -113,6 +90,26 @@ enum Interpretation {
     Raw,
     Uint,
     Int
+}
+
+/// @dev Evaluation state prepared by `Unpacker` and threaded through `Engine`.
+struct Context {
+    address core;
+    Shape rootShape;
+    Operand operands;
+    Captures captures;
+    Consumption[] consumptions;
+}
+
+/// @dev Operand values in scope during evaluation (calldata locations,
+///      enclosing `Call` return data, literals, and call context).
+struct Captures {
+    Location locations;
+    bytes32[] returnData;
+    Literal literals;
+    bytes32 from;
+    bytes32 to;
+    bytes32 value;
 }
 
 enum Status {
@@ -165,43 +162,3 @@ error PointerWithoutCode();
 
 /// The packed condition buffer has an unrecognized format version.
 error UnsupportedVersion();
-
-/*//////////////////////////////////////////////////////////////
-                              FLAT FORMS
-//////////////////////////////////////////////////////////////*/
-
-/// @dev `shapes` and `rule` in breadth-first order, each entry with the
-///      index of its parent.
-struct ConditionFlat {
-    AbiShapeFlat[] shapes;
-    RuleFlat[] rule;
-}
-
-struct AbiShapeFlat {
-    uint16 parent;
-    Encoding encoding;
-    uint16 leadingBytes;
-}
-
-struct RuleFlat {
-    uint16 parent;
-    Operator operator;
-    Operand[] operands;
-}
-
-/// @dev Evaluation state threaded through `Engine`: `core` exposes
-///      `accruedAllowance`, `consumptions` tracks allowance updates, and
-///      `captures` holds the values in scope.
-struct Context {
-    address core;
-    Consumption[] consumptions;
-    Captures captures;
-}
-
-/// @dev Values in scope for a rule: `shapes` holds the shapes and their
-///      pointers into calldata (see `Shape`), and `returnData` holds the
-///      nearest enclosing `Call`'s return words.
-struct Captures {
-    bytes32[] shapes;
-    bytes32[] returnData;
-}

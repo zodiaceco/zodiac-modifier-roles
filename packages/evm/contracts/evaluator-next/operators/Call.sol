@@ -4,47 +4,45 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Captures, Interpretation, Operand, Rule, Status} from "../EvaluatorTypes.sol";
+import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
+import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Call
- * @notice Staticcalls a contract and hands its return data to the child
- *         rule, as 32-byte words. The child reads word `n` through a
- *         `ReturnData` operand.
+ * @notice Staticcalls a contract and exposes its return data to the child
+ *         rule as 32-byte words.
  *
- * @dev Operand layout:
+ * @dev With two operands, `callData` is sent as-is. With three or more, the
+ *      calldata is ABI-encoded from a 4-byte `selector` and `arg` operands.
  *
- *      [ target, callData ]
- *        `callData` is sent as-is.
+ *      Operand layout:
  *
- *      [ target, selector, arg0, arg1, ... ]
- *        The calldata is ABI-encoded from the arguments:
- *          Uint, Int   a static word
- *          Raw         a dynamic `bytes`
+ *      [ target, callData ]  or  [ target, selector, arg0, arg1, ... ]
+ *        └────── 2 ─────┘          └────────────── 3+ ─────────────┘
  *
- *      The return data must be one or more whole words, otherwise
- *      `CallInvalidResult`.
+ *      The target must have deployed code, the staticcall must succeed, and
+ *      the return data must be one or more whole 32-byte words. The child
+ *      reads word `n` through a `ReturnData` operand.
  */
 library Call {
     function execute(
-        Rule memory rule,
+        Operand operands,
+        uint256 operandCount,
         Captures memory captures
     ) internal view returns (Status, bytes32[] memory result) {
-        // Resolve target and calldata from the operands
-        (bool ok, address to, bytes memory data) = _encodeCalldata(
-            rule.operands,
+        (bool ok, address to, bytes memory data) = _encode(
+            operands,
+            operandCount,
             captures
         );
         if (!ok) return (Status.Malformed, result);
         if (to.code.length == 0) return (Status.CallNotAContract, result);
 
-        // Call the target
         bytes memory returnData;
         (ok, returnData) = to.staticcall(data);
         if (!ok) return (Status.CallReverted, result);
 
-        // Return data must be one or more whole words
         if (returnData.length == 0 || returnData.length % 32 != 0) {
             return (Status.CallInvalidResult, result);
         }
@@ -57,35 +55,48 @@ library Call {
         return (Status.Ok, result);
     }
 
-    function _encodeCalldata(
-        Operand[] memory ops,
+    /**
+     * @dev Resolves `to` and `data` from `operands`, returning `ok = false` if
+     *      any operand fails to resolve.
+     *
+     *      For 2 operands, `data` is passed through as-is. For 3+, `selector`
+     *      (a 4-byte `Literal`, enforced by `Integrity`) is prefixed to
+     *      ABI-encoded arguments: `Uint` / `Int` as inline 32-byte words in
+     *      the head, `Raw` as dynamic `bytes` in the tail.
+     */
+    function _encode(
+        Operand operands,
+        uint256 operandCount,
         Captures memory captures
     ) private pure returns (bool ok, address to, bytes memory data) {
-        (ok, to) = OperandValue.asAddress(ops[0], captures);
+        (Operand target, Operand second) = operands.pair();
+        (ok, to) = OperandValue.asAddress(target, captures);
         if (!ok) return (false, to, data);
 
-        if (ops.length == 2) {
-            (ok, data) = OperandValue.asBytes(ops[1], captures);
+        if (operandCount == 2) {
+            (ok, data) = OperandValue.asBytes(second, captures);
             return (ok, to, data);
         }
 
-        uint256 count = ops.length - 2;
+        uint256 count = operandCount - 2;
         bytes32[] memory head = new bytes32[](count);
         bytes memory tail;
 
+        Operand arg = operands.advance(2);
         for (uint256 i; i < count; ++i) {
-            Operand memory op = ops[i + 2];
-            if (op.i == Interpretation.Raw) {
+            if (arg.interpretation() == Interpretation.Raw) {
                 bytes memory buf;
-                (ok, buf) = OperandValue.asBytes(op, captures);
+                (ok, buf) = OperandValue.asBytes(arg, captures);
                 head[i] = bytes32(count * 32 + tail.length);
                 tail = _concat(tail, buf);
             } else {
-                (ok, head[i]) = OperandValue.asWord(op, captures);
+                (ok, head[i]) = OperandValue.asWord(arg, captures);
             }
             if (!ok) return (false, to, data);
+            arg = arg.next();
         }
-        data = abi.encodePacked(bytes4(ops[1].literal), head, tail);
+        (, bytes memory selector) = OperandValue.asBytes(second, captures);
+        data = abi.encodePacked(bytes4(selector), head, tail);
     }
 
     function _concat(

@@ -5,8 +5,9 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {IPricing} from "../../periphery/interfaces/IPricing.sol";
-import {Captures, Operand, Status} from "../EvaluatorTypes.sol";
+import {Captures, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
+import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Units
@@ -28,17 +29,17 @@ library Units {
      *
      *      Amounts only ever grow, so nothing is truncated. An overflow reverts.
      *
-     *      Operand layout, starting at `offset`:
+     *      Operand layout starting at `operands`:
      *        [ aDecimals, bDecimals | aAdapter, aParams | bAdapter, bParams ]
      *          └──────── 2 ───────┘
      *          └────────────────── 4 ─────────────────┘
      *          └──────────────────────────── 6 ───────────────────────────┘
      *
-     * @param a        First amount.
-     * @param b        Second amount.
-     * @param operands All operands of the rule.
-     * @param offset   Start index in `operands`
-     * @param captures Values in scope, for operands read from calldata.
+     * @param a            First amount.
+     * @param b            Second amount.
+     * @param operands     First unit operand.
+     * @param operandCount Number of unit operands (`0`, `2`, `4`, or `6`).
+     * @param captures     Values in scope, for operands read from calldata.
      *
      * @return status `Ok`, `Malformed`, or a `PricingAdapter*` failure.
      * @return Aligned first amount.
@@ -47,23 +48,22 @@ library Units {
     function align(
         uint256 a,
         uint256 b,
-        Operand[] memory operands,
-        uint256 offset,
+        Operand operands,
+        uint256 operandCount,
         Captures memory captures
     ) internal view returns (Status status, uint256, uint256) {
-        uint256 count = operands.length - offset;
-        if (count == 0) return (Status.Ok, a, b);
+        if (operandCount == 0) return (Status.Ok, a, b);
 
         /*
          * 1. Decimals
          */
         {
             (bool aOk, uint256 aDecimals) = OperandValue.asUint(
-                operands[offset],
+                operands,
                 captures
             );
             (bool bOk, uint256 bDecimals) = OperandValue.asUint(
-                operands[offset + 1],
+                operands.atIndex(1),
                 captures
             );
             if (!aOk || !bOk) return (Status.Malformed, 0, 0);
@@ -74,24 +74,24 @@ library Units {
                 b *= 10 ** (aDecimals - bDecimals);
             }
         }
-        if (count == 2) return (Status.Ok, a, b);
+        if (operandCount == 2) return (Status.Ok, a, b);
 
         /*
          * 2. Price
          */
         uint256 price;
         (status, price) = _price(
-            operands[offset + 2],
-            operands[offset + 3],
+            operands.atIndex(2),
+            operands.atIndex(3),
             captures
         );
         if (status != Status.Ok) return (status, 0, 0);
         a *= price;
-        if (count == 4) return (Status.Ok, a, b * ONE);
+        if (operandCount == 4) return (Status.Ok, a, b * ONE);
 
         (status, price) = _price(
-            operands[offset + 4],
-            operands[offset + 5],
+            operands.atIndex(4),
+            operands.atIndex(5),
             captures
         );
         if (status != Status.Ok) return (status, 0, 0);
@@ -103,11 +103,15 @@ library Units {
      *      `address(0)` means unpriced and returns `ONE`.
      */
     function _price(
-        Operand memory adapterOp,
-        Operand memory paramsOp,
+        Operand adapterOp,
+        Operand paramsOp,
         Captures memory captures
     ) private view returns (Status, uint256) {
-        address adapter = address(bytes20(adapterOp.literal));
+        (, bytes memory adapterBytes) = OperandValue.asBytes(
+            adapterOp,
+            captures
+        );
+        address adapter = address(bytes20(adapterBytes));
         (bool ok, bytes memory params) = OperandValue.asBytes(
             paramsOp,
             captures

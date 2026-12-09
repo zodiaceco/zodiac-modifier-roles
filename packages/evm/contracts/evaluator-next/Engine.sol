@@ -7,11 +7,13 @@ pragma solidity >=0.8.28 <0.9.0;
 import {Consumption} from "../IEvaluator.sol";
 import {AbiScanner} from "./AbiScanner.sol";
 import {OperandValue} from "./OperandValue.sol";
-import {Shape} from "./Shape.sol";
 import {Call} from "./operators/Call.sol";
 import {Slice} from "./operators/Slice.sol";
 import {WithinAllowance} from "./operators/WithinAllowance.sol";
 import {WithinRatio} from "./operators/WithinRatio.sol";
+import {Location} from "./packed/Location.sol";
+import {Operand} from "./packed/Operand.sol";
+import {Rule} from "./packed/Rule.sol";
 
 import "./EvaluatorTypes.sol";
 
@@ -19,55 +21,48 @@ import "./EvaluatorTypes.sol";
  * @title Engine
  * @notice Evaluates a `Condition` against calldata.
  *
- * @dev Runs in two stages over `condition.shapes`:
- *      1. `AbiScanner.scan` validates canonical ABI layout and packs calldata
- *         pointers into `condition.shapes` in place.
- *      2. Walks `condition.rule` recursively against `Context`.
+ * @dev Runs in two stages:
+ *        1. `AbiScanner.scan` validates canonical ABI encoding and maps each
+ *           shape's calldata location.
+ *        2. Walks the rule tree recursively against those locations and the
+ *           running allowance consumptions.
  *
- *      Assumes a well-formed `Condition` (`Integrity`).
+ *      Assumes a well-formed `Condition` (`Integrity`, `Packer`).
  */
 library Engine {
     /**
-     * @notice Evaluates `condition` against `data` and running `consumptions`.
-     * @param core         Roles Core contract exposing `accruedAllowance`.
-     * @param data         Calldata to inspect.
-     * @param condition    Shapes describing `data` and rule to check on
-     *                     them. Pointers are packed into `condition.shapes`.
-     * @param consumptions Allowances consumed so far (copy-on-write).
-     * @return status      `Status.Ok` if the condition passes, otherwise the failure status.
-     * @return next        Updated consumptions on pass, unspecified on failure.
+     * @notice Evaluates `rootRule` against `data` under `ctx`.
+     * @param data     Calldata to inspect.
+     * @param rootRule Root of the packed rule tree prepared by `Unpacker`.
+     * @param ctx      Evaluation context prepared by `Unpacker`.
+     * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
+     * @return next    Updated consumptions on pass, unspecified on failure.
      */
     function evaluate(
-        address core,
         bytes calldata data,
-        Condition memory condition,
-        Consumption[] memory consumptions
+        Rule rootRule,
+        Context memory ctx
     ) internal view returns (Status status, Consumption[] memory) {
-        if (!AbiScanner.scan(data, condition.shapes)) {
-            return (Status.Malformed, consumptions);
+        if (!AbiScanner.scan(data, ctx.rootShape, ctx.captures.locations)) {
+            return (Status.Malformed, ctx.consumptions);
         }
 
-        Context memory ctx = Context(
-            core,
-            consumptions,
-            Captures(condition.shapes, new bytes32[](0))
-        );
-        status = _evaluate(condition.rule, ctx);
+        status = _evaluate(rootRule, ctx);
         return (status, ctx.consumptions);
     }
 
     function _evaluate(
-        Rule memory rule,
+        Rule rule,
         Context memory ctx
     ) private view returns (Status) {
-        Operator operator = rule.operator;
+        Operator operator = rule.operator();
 
         if (operator == Operator.And || operator == Operator.Or) {
-            return _logical(rule, ctx);
+            return _logical(rule, operator == Operator.And, ctx);
         }
 
         if (operator == Operator.Some || operator == Operator.Every) {
-            return _iterate(rule, ctx);
+            return _iterate(rule, operator == Operator.Every, ctx);
         }
 
         if (operator == Operator.Slice) {
@@ -78,23 +73,25 @@ library Engine {
             return _call(rule, ctx);
         }
 
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+
         if (operator == Operator.WithinAllowance) {
-            return WithinAllowance.evaluate(rule, ctx);
+            return WithinAllowance.evaluate(operands, operandCount, ctx);
         }
 
         if (operator == Operator.Bitmask) {
-            return _bitmask(rule, ctx.captures);
+            return _bitmask(operands, ctx.captures);
         }
 
         if (operator == Operator.WithinRatio) {
-            return WithinRatio.evaluate(rule, ctx.captures);
+            return WithinRatio.evaluate(operands, operandCount, ctx.captures);
         }
 
-        return _compare(rule, ctx.captures);
+        return _compare(operator, operands, ctx.captures);
     }
 
     /**
-     * @dev Evaluates `And` or `Or` over `rule.children`.
+     * @dev Evaluates `And` or `Or` over `rule`'s children.
      *
      *      `And` threads consumptions through its children and reports the
      *      first failing child. `Or` evaluates each child from the incoming
@@ -102,23 +99,24 @@ library Engine {
      *      or reports `OrViolation`.
      */
     function _logical(
-        Rule memory rule,
+        Rule rule,
+        bool all,
         Context memory ctx
     ) private view returns (Status status) {
-        bool all = rule.operator == Operator.And;
-        Rule[] memory children = rule.children;
+        (Rule child, uint256 count) = rule.children();
         Consumption[] memory consumptions = ctx.consumptions;
 
-        for (uint256 i; i < children.length; ++i) {
+        for (uint256 i; i < count; ++i) {
             if (!all) ctx.consumptions = consumptions;
-            status = _evaluate(children[i], ctx);
+            status = _evaluate(child, ctx);
             if ((status == Status.Ok) != all) return status;
+            child = child.next();
         }
         return all ? Status.Ok : Status.OrViolation;
     }
 
     /**
-     * @dev Evaluates `Some` or `Every` over the Arrays in `rule.operands`.
+     * @dev Evaluates `Some` or `Every` over the Arrays in `operands`.
      *
      *      With one Array, behaves like `Array.some` / `Array.every`.
      *      With more than one, behaves like `Zip.some` / `Zip.every`.
@@ -129,34 +127,44 @@ library Engine {
      *      with its updates, or reports `SomeViolation`.
      */
     function _iterate(
-        Rule memory rule,
+        Rule rule,
+        bool every,
         Context memory ctx
     ) private view returns (Status status) {
-        bytes32[] memory shapes = ctx.captures.shapes;
-        Operand[] memory operands = rule.operands;
-        uint256 count = operands.length;
+        Location locations = ctx.captures.locations;
+        (Operand first, uint256 count) = rule.operands(ctx.operands);
 
         /*
-         * Every Array must have a pointer and share the same length
+         * Every Array must have a stored location and share the same length
          */
-        uint256 length;
-        for (uint256 i; i < count; ++i) {
-            (bool found, , , uint256 arrayElementCount) = Shape
-                .unpackArrayPointer(shapes[operands[i].index]);
-            if (!found) return Status.Malformed;
+        (bool found, uint256 length) = locations
+            .atIndex(first.indexOrOffset())
+            .asLength();
+        if (!found) return Status.Malformed;
 
-            if (i > 0 && arrayElementCount != length) {
-                return Status.ArrayLengthMismatch;
-            }
-            length = arrayElementCount;
+        Operand o = first.next();
+        for (uint256 i = 1; i < count; ++i) {
+            uint256 elementCount;
+            (found, elementCount) = locations
+                .atIndex(o.indexOrOffset())
+                .asLength();
+            if (!found) return Status.Malformed;
+            if (elementCount != length) return Status.ArrayLengthMismatch;
+            o = o.next();
         }
 
-        bool every = rule.operator == Operator.Every;
-        Rule memory child = rule.children[0];
+        Rule child = rule.firstChild();
         Consumption[] memory consumptions = ctx.consumptions;
         for (uint256 index; index < length; ++index) {
+            o = first;
             for (uint256 i; i < count; ++i) {
-                AbiScanner.scanArrayElement(shapes, operands[i].index, index);
+                uint256 arrayIndex = o.indexOrOffset();
+                AbiScanner.scanArrayElement(
+                    ctx.rootShape.atIndex(arrayIndex),
+                    locations.atIndex(arrayIndex),
+                    index
+                );
+                o = o.next();
             }
 
             if (!every) ctx.consumptions = consumptions;
@@ -170,36 +178,45 @@ library Engine {
     /// @dev Staticcalls the target, evaluates the child with its return data
     ///      in scope, and reverts `returnData` afterwards.
     function _call(
-        Rule memory rule,
+        Rule rule,
         Context memory ctx
     ) private view returns (Status) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
-        (Status status, bytes32[] memory next) = Call.execute(rule, captures);
+        (Status status, bytes32[] memory next) = Call.execute(
+            operands,
+            operandCount,
+            captures
+        );
         if (status != Status.Ok) return status;
 
         bytes32[] memory prev = captures.returnData;
         captures.returnData = next;
-        status = _evaluate(rule.children[0], ctx);
+        status = _evaluate(rule.firstChild(), ctx);
         captures.returnData = prev;
         return status;
     }
 
     /**
-     * @dev Narrows a shape's pointer via `Slice.narrow`, evaluates the child
-     *      rule against it, and puts the previous shape back.
+     * @dev Narrows a shape's location via `Slice.narrow`, evaluates the child
+     *      rule against it, and restores the previous location afterwards.
      */
     function _slice(
-        Rule memory rule,
+        Rule rule,
         Context memory ctx
     ) private view returns (Status) {
-        Captures memory captures = ctx.captures;
-        (Status status, uint256 index, bytes32 prev, bytes32 next) = Slice
-            .narrow(rule, captures);
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+        (Status status, Location loc, bytes32 next) = Slice.narrow(
+            operands,
+            operandCount,
+            ctx.captures
+        );
         if (status != Status.Ok) return status;
 
-        captures.shapes[index] = next;
-        status = _evaluate(rule.children[0], ctx);
-        captures.shapes[index] = prev;
+        bytes32 prev = loc.mload();
+        loc.mstore(next);
+        status = _evaluate(rule.firstChild(), ctx);
+        loc.mstore(prev);
         return status;
     }
 
@@ -209,13 +226,13 @@ library Engine {
      *      must share the same non-zero byte length; otherwise `Malformed`.
      */
     function _bitmask(
-        Rule memory rule,
+        Operand operands,
         Captures memory captures
     ) private pure returns (Status) {
-        Operand[] memory ops = rule.operands;
-        (bool vOk, bytes memory v) = OperandValue.asBytes(ops[0], captures);
-        (bool mOk, bytes memory m) = OperandValue.asBytes(ops[1], captures);
-        (bool eOk, bytes memory e) = OperandValue.asBytes(ops[2], captures);
+        (Operand value, Operand mask, Operand expected) = operands.triple();
+        (bool vOk, bytes memory v) = OperandValue.asBytes(value, captures);
+        (bool mOk, bytes memory m) = OperandValue.asBytes(mask, captures);
+        (bool eOk, bytes memory e) = OperandValue.asBytes(expected, captures);
         if (!vOk || !mOk || !eOk) return Status.Malformed;
 
         if (v.length == 0 || m.length != v.length || e.length != v.length) {
@@ -228,22 +245,21 @@ library Engine {
     }
 
     /**
-     * @dev Evaluates `Equal`, `GreaterThan` or `LessThan` between
-     *      `rule.operands[0]` and `rule.operands[1]`.
+     * @dev Evaluates `Equal`, `GreaterThan`, or `LessThan` over
+     *      `[left, right]`.
      *
-     *      Fails as `Malformed` on a shape without a pointer, or on a `Uint`/`Int`
-     *      operand outside 1..32 bytes.
+     *      Fails as `Malformed` if either operand cannot be read
+     *      (`OperandValue`).
      *
      *      Assumes both operands share one `Interpretation`, and `Raw` only
      *      under `Equal` (`Integrity`).
      */
     function _compare(
-        Rule memory rule,
+        Operator operator,
+        Operand operands,
         Captures memory captures
     ) private pure returns (Status) {
-        Operator operator = rule.operator;
-        Operand memory left = rule.operands[0];
-        Operand memory right = rule.operands[1];
+        (Operand left, Operand right) = operands.pair();
 
         /*
          * Operands are just bytes. `Interpretation` says how to compare them:
@@ -256,15 +272,9 @@ library Engine {
          *
          *   Uint  zero-padded on the left       (`SHR`)
          *   Int   sign-extended from its MSB    (`SAR`)
-         *
-         * The comparison then becomes:
-         *
-         *                 Raw     Uint    Int
-         *   Equal         hash    EQ      EQ
-         *   GreaterThan   -       GT      SGT
-         *   LessThan      -       LT      SLT
          */
-        if (left.i == Interpretation.Raw) {
+        Interpretation i = left.interpretation();
+        if (i == Interpretation.Raw) {
             (bool xOk, bytes memory x) = OperandValue.asBytes(left, captures);
             (bool yOk, bytes memory y) = OperandValue.asBytes(right, captures);
             if (!xOk || !yOk) return Status.Malformed;
@@ -280,12 +290,7 @@ library Engine {
             return a == b ? Status.Ok : Status.NotEqual;
         }
 
-        /*
-         * TODO: are operand integrity constrained to be the same? maybe we should be able to compare int to uint. should that be supported
-         *
-         */
-
-        bool signed = left.i == Interpretation.Int;
+        bool signed = i == Interpretation.Int;
         if (operator == Operator.GreaterThan) {
             return
                 (signed ? int256(uint256(a)) > int256(uint256(b)) : a > b)

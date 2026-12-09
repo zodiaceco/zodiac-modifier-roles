@@ -9,8 +9,10 @@ import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol"
 import {Consumption, IEvaluator} from "../IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
-import {Condition, ConditionFlat, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
+import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
 import {Integrity} from "./Integrity.sol";
+import {Condition} from "./PackTypes.sol";
+import {Rule} from "./packed/Rule.sol";
 import {Packer} from "./serialize/Packer.sol";
 import {Unpacker} from "./serialize/Unpacker.sol";
 
@@ -24,8 +26,6 @@ import {Unpacker} from "./serialize/Unpacker.sol";
  *      encoded in `scopeConfig`.
  *
  *      Allowance consumptions are tracked copy-on-write and returned on pass.
- *      Violations are reported by `Status` only, without a node index or a
- *      calldata offset.
  */
 contract Evaluator is IEvaluator {
     /// @inheritdoc IEvaluator
@@ -44,17 +44,17 @@ contract Evaluator is IEvaluator {
             return (0, consumptions);
         }
 
-        Condition memory condition = Unpacker.unpack(
+        (Rule rootRule, Context memory ctx) = Unpacker.unpack(
             buffer,
             msg.sender,
             to,
-            value
+            value,
+            consumptions
         );
         (Status status, Consumption[] memory next) = Engine.evaluate(
-            msg.sender,
             data,
-            condition,
-            consumptions
+            rootRule,
+            ctx
         );
         if (status != Status.Ok) {
             return (uint8(status), new Consumption[](0));
@@ -73,7 +73,7 @@ contract Evaluator is IEvaluator {
      * @return buffer   Packed condition buffer.
      */
     function pack(
-        ConditionFlat memory condition
+        Condition memory condition
     ) external pure returns (bytes memory buffer) {
         Integrity.enforce(condition);
         return Packer.pack(condition);
