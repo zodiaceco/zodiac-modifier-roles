@@ -154,12 +154,7 @@ library Integrity {
         } else if (operator == Operator.Call) {
             // [target, callData] or [target, selector, arg, ...]
             _check(children == 1 && n >= 2);
-            _check(_is(ops[0], "w", scope) && _is(ops[1], "b", scope));
-            _check(ops[0].i != Interpretation.Int);
-            if (n > 2) {
-                _check(ops[1].source == Source.Literal);
-                _check(ops[1].literal.length == 4);
-            }
+            _check(_is(ops[0], "u", scope) && _is(ops[1], "b", scope));
             for (uint256 i = 2; i < n; ++i) _check(_is(ops[i], "v", scope));
             next.returnData = true;
         } else if (
@@ -179,12 +174,12 @@ library Integrity {
         } else if (operator == Operator.WithinRatio) {
             // [ref, rel, minRatio, maxRatio | refDecimals, relDecimals |
             //  refAdapter, refParams | relAdapter, relParams]
-            _check(children == 0 && _match(ops, "uuuu|uu|ab|ab", scope));
+            _check(children == 0 && _match(ops, "uuuu|uu|ub|ub", scope));
             _check(!_isZeroLiteral(ops[2]) || !_isZeroLiteral(ops[3]));
         } else if (operator == Operator.WithinAllowance) {
             // [allowanceKey, amount | inputDecimals, balanceDecimals |
             //  adapter, params]
-            _check(children == 0 && _match(ops, "wu|uu|ab", scope));
+            _check(children == 0 && _match(ops, "wu|uu|ub", scope));
             _check(ops[0].i == Interpretation.Raw);
         } else {
             revert IllFormedRule();
@@ -217,7 +212,6 @@ library Integrity {
     ///      n  word operand with `Uint` or `Int`
     ///      v  byte operand, or word operand with `Uint` or `Int`
     ///      c  `Calldata` (`Raw`), and not an `Array` being iterated
-    ///      a  pricing adapter: `Literal` (`Raw`) of `0` or `20` bytes
     function _is(
         Operand memory op,
         bytes1 kind,
@@ -239,13 +233,6 @@ library Integrity {
         if (kind == "v") return raw ? isBytes : isWord;
         if (kind == "c") {
             return isCalldata && raw && scope.iterated & shape.bit == 0;
-        }
-        if (kind == "a") {
-            uint256 length = op.literal.length;
-            return
-                op.source == Source.Literal &&
-                raw &&
-                (length == 0 || length == 20);
         }
         return false;
     }

@@ -580,11 +580,11 @@ describe("Operator - WithinAllowance", () => {
       );
     });
 
-    it("an empty adapter and the zero address both mean a price of one", async () => {
+    it("an omitted adapter and the zero address both mean a price of one", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 1n]);
 
-      // Empty adapter ("0x") via 6-operand rule with params set
+      // Omitted adapter (one zero byte) via 6-operand rule with params set
       const emptyCfg = await oneWord(key, {
         balanceDecimals: 6,
         inputDecimals: 6,
@@ -652,6 +652,39 @@ describe("Operator - WithinAllowance", () => {
       const empRes = await evaluateResult(emptyCfg, call(FN_ONE, [100n]));
       assert.equal(empRes.status, Status.Ok);
       assert.equal(empRes.consumptions[0].consumed, 200n);
+    });
+  });
+
+  describe("adapter operand", () => {
+    it("reads the adapter from a captured word, Malformed on dirty upper bytes", async () => {
+      const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
+      const key = nextKey();
+      await core.write.setAllowance([key, 1000n, 1n]);
+
+      const amount = capture();
+      const adapter = capture();
+      const cfg = await storeScopeConfig({
+        shape: calldata(tuple(word({ as: amount }), word({ as: adapter }))),
+        rule: withinAllowance(key, amount, { adapter }),
+      });
+      const clean = BigInt(price.address);
+
+      const ok = await evaluateResult(cfg, call(FN_TWO, [500n, clean]));
+      assert.equal(ok.status, Status.Ok);
+      assert.equal(ok.consumptions[0].consumed, 1000n);
+
+      assert.equal(
+        await evaluate(cfg, call(FN_TWO, [500n, (1n << 160n) | clean])),
+        Status.Malformed,
+      );
+    });
+
+    it("Malformed on an empty literal adapter", async () => {
+      const key = nextKey();
+      await core.write.setAllowance([key, 1000n, 1n]);
+
+      const cfg = await oneWord(key, { adapter: "0x" });
+      assert.equal(await evaluate(cfg, call(FN_ONE, [500n])), Status.Malformed);
     });
   });
 
@@ -1366,6 +1399,39 @@ describe("Operator - WithinAllowance", () => {
       assert.equal(
         await evaluate(cfg, call(FN_ONE, [501n])),
         Status.AllowanceExceeded,
+      );
+    });
+
+    it("an adapter looked up by a Call: the zero address is not unpriced", async () => {
+      const registry = await viem.deployContract("MockCallTarget");
+      const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
+      const key = nextKey();
+      await core.write.setAllowance([key, 1000n, 15n]);
+
+      // The call echoes `found`, standing in for a registry lookup
+      const amount = capture();
+      const found = capture();
+      const cfg = await storeScopeConfig({
+        shape: calldata(tuple(word({ as: amount }), word({ as: found }))),
+        rule: staticcall(
+          registry.address,
+          selEchoUint,
+          [uint(found)],
+          withinAllowance(key, amount, { adapter: ret(0) }),
+        ),
+      });
+
+      const ok = await evaluateResult(
+        cfg,
+        call(FN_TWO, [500n, BigInt(price.address)]),
+      );
+      assert.equal(ok.status, Status.Ok);
+      assert.equal(ok.consumptions[0].consumed, 1000n);
+
+      // An unknown entry returns zero: denied, never priced at one
+      assert.equal(
+        await evaluate(cfg, call(FN_TWO, [500n, 0n])),
+        Status.PricingAdapterNotAContract,
       );
     });
 

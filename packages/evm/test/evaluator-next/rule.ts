@@ -1,6 +1,6 @@
 /** Builders for the rule half of a condition. */
 import { maxInt256, minInt256, numberToHex } from "viem";
-import type { Address, Hex } from "viem";
+import type { Hex } from "viem";
 
 import type { Capture } from "./shape.ts";
 
@@ -291,14 +291,17 @@ export const bitmask = (
   operands: [raw(value), raw(mask), raw(expected)],
 });
 
+/** A pricing adapter as a `Uint` address word: one zero byte when there is none. */
+const toAdapter = (adapter?: OperandInput): Operand => uint(adapter ?? "0x00");
+
 export type WithinRatioOptions = {
   minBps?: OperandInput;
   maxBps?: OperandInput;
   refDecimals?: OperandInput;
   relDecimals?: OperandInput;
-  refAdapter?: Address;
+  refAdapter?: OperandInput;
   refParams?: OperandInput;
-  relAdapter?: Address;
+  relAdapter?: OperandInput;
   relParams?: OperandInput;
 };
 
@@ -331,9 +334,9 @@ export const withinRatio = (
         ...base,
         uint(options.refDecimals ?? 0),
         uint(options.relDecimals ?? 0),
-        raw(options.refAdapter ?? "0x"),
+        toAdapter(options.refAdapter),
         raw(options.refParams ?? "0x"),
-        raw(options.relAdapter ?? "0x"),
+        toAdapter(options.relAdapter),
         raw(options.relParams ?? "0x"),
       ],
     };
@@ -346,7 +349,7 @@ export const withinRatio = (
         ...base,
         uint(options.refDecimals ?? 0),
         uint(options.relDecimals ?? 0),
-        raw(options.refAdapter ?? "0x"),
+        toAdapter(options.refAdapter),
         raw(options.refParams ?? "0x"),
       ],
     };
@@ -369,7 +372,7 @@ export const withinRatio = (
 export type WithinAllowanceOptions = {
   balanceDecimals?: OperandInput;
   inputDecimals?: OperandInput;
-  adapter?: Address;
+  adapter?: OperandInput;
   params?: OperandInput;
 };
 
@@ -395,7 +398,7 @@ export const withinAllowance = (
         ...base,
         uint(options.inputDecimals ?? 0),
         uint(options.balanceDecimals ?? 0),
-        raw(options.adapter ?? "0x"),
+        toAdapter(options.adapter),
         raw(options.params ?? "0x"),
       ],
     };
@@ -418,12 +421,9 @@ export const withinAllowance = (
   return { operator: Operator.WithinAllowance, operands: base };
 };
 
-const toCallTarget = (v: OperandInput): Operand => {
-  if (isOperand(v)) {
-    return v.i === Interpretation.Raw ? { ...v, i: Interpretation.Uint } : v;
-  }
-  return uint(v);
-};
+// `from` and `to` are `Raw` by default; a target is always read as `Uint`
+const toCallTarget = (v: OperandInput): Operand =>
+  isOperand(v) && v.i !== Interpretation.Raw ? v : uint(v);
 
 const toCallArg = (v: OperandInput): Operand => {
   if (isOperand(v)) return v;
@@ -450,7 +450,7 @@ export function staticcall(
 ): Rule;
 export function staticcall(
   target: OperandInput,
-  selector: Hex,
+  selector: OperandInput,
   args: OperandInput[],
   child: Rule,
 ): Rule;

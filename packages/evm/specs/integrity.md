@@ -76,20 +76,23 @@ byte operand with `Raw`.
     `relDecimals` are word operands with `Uint`.
   - A bound of `0` is disabled. When `minRatio` and `maxRatio` are both
     `Literal`, at least one is non-zero.
-  - `refAdapter` and `relAdapter` are `Literal` (`Raw`) of `0` or `20` bytes.
+  - `refAdapter` and `relAdapter` are word operands with `Uint`. A `Literal`
+    zero address means unpriced; from any other source the zero address fails
+    evaluation as `PricingAdapterNotAContract`.
   - `refParams` and `relParams` are byte operands.
 - **`WithinAllowance` (`[allowanceKey, amount | inputDecimals, balanceDecimals | adapter, params]`):**
   - `allowanceKey` is a word operand with `Raw`.
   - `amount` and optional `inputDecimals`, `balanceDecimals` are word operands
     with `Uint`.
-  - `adapter` is a `Literal` (`Raw`) of `0` or `20` bytes.
+  - `adapter` is a word operand with `Uint`. The zero address is treated as
+    in `WithinRatio`.
   - `params` is a byte operand.
 - **`Call`:**
-  - `target` (`operands[0]`) is a word operand with `Uint` or `Raw`.
+  - `target` (`operands[0]`) is a word operand with `Uint`.
   - `2` operands (`[target, callData]`): `callData` is a byte operand.
-  - `3+` operands (`[target, selector, arg0, ...]`): `selector` is a `4`-byte
-    `Literal` (`Raw`); each `arg` is either a byte operand (`Raw`, dynamic
-    `bytes`) or a word operand (`Uint` or `Int`, static word).
+  - `3+` operands (`[target, selector, arg0, ...]`): `selector` is a byte
+    operand; each `arg` is either a byte operand (`Raw`, dynamic `bytes`) or a
+    word operand (`Uint` or `Int`, static word).
 
 ## 5. Scope
 
@@ -121,6 +124,9 @@ when the operand is a `Literal`. `pack` accepts them and evaluation reports
 
 - **Word widths.** A word operand is exactly `32` bytes with `Raw`, and `1` to
   `32` bytes with `Uint` or `Int`.
+- **Addresses.** A word operand read as an address (the `target` of a `Call`,
+  a pricing adapter) fits in `20` bytes: its upper `12` bytes are zero.
+- **Selector width.** The `selector` of a `Call` is exactly `4` bytes.
 - **`Bitmask` lengths.** `value`, `mask`, and `expected` have the same non-zero
   length.
 - **Return index.** A `ReturnData` index is below the number of words the

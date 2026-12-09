@@ -907,8 +907,16 @@ describe("Integrity", () => {
       const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
       const base4 = [u(1), u(2), uLit(9500n), uLit(10500n)];
       const base6 = [...base4, uLit(18n), uLit(6n)];
-      const base8 = [...base6, opLiteral(ADAPTER), opLiteral("0x01")];
-      const base10 = [...base8, opLiteral("0x"), opLiteral("0x02")];
+      const base8 = [
+        ...base6,
+        opLiteral(ADAPTER, Interpretation.Uint),
+        opLiteral("0x01"),
+      ];
+      const base10 = [
+        ...base8,
+        opLiteral("0x00", Interpretation.Uint),
+        opLiteral("0x02"),
+      ];
 
       // Valid counts: 4, 6, 8, 10
       for (const ops of [base4, base6, base8, base10]) {
@@ -989,14 +997,31 @@ describe("Integrity", () => {
         rule: [ruleNode(0, Operator.WithinRatio, [...base4, u(1), u(2)])],
       });
 
-      // Adapters ([6], [8]) must be Literal Raw of 0 or 20 bytes
+      // Adapters ([6], [8]) are word operands with Uint, from any source;
+      // their width is left to evaluation
       for (const idx of [6, 8]) {
+        for (const adapter of [
+          opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
+          opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
+          opCapture(1, Interpretation.Uint),
+          opCapture(2, Interpretation.Uint),
+          opSource(Source.To, Interpretation.Uint),
+        ]) {
+          const ops = [...base10];
+          ops[idx] = adapter;
+          await expectPackOk({
+            shape: allKindsShape,
+            rule: [ruleNode(0, Operator.WithinRatio, ops)],
+          });
+        }
         for (const badAdapter of [
-          opLiteral(`0x${"11".repeat(19)}` as Hex),
-          opLiteral(`0x${"11".repeat(21)}` as Hex),
-          opLiteral(ADAPTER, Interpretation.Uint),
-          opCapture(2),
+          opLiteral(ADAPTER),
+          opLiteral(w32(BigInt(ADAPTER))),
+          opLiteral(ADAPTER, Interpretation.Int),
           opSource(Source.To),
+          opCapture(1),
+          opCapture(3, Interpretation.Uint),
+          opCapture(4, Interpretation.Uint),
         ]) {
           const ops = [...base10];
           ops[idx] = badAdapter;
@@ -1023,7 +1048,11 @@ describe("Integrity", () => {
       const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
       const base2 = [opLiteral(KEY), u(1)];
       const base4 = [...base2, uLit(6n), uLit(18n)];
-      const base6 = [...base4, opLiteral(ADAPTER), opLiteral("0x01")];
+      const base6 = [
+        ...base4,
+        opLiteral(ADAPTER, Interpretation.Uint),
+        opLiteral("0x01"),
+      ];
 
       // Valid counts: 2, 4, 6
       for (const ops of [base2, base4, base6]) {
@@ -1085,12 +1114,30 @@ describe("Integrity", () => {
         }
       }
 
-      // adapter ([4]): Literal Raw of 0 or 20 bytes
+      // adapter ([4]): word operand with Uint, from any source; its width
+      // is left to evaluation
+      for (const adapter of [
+        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
+        opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
+        opCapture(1, Interpretation.Uint),
+        opCapture(2, Interpretation.Uint),
+        opSource(Source.To, Interpretation.Uint),
+      ]) {
+        const ops = [...base6];
+        ops[4] = adapter;
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
+        });
+      }
       for (const badAdapter of [
-        opLiteral(`0x${"11".repeat(19)}` as Hex),
-        opLiteral(`0x${"11".repeat(21)}` as Hex),
-        opLiteral(ADAPTER, Interpretation.Uint),
-        opCapture(2),
+        opLiteral(ADAPTER),
+        opLiteral(w32(BigInt(ADAPTER))),
+        opLiteral(ADAPTER, Interpretation.Int),
+        opSource(Source.To),
+        opCapture(1),
+        opCapture(3, Interpretation.Uint),
+        opCapture(4, Interpretation.Uint),
       ]) {
         const ops = [...base6];
         ops[4] = badAdapter;
@@ -1109,7 +1156,7 @@ describe("Integrity", () => {
       });
     });
 
-    it("Call: 2+ operands, 1 child, target, callData or 4-byte selector + args", async () => {
+    it("Call: 2+ operands, 1 child, target, callData or selector + args", async () => {
       const child = ruleNode(0, Operator.Equal, [
         opReturn(0),
         opLiteral(w32(1)),
@@ -1136,21 +1183,27 @@ describe("Integrity", () => {
         ],
       });
 
-      // target: Uint or Raw word operand (reject Int, Tuple, Array)
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opSource(Source.To, Interpretation.Raw),
-            opLiteral(SELECTOR),
-          ]),
-          child,
-        ],
-      });
+      // target: Uint word operand (reject Raw, Int, Tuple, Array)
+      for (const target of [
+        opSource(Source.To, Interpretation.Uint),
+        opCapture(1, Interpretation.Uint),
+        opCapture(2, Interpretation.Uint),
+      ]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [
+            ruleNode(0, Operator.Call, [target, opLiteral(SELECTOR)]),
+            child,
+          ],
+        });
+      }
       for (const badTarget of [
+        opSource(Source.To, Interpretation.Raw),
+        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Raw),
+        opCapture(1, Interpretation.Raw),
         opLiteral(ADAPTER, Interpretation.Int),
         opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Raw),
+        opCapture(4, Interpretation.Uint),
       ]) {
         await expectRuleError({
           shape: allKindsShape,
@@ -1173,12 +1226,28 @@ describe("Integrity", () => {
         ],
       });
 
-      // 3+ operands: selector must be 4-byte Literal Raw
-      for (const badSelector of [
+      // 3+ operands: selector is a byte operand (Raw), from any source;
+      // its 4-byte width is left to evaluation
+      for (const selector of [
         opLiteral("0x123456"),
         opLiteral("0x1234567890"),
-        opLiteral(SELECTOR, Interpretation.Uint),
         opCapture(2),
+      ]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [
+            ruleNode(0, Operator.Call, [
+              targetUint,
+              selector,
+              opCapture(1, Interpretation.Uint),
+            ]),
+            child,
+          ],
+        });
+      }
+      for (const badSelector of [
+        opLiteral(SELECTOR, Interpretation.Uint),
+        opCapture(2, Interpretation.Int),
       ]) {
         await expectRuleError({
           shape: allKindsShape,
@@ -1792,7 +1861,7 @@ describe("Integrity", () => {
         });
       }
 
-      // Non-32-byte Raw word literal (WithinAllowance allowanceKey & Call target)
+      // Non-32-byte Raw word literal (WithinAllowance allowanceKey)
       await expectPackOk({
         shape: allKindsShape,
         rule: [
@@ -1802,11 +1871,13 @@ describe("Integrity", () => {
           ]),
         ],
       });
+
+      // 33-byte Uint Call target, and a ReturnData index past any return
       await expectPackOk({
         shape: allKindsShape,
         rule: [
           ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Raw),
+            opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Uint),
             opLiteral(SELECTOR),
           ]),
           ruleNode(0, Operator.Equal, [opReturn(200), opLiteral(w32(1))]),

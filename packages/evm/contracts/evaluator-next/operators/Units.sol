@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {IPricing} from "../../periphery/interfaces/IPricing.sol";
-import {Captures, Status} from "../EvaluatorTypes.sol";
+import {Captures, Source, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
 import {Operand} from "../packed/Operand.sol";
 
@@ -100,23 +100,28 @@ library Units {
 
     /**
      * @dev Reads an 18-decimal price from a configured `IPricing` adapter.
-     *      `address(0)` means unpriced and returns `ONE`.
      */
     function _price(
         Operand adapterOp,
         Operand paramsOp,
         Captures memory captures
     ) private view returns (Status, uint256) {
-        (, bytes memory adapterBytes) = OperandValue.asBytes(
+        (bool adapterOk, address adapter) = OperandValue.asAddress(
             adapterOp,
             captures
         );
-        address adapter = address(bytes20(adapterBytes));
-        (bool ok, bytes memory params) = OperandValue.asBytes(
+        (bool paramsOk, bytes memory params) = OperandValue.asBytes(
             paramsOp,
             captures
         );
-        if (!ok) return (Status.Malformed, 0);
+        if (!adapterOk || !paramsOk) return (Status.Malformed, 0);
+
+        // A `Literal` `address(0)` means unpriced and returns `ONE`. From any
+        // other source `address(0)` is an adapter that was not found, and
+        // fails as `PricingAdapterNotAContract`.
+        if (adapter == address(0) && adapterOp.source() == Source.Literal) {
+            return (Status.Ok, ONE);
+        }
 
         /*
          * Safely invokes `IPricing(adapter).getPrice(params)` via staticcall.
@@ -129,8 +134,6 @@ library Units {
          *  | Returns wrong type    | (true, <len != 32>)   | returnData.length != 32  | PricingAdapterInvalidResult |
          *  | Returns zero price    | (true, <32 bytes>)    | price == 0               | PricingAdapterZeroPrice     |
          */
-        if (adapter == address(0)) return (Status.Ok, ONE);
-
         if (adapter.code.length == 0) {
             return (Status.PricingAdapterNotAContract, 0);
         }

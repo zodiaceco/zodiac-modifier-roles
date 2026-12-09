@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import {
   maxUint256,
+  pad,
   toFunctionSelector,
   zeroAddress,
   type Address,
@@ -403,7 +404,7 @@ describe("Operator - WithinRatio", () => {
       }
     });
 
-    it("an empty adapter and the zero address both mean a price of one", async () => {
+    it("an omitted adapter and the zero address both mean a price of one", async () => {
       const emptyBoth = await twoWords({
         minBps: 10000,
         maxBps: 10000,
@@ -515,6 +516,106 @@ describe("Operator - WithinRatio", () => {
       assert.equal(
         await evaluate(maxOne, call(FN_TWO, [1n, 1n])),
         Status.RatioAboveMax,
+      );
+    });
+  });
+
+  describe("adapter operand", () => {
+    const priced = async () =>
+      viem.deployContract("MockPricing", [2000n * 10n ** 18n]);
+    // 1 ETH ($2000) vs 2000 USDC -> 100%
+    const amounts = [10n ** 18n, 2000n * 10n ** 6n] as const;
+
+    const withAdapter = (refAdapter: WithinRatioOptions["refAdapter"]) =>
+      twoWords({
+        minBps: 9900,
+        maxBps: 10100,
+        refDecimals: 18,
+        relDecimals: 6,
+        refAdapter,
+      });
+
+    it("a 20-byte and a 32-byte Uint literal are the same adapter", async () => {
+      const ethPrice = await priced();
+      for (const refAdapter of [
+        ethPrice.address,
+        pad(ethPrice.address, { size: 32 }),
+      ]) {
+        const cfg = await withAdapter(refAdapter);
+        assert.equal(
+          await evaluate(cfg, call(FN_TWO, [...amounts])),
+          Status.Ok,
+        );
+      }
+    });
+
+    it("reads the adapter from a captured word, Malformed on dirty upper bytes", async () => {
+      const ethPrice = await priced();
+      const ref = capture();
+      const rel = capture();
+      const adapter = capture();
+      const cfg = await storeScopeConfig({
+        shape: calldata(
+          tuple(word({ as: ref }), word({ as: rel }), word({ as: adapter })),
+        ),
+        rule: withinRatio(ref, rel, {
+          minBps: 9900,
+          maxBps: 10100,
+          refDecimals: 18,
+          relDecimals: 6,
+          refAdapter: adapter,
+        }),
+      });
+      const clean = BigInt(ethPrice.address);
+
+      assert.equal(
+        await evaluate(cfg, call(FN_THREE, [...amounts, clean])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(cfg, call(FN_THREE, [...amounts, (1n << 160n) | clean])),
+        Status.Malformed,
+      );
+    });
+
+    it("Malformed on an empty literal adapter", async () => {
+      const cfg = await withAdapter("0x");
+      assert.equal(
+        await evaluate(cfg, call(FN_TWO, [...amounts])),
+        Status.Malformed,
+      );
+    });
+
+    it("only a Literal zero address means unpriced", async () => {
+      const ref = capture();
+      const rel = capture();
+      const adapter = capture();
+      const shape = calldata(
+        tuple(word({ as: ref }), word({ as: rel }), word({ as: adapter })),
+      );
+      const options = {
+        minBps: 9900,
+        maxBps: 10100,
+        refDecimals: 18,
+        relDecimals: 6,
+      };
+      // 1 unit vs 1 unit: 100% when unpriced
+      const data = call(FN_THREE, [10n ** 18n, 10n ** 6n, 0n]);
+
+      const literal = await storeScopeConfig({
+        shape,
+        rule: withinRatio(ref, rel, { ...options, refAdapter: zeroAddress }),
+      });
+      assert.equal(await evaluate(literal, data), Status.Ok);
+
+      // The same zero address read from calldata is an adapter not found
+      const captured = await storeScopeConfig({
+        shape,
+        rule: withinRatio(ref, rel, { ...options, refAdapter: adapter }),
+      });
+      assert.equal(
+        await evaluate(captured, data),
+        Status.PricingAdapterNotAContract,
       );
     });
   });

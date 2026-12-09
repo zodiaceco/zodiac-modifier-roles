@@ -56,13 +56,13 @@ library Call {
     }
 
     /**
-     * @dev Resolves `to` and `data` from `operands`, returning `ok = false` if
-     *      any operand fails to resolve.
+     * @dev Resolves `to` and `data` from `operands`.
      *
-     *      For 2 operands, `data` is passed through as-is. For 3+, `selector`
-     *      (a 4-byte `Literal`, enforced by `Integrity`) is prefixed to
-     *      ABI-encoded arguments: `Uint` / `Int` as inline 32-byte words in
-     *      the head, `Raw` as dynamic `bytes` in the tail.
+     *      2 operands   `data` is `callData`, as it is.
+     *      3+ operands  `data` is `selector` followed by the ABI-encoded args
+     *
+     *      Returns `ok = false` if any operand fails to resolve, or if
+     *      `selector` is not exactly 4 bytes.
      */
     function _encode(
         Operand operands,
@@ -77,6 +77,10 @@ library Call {
             (ok, data) = OperandValue.asBytes(second, captures);
             return (ok, to, data);
         }
+
+        bytes4 selector;
+        (ok, selector) = OperandValue.asBytes4(second, captures);
+        if (!ok) return (false, to, data);
 
         uint256 count = operandCount - 2;
         bytes32[] memory head = new bytes32[](count);
@@ -95,8 +99,7 @@ library Call {
             if (!ok) return (false, to, data);
             arg = arg.next();
         }
-        (, bytes memory selector) = OperandValue.asBytes(second, captures);
-        data = abi.encodePacked(bytes4(selector), head, tail);
+        data = abi.encodePacked(selector, head, tail);
     }
 
     function _concat(

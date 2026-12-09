@@ -9,8 +9,9 @@ import {Operand} from "./packed/Operand.sol";
 
 /**
  * @title OperandValue
- * @notice Resolves an `Operand` into raw bytes or an interpreted 32-byte word
- *         (`bytes32`, `uint256`, `int256`, `address`).
+ * @notice Resolves an `Operand` into raw bytes (`bytes`, `bytes4`) or an
+ *         interpreted 32-byte word (`bytes32`, `uint256`, `int256`,
+ *         `address`).
  */
 library OperandValue {
     /**
@@ -58,6 +59,30 @@ library OperandValue {
         if (src == Source.To) return (true, abi.encode(captures.to));
         // Source.Value
         return (true, abi.encode(captures.value));
+    }
+
+    /// @dev `asBytes`, as a `bytes4`, read in place. Returns `false` if the
+    ///      operand has no location or is not exactly 4 bytes.
+    function asBytes4(
+        Operand operand,
+        Captures memory captures
+    ) internal pure returns (bool, bytes4) {
+        Source src = operand.source();
+        if (src == Source.Literal) {
+            (bytes32 head, uint256 length) = captures.literals.peek(
+                operand.indexOrOffset()
+            );
+            return (length == 4, bytes4(head));
+        }
+        if (src == Source.Calldata) {
+            (bool found, bytes calldata data) = captures
+                .locations
+                .atIndex(operand.indexOrOffset())
+                .asCalldata();
+            return (found && data.length == 4, bytes4(data));
+        }
+        // Every other source is a 32-byte word
+        return (false, bytes4(0));
     }
 
     /**
@@ -162,13 +187,16 @@ library OperandValue {
         return (ok, int256(uint256(word)));
     }
 
-    /// @dev `asWord`, as an `address` (its low 20 bytes). Returns `false` if
-    ///      `asWord` fails.
+    /// @dev `asWord`, as an `address`. Returns `false` if `asWord` fails or
+    ///      the word does not fit in 20 bytes (exceeds `uint160.max`).
     function asAddress(
         Operand operand,
         Captures memory captures
     ) internal pure returns (bool, address) {
         (bool ok, bytes32 word) = asWord(operand, captures);
+
+        // Above the largest `address`
+        if (uint256(word) > type(uint160).max) return (false, address(0));
         return (ok, address(uint160(uint256(word))));
     }
 }

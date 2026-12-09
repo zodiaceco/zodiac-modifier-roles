@@ -15,7 +15,6 @@ import {
 import { network } from "../../network.ts";
 import { Status, call, setup, w32 } from "../helpers.ts";
 import {
-  Operator,
   and,
   eq,
   every,
@@ -535,6 +534,98 @@ describe("Operator - Call", () => {
     });
   });
 
+  describe("selector", () => {
+    it("a 4-byte selector sliced from calldata", async () => {
+      const packed = capture();
+      const scopeConfig = await storeScopeConfig({
+        shape: calldata(tuple(buffer({ as: packed }))),
+        rule: slice(
+          packed,
+          0,
+          4,
+          staticcall(
+            target.address,
+            packed,
+            [uint(999n)],
+            eq(uint(ret(0)), 999n),
+          ),
+        ),
+      });
+      assert.equal(
+        await evaluate(
+          scopeConfig,
+          call(FN_BYTES, [concat([SEL_ECHO_UINT, "0x1122"])]),
+        ),
+        Status.Ok,
+      );
+      // A selector the target does not have
+      assert.equal(
+        await evaluate(scopeConfig, call(FN_BYTES, ["0xdeadbeef1122"])),
+        Status.CallReverted,
+      );
+    });
+
+    it("Malformed when a Literal selector is not exactly 4 bytes", async () => {
+      const selectors: Hex[] = [
+        "0x",
+        SEL_ECHO_UINT.slice(0, 8) as Hex,
+        concat([SEL_ECHO_UINT, "0x00"]),
+      ];
+      for (const selector of selectors) {
+        const scopeConfig = await storeScopeConfig({
+          shape: buffer(),
+          rule: staticcall(
+            target.address,
+            selector,
+            [uint(999n)],
+            eq(uint(ret(0)), 999n),
+          ),
+        });
+        assert.equal(await evaluate(scopeConfig, "0x"), Status.Malformed);
+      }
+    });
+
+    it("Malformed when a captured selector is not exactly 4 bytes", async () => {
+      const selector = capture();
+      const scopeConfig = await storeScopeConfig({
+        shape: calldata(tuple(buffer({ as: selector }))),
+        rule: staticcall(
+          target.address,
+          selector,
+          [uint(999n)],
+          eq(uint(ret(0)), 999n),
+        ),
+      });
+      assert.equal(
+        await evaluate(scopeConfig, call(FN_BYTES, [SEL_ECHO_UINT])),
+        Status.Ok,
+      );
+      for (const bytes of [
+        "0x",
+        SEL_ECHO_UINT.slice(0, 8) as Hex,
+        concat([SEL_ECHO_UINT, "0x00"]),
+      ]) {
+        assert.equal(
+          await evaluate(scopeConfig, call(FN_BYTES, [bytes])),
+          Status.Malformed,
+        );
+      }
+    });
+
+    it("Malformed when the selector is a 32-byte word (To)", async () => {
+      const scopeConfig = await storeScopeConfig({
+        shape: buffer(),
+        rule: staticcall(
+          target.address,
+          to,
+          [uint(999n)],
+          eq(uint(ret(0)), 999n),
+        ),
+      });
+      assert.equal(await evaluate(scopeConfig, "0x"), Status.Malformed);
+    });
+  });
+
   describe("target", () => {
     it("a 20-byte Uint literal", async () => {
       const scopeConfig = await storeScopeConfig({
@@ -556,15 +647,22 @@ describe("Operator - Call", () => {
       );
     });
 
-    it("a captured word with dirty upper bytes calls its low 20 bytes", async () => {
+    it("Malformed when a captured word has dirty upper bytes (never its low 20 bytes)", async () => {
       const addr = capture();
-      const dirty = (0xdeadbeefn << 160n) | BigInt(target.address);
       const scopeConfig = await storeScopeConfig({
         shape: calldata(tuple(word({ as: addr }))),
         rule: staticcall(addr, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
+      // One bit above the address, and a full dirty prefix
+      for (const prefix of [1n, 0xdeadbeefn]) {
+        const dirty = (prefix << 160n) | BigInt(target.address);
+        assert.equal(
+          await evaluate(scopeConfig, call(FN_UINT, [dirty])),
+          Status.Malformed,
+        );
+      }
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [dirty])),
+        await evaluate(scopeConfig, call(FN_UINT, [BigInt(target.address)])),
         Status.Ok,
       );
     });
@@ -618,42 +716,21 @@ describe("Operator - Call", () => {
       }
     });
 
-    it("a Raw target must be exactly 32 bytes, else Malformed", async () => {
-      // 32-byte Raw target succeeds
-      const ok32 = await storeScopeConfig({
-        shape: buffer(),
-        rule: {
-          operator: Operator.Call,
-          operands: [raw(pad(target.address, { size: 32 })), raw(SEL_CONSTANT)],
-          children: [eq(uint(ret(0)), 42n)],
-        },
-      });
-      assert.equal(await evaluate(ok32, "0x"), Status.Ok);
-
-      // 20-byte Raw target fails as Malformed
-      const bad20 = await storeScopeConfig({
-        shape: buffer(),
-        rule: {
-          operator: Operator.Call,
-          operands: [raw(target.address), raw(SEL_CONSTANT)],
-          children: [eq(uint(ret(0)), 42n)],
-        },
-      });
-      assert.equal(await evaluate(bad20, "0x"), Status.Malformed);
-
-      // 33-byte Raw target fails as Malformed
-      const bad33 = await storeScopeConfig({
-        shape: buffer(),
-        rule: {
-          operator: Operator.Call,
-          operands: [
-            raw(concat(["0x00", pad(target.address, { size: 32 })])),
-            raw(SEL_CONSTANT),
-          ],
-          children: [eq(uint(ret(0)), 42n)],
-        },
-      });
-      assert.equal(await evaluate(bad33, "0x"), Status.Malformed);
+    it("a Uint target is 1..32 bytes, else Malformed", async () => {
+      const targets: [Hex, Status][] = [
+        // The address, zero-extended to a full word
+        [pad(target.address, { size: 32 }), Status.Ok],
+        // 33 bytes, and no bytes at all
+        [concat(["0x00", pad(target.address, { size: 32 })]), Status.Malformed],
+        ["0x", Status.Malformed],
+      ];
+      for (const [literal, expected] of targets) {
+        const scopeConfig = await storeScopeConfig({
+          shape: buffer(),
+          rule: staticcall(uint(literal), SEL_CONSTANT, eq(uint(ret(0)), 42n)),
+        });
+        assert.equal(await evaluate(scopeConfig, "0x"), expected);
+      }
     });
 
     it("an uncaptured target is Malformed", async () => {
