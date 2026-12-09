@@ -5,41 +5,27 @@ on:
   pull_request_target:
     types: [opened, closed, synchronize]
 
+# Signatures are committed to this repo's cla-signatures branch with GITHUB_TOKEN.
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
 jobs:
   CLAssistant:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: "CLA Assistant"
         if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target'
-        # Beta Release
-        uses: cla-assistant/github-action@v2.1.3-beta
+        uses: contributor-assistant/github-action@v2.6.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # the below token should have repo scope and must be manually added by you in the repository's secret
-          PERSONAL_ACCESS_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
         with:
           path-to-signatures: "signatures/version1/cla.json"
           path-to-document: "https://github.com/gnosisguild/CLA"
           # branch should not be protected
           branch: "cla-signatures"
-          allowlist: auryn-macmillan, nginnever,*bot # may need to update this expression if we add new bots
-
-          # This bot locks a pull request ~10s after it merges, and the release
-          # workflow comments on the release PR it just merged. Whichever gets
-          # there first decides whether a release succeeds: 4.1.0 published its
-          # comment with seconds to spare, 4.1.1 lost and the whole release job
-          # failed with "Unable to create comment because issue is locked" —
-          # after the tag and GitHub release already existed, so the npm publish
-          # never ran. Locking merged PRs is not worth that race.
+          allowlist: auryn-macmillan, nginnever,*bot
+          # Locking merged PRs races the release workflow commenting on its merged release PR.
           lock-pullrequest-aftermerge: false
-
-          #below are the optional inputs - If the optional inputs are not given, then default values will be taken
-          #remote-organization-name: enter the remote organization name where the signatures should be stored (Default is storing the signatures in the same repository)
-          #remote-repository-name:  enter the  remote repository name where the signatures should be stored (Default is storing the signatures in the same repository)
-          #create-file-commit-message: 'For example: Creating file for storing CLA Signatures'
-          #signed-commit-message: 'For example: $contributorName has signed the CLA in #$pullRequestNo'
-          #custom-notsigned-prcomment: 'pull request comment with Introductory message to ask new contributors to sign'
-          #custom-pr-sign-comment: 'The signature to be committed in order to sign the CLA'
-          #custom-allsigned-prcomment: 'pull request comment when all contributors has signed, defaults to **CLA Assistant Lite bot** All Contributors have signed the CLA.'
-          #lock-pullrequest-aftermerge: false - if you don't want this bot to automatically lock the pull request after merging (default - true)
-          #use-dco-flag: true - If you are using DCO instead of CLA
