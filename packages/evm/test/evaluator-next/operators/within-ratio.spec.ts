@@ -43,7 +43,7 @@ describe("Operator - WithinRatio", () => {
     await connection.close();
   });
 
-  describe("ratio bounds (4 operands)", () => {
+  describe("ratio bounds", () => {
     it("max: passes at and below the bound, RatioAboveMax above", async () => {
       const cfg = await twoWords({ maxBps: 9500 });
 
@@ -209,7 +209,7 @@ describe("Operator - WithinRatio", () => {
     });
   });
 
-  describe("decimal scaling (6 operands)", () => {
+  describe("decimal scaling (Mul around it)", () => {
     it("reference has more decimals than relative", async () => {
       const cfg = await twoWords({
         minBps: 9900,
@@ -284,7 +284,7 @@ describe("Operator - WithinRatio", () => {
     });
   });
 
-  describe("price adapters (8 and 10 operands)", () => {
+  describe("price adapters (Price and Mul around it)", () => {
     it("prices the reference side only", async () => {
       const ethPrice = await viem.deployContract("MockPricing", [
         2000n * 10n ** 18n,
@@ -375,7 +375,7 @@ describe("Operator - WithinRatio", () => {
         relAdapter: relPrice.address,
       };
 
-      // No refDecimals and no relDecimals: both slots hold 0, nothing is scaled
+      // No refDecimals and no relDecimals: nothing is scaled
       const omitted = await twoWords(adapters);
       // Same rule with equal decimals written out
       const equal = await twoWords({
@@ -403,35 +403,25 @@ describe("Operator - WithinRatio", () => {
       }
     });
 
-    it("an empty adapter and the zero address both mean a price of one", async () => {
-      const emptyBoth = await twoWords({
-        minBps: 10000,
-        maxBps: 10000,
-        refParams: "0x",
-        relParams: "0x",
-      });
-      assert.equal(
-        await evaluate(emptyBoth, call(FN_TWO, [500n, 500n])),
-        Status.Ok,
-      );
-      assert.equal(
-        await evaluate(emptyBoth, call(FN_TWO, [500n, 501n])),
-        Status.RatioAboveMax,
-      );
-
-      const zeroBoth = await twoWords({
+    it("the zero address is not an adapter: PricingAdapterNotAContract", async () => {
+      const onRef = await twoWords({
         minBps: 10000,
         maxBps: 10000,
         refAdapter: zeroAddress,
+      });
+      assert.equal(
+        await evaluate(onRef, call(FN_TWO, [500n, 500n])),
+        Status.PricingAdapterNotAContract,
+      );
+
+      const onRel = await twoWords({
+        minBps: 10000,
+        maxBps: 10000,
         relAdapter: zeroAddress,
       });
       assert.equal(
-        await evaluate(zeroBoth, call(FN_TWO, [500n, 500n])),
-        Status.Ok,
-      );
-      assert.equal(
-        await evaluate(zeroBoth, call(FN_TWO, [500n, 499n])),
-        Status.RatioBelowMin,
+        await evaluate(onRel, call(FN_TWO, [500n, 500n])),
+        Status.PricingAdapterNotAContract,
       );
     });
 
@@ -649,7 +639,6 @@ describe("Operator - WithinRatio", () => {
 
   describe("malformed operands", () => {
     it("an uncaptured amount or bound operand is Malformed", async () => {
-      const reverting = await viem.deployContract("MockPricingReverting");
       const missed = capture();
       const present = capture();
       const shape = buffer(
@@ -671,14 +660,6 @@ describe("Operator - WithinRatio", () => {
         [
           "uncaptured maxBps",
           withinRatio(present, present, { minBps: 9000, maxBps: missed }),
-        ],
-        [
-          "uncaptured ref before reverting adapter",
-          withinRatio(missed, present, {
-            minBps: 9000,
-            maxBps: 11000,
-            refAdapter: reverting.address,
-          }),
         ],
       ];
 
@@ -726,7 +707,7 @@ describe("Operator - WithinRatio", () => {
       }
     });
 
-    it("uncaptured params are Malformed, even with an empty adapter", async () => {
+    it("uncaptured params are Malformed", async () => {
       const adapter = await viem.deployContract("MockPricingParameterized");
       await adapter.write.setPrice(["0xaa", 10n ** 18n]);
 
@@ -740,23 +721,7 @@ describe("Operator - WithinRatio", () => {
 
       const cases: [string, ReturnType<typeof withinRatio>][] = [
         [
-          "refParams with empty adapter",
-          withinRatio(present, present, {
-            minBps: 9000,
-            maxBps: 11000,
-            refParams: missed,
-          }),
-        ],
-        [
-          "relParams with empty adapter",
-          withinRatio(present, present, {
-            minBps: 9000,
-            maxBps: 11000,
-            relParams: missed,
-          }),
-        ],
-        [
-          "refParams with real adapter",
+          "refParams",
           withinRatio(present, present, {
             minBps: 9000,
             maxBps: 11000,
@@ -765,7 +730,7 @@ describe("Operator - WithinRatio", () => {
           }),
         ],
         [
-          "relParams with real adapter",
+          "relParams",
           withinRatio(present, present, {
             minBps: 9000,
             maxBps: 11000,
@@ -794,16 +759,16 @@ describe("Operator - WithinRatio", () => {
       );
     });
 
-    it("reverts in decimal scaling (either side)", async () => {
+    it("ValueOutOfRange in decimal scaling (either side)", async () => {
       const refOver = await twoWords({
         minBps: 9000,
         maxBps: 11000,
         refDecimals: 0,
         relDecimals: 60,
       });
-      await viem.assertions.revertWithPanic(
-        evaluate(refOver, call(FN_TWO, [10n ** 20n, 1n])),
-        ARITHMETIC_OVERFLOW,
+      assert.equal(
+        await evaluate(refOver, call(FN_TWO, [10n ** 20n, 1n])),
+        Status.ValueOutOfRange,
       );
 
       const relOver = await twoWords({
@@ -812,13 +777,13 @@ describe("Operator - WithinRatio", () => {
         refDecimals: 60,
         relDecimals: 0,
       });
-      await viem.assertions.revertWithPanic(
-        evaluate(relOver, call(FN_TWO, [1n, 10n ** 20n])),
-        ARITHMETIC_OVERFLOW,
+      assert.equal(
+        await evaluate(relOver, call(FN_TWO, [1n, 10n ** 20n])),
+        Status.ValueOutOfRange,
       );
     });
 
-    it("reverts in amount × price (either side)", async () => {
+    it("ValueOutOfRange in amount × price (either side)", async () => {
       const bigPrice = await viem.deployContract("MockPricing", [10n ** 30n]);
 
       const refOver = await twoWords({
@@ -826,9 +791,9 @@ describe("Operator - WithinRatio", () => {
         maxBps: 11000,
         refAdapter: bigPrice.address,
       });
-      await viem.assertions.revertWithPanic(
-        evaluate(refOver, call(FN_TWO, [10n ** 60n, 1n])),
-        ARITHMETIC_OVERFLOW,
+      assert.equal(
+        await evaluate(refOver, call(FN_TWO, [10n ** 60n, 1n])),
+        Status.ValueOutOfRange,
       );
 
       const relOver = await twoWords({
@@ -836,9 +801,9 @@ describe("Operator - WithinRatio", () => {
         maxBps: 11000,
         relAdapter: bigPrice.address,
       });
-      await viem.assertions.revertWithPanic(
-        evaluate(relOver, call(FN_TWO, [1n, 10n ** 60n])),
-        ARITHMETIC_OVERFLOW,
+      assert.equal(
+        await evaluate(relOver, call(FN_TWO, [1n, 10n ** 60n])),
+        Status.ValueOutOfRange,
       );
     });
 

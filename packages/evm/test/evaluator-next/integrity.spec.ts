@@ -133,6 +133,16 @@ const opReturn = (
   i,
 });
 
+const opLocal = (
+  index: number,
+  i: Interpretation = Interpretation.Uint,
+): FlatOperand => ({
+  source: Source.Local,
+  captureId: index,
+  literal: "0x",
+  i,
+});
+
 const opSource = (
   source: Source.From | Source.To | Source.Value,
   i: Interpretation = Interpretation.Raw,
@@ -902,29 +912,21 @@ describe("Integrity", () => {
       });
     });
 
-    it("WithinRatio: 4/6/8/10 operands, 0 children, bounds, decimals, adapters, params", async () => {
+    it("WithinRatio: 4 Uint word operands, 0 children, bounds", async () => {
       const u = (id: number) => opCapture(id, Interpretation.Uint);
       const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base4 = [u(1), u(2), uLit(9500n), uLit(10500n)];
-      const base6 = [...base4, uLit(18n), uLit(6n)];
-      const base8 = [...base6, opLiteral(ADAPTER), opLiteral("0x01")];
-      const base10 = [...base8, opLiteral("0x"), opLiteral("0x02")];
+      const base = [u(1), u(2), uLit(9500n), uLit(10500n)];
 
-      // Valid counts: 4, 6, 8, 10
-      for (const ops of [base4, base6, base8, base10]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.WithinRatio, base)],
+      });
 
-      // Invalid counts: 3, 5, 7, 9, 11
+      // Invalid counts: 3, 5, 6
       for (const bad of [
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        base8.slice(0, 7),
-        base10.slice(0, 9),
-        [...base10, opLiteral("0x")],
+        base.slice(0, 3),
+        [...base, uLit(18n)],
+        [...base, uLit(18n), uLit(6n)],
       ]) {
         await expectRuleError({
           shape: allKindsShape,
@@ -936,20 +938,20 @@ describe("Integrity", () => {
       await expectRuleError({
         shape: allKindsShape,
         rule: [
-          ruleNode(0, Operator.WithinRatio, base4),
+          ruleNode(0, Operator.WithinRatio, base),
           ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
         ],
       });
 
-      // [0..5] require Uint word operand (reject Raw, Int, Tuple, Array)
-      for (const idx of [0, 1, 2, 3, 4, 5]) {
+      // Every operand is a Uint word operand (reject Raw, Int, Tuple, Array)
+      for (const idx of [0, 1, 2, 3]) {
         for (const badOp of [
           opCapture(1, Interpretation.Raw),
           opCapture(1, Interpretation.Int),
           opCapture(3, Interpretation.Uint),
           opCapture(4, Interpretation.Uint),
         ]) {
-          const ops = [...base6];
+          const ops = [...base];
           ops[idx] = badOp;
           await expectRuleError({
             shape: allKindsShape,
@@ -982,63 +984,23 @@ describe("Integrity", () => {
         shape: allKindsShape,
         rule: [ruleNode(0, Operator.WithinRatio, [u(1), u(2), uLit(0n), u(1)])],
       });
-
-      // Dynamic decimals (Capture) -> ok
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinRatio, [...base4, u(1), u(2)])],
-      });
-
-      // Adapters ([6], [8]) must be Literal Raw of 0 or 20 bytes
-      for (const idx of [6, 8]) {
-        for (const badAdapter of [
-          opLiteral(`0x${"11".repeat(19)}` as Hex),
-          opLiteral(`0x${"11".repeat(21)}` as Hex),
-          opLiteral(ADAPTER, Interpretation.Uint),
-          opCapture(2),
-          opSource(Source.To),
-        ]) {
-          const ops = [...base10];
-          ops[idx] = badAdapter;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-      }
-
-      // Params ([7], [9]) must be byte operands (Raw)
-      for (const idx of [7, 9]) {
-        const ops = [...base10];
-        ops[idx] = opLiteral("0x01", Interpretation.Uint);
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
     });
 
-    it("WithinAllowance: 2/4/6 operands, 0 children, key, amount, decimals, adapter, params", async () => {
+    it("WithinAllowance: 2 operands, 0 children, Raw word key, Uint word amount", async () => {
       const u = (id: number) => opCapture(id, Interpretation.Uint);
       const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base2 = [opLiteral(KEY), u(1)];
-      const base4 = [...base2, uLit(6n), uLit(18n)];
-      const base6 = [...base4, opLiteral(ADAPTER), opLiteral("0x01")];
+      const base = [opLiteral(KEY), u(1)];
 
-      // Valid counts: 2, 4, 6
-      for (const ops of [base2, base4, base6]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.WithinAllowance, base)],
+      });
 
-      // Invalid counts: 1, 3, 5, 7
+      // Invalid counts: 1, 3, 4
       for (const bad of [
-        base2.slice(0, 1),
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        [...base6, opLiteral("0x")],
+        base.slice(0, 1),
+        [...base, uLit(6n)],
+        [...base, uLit(6n), uLit(18n)],
       ]) {
         await expectRuleError({
           shape: allKindsShape,
@@ -1050,7 +1012,7 @@ describe("Integrity", () => {
       await expectRuleError({
         shape: allKindsShape,
         rule: [
-          ruleNode(0, Operator.WithinAllowance, base2),
+          ruleNode(0, Operator.WithinAllowance, base),
           ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
         ],
       });
@@ -1068,44 +1030,264 @@ describe("Integrity", () => {
         });
       }
 
-      // amount ([1]) and decimals ([2..3]): Uint word operand
-      for (const idx of [1, 2, 3]) {
-        for (const badOp of [
-          opCapture(1, Interpretation.Raw),
-          opCapture(1, Interpretation.Int),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base4];
-          ops[idx] = badOp;
+      // amount ([1]): Uint word operand
+      for (const badAmount of [
+        opCapture(1, Interpretation.Raw),
+        opCapture(1, Interpretation.Int),
+        opCapture(3, Interpretation.Uint),
+        opCapture(4, Interpretation.Uint),
+      ]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [
+            ruleNode(0, Operator.WithinAllowance, [opLiteral(KEY), badAmount]),
+          ],
+        });
+      }
+    });
+
+    it("Add / Mul / DivUp: 2 Uint word operands, 1 child, non-zero literal divisor", async () => {
+      const u = (id: number) => opCapture(id, Interpretation.Uint);
+      const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
+      const child = ruleNode(0, Operator.GreaterThan, [
+        opLocal(0),
+        opLiteral(w32(1), Interpretation.Uint),
+      ]);
+
+      for (const op of [Operator.Add, Operator.Mul, Operator.DivUp]) {
+        const base = [u(1), uLit(2n)];
+
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, op, base), child],
+        });
+
+        // Invalid counts: 1, 3
+        for (const bad of [base.slice(0, 1), [...base, uLit(3n)]]) {
           await expectRuleError({
             shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinAllowance, ops)],
+            rule: [ruleNode(0, op, bad), child],
+          });
+        }
+
+        // 0 children, 2 children
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, op, base)],
+        });
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, op, base), child, child],
+        });
+
+        // Both are Uint word operands (reject Raw, Int, Tuple, Array)
+        for (const idx of [0, 1]) {
+          for (const badOp of [
+            opCapture(1, Interpretation.Raw),
+            opCapture(1, Interpretation.Int),
+            opCapture(3, Interpretation.Uint),
+            opCapture(4, Interpretation.Uint),
+          ]) {
+            const ops = [...base];
+            ops[idx] = badOp;
+            await expectRuleError({
+              shape: allKindsShape,
+              rule: [ruleNode(0, op, ops), child],
+            });
+          }
+        }
+      }
+
+      // A zero literal: rejected as the divisor of DivUp, fine anywhere else
+      for (const zero of [w32(0), "0x00" as Hex, "0x" as Hex]) {
+        const zeroLit = opLiteral(zero, Interpretation.Uint);
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.DivUp, [u(1), zeroLit]), child],
+        });
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.DivUp, [zeroLit, u(1)]), child],
+        });
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Mul, [u(1), zeroLit]), child],
+        });
+      }
+
+      // A non-literal divisor is left to evaluation
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.DivUp, [u(1), u(1)]), child],
+      });
+    });
+
+    it("Sub: 2 Uint or Int word operands in any mix, 1 child", async () => {
+      const child = ruleNode(0, Operator.GreaterThan, [
+        opLocal(0),
+        opLiteral(w32(1), Interpretation.Uint),
+      ]);
+      const numeric = [
+        opCapture(1, Interpretation.Uint),
+        opCapture(1, Interpretation.Int),
+        opLiteral(w32(1), Interpretation.Uint),
+        opLiteral(w32(1), Interpretation.Int),
+      ];
+      const base = [numeric[0], numeric[1]];
+
+      // Every mix of Uint and Int
+      for (const a of numeric) {
+        for (const b of numeric) {
+          await expectPackOk({
+            shape: allKindsShape,
+            rule: [ruleNode(0, Operator.Sub, [a, b]), child],
           });
         }
       }
 
-      // adapter ([4]): Literal Raw of 0 or 20 bytes
+      // Invalid counts: 1, 3
+      for (const bad of [base.slice(0, 1), [...base, numeric[2]]]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Sub, bad), child],
+        });
+      }
+
+      // 0 children, 2 children
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Sub, base)],
+      });
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Sub, base), child, child],
+      });
+
+      // Both are Uint or Int word operands (reject Raw, Tuple, Array)
+      for (const idx of [0, 1]) {
+        for (const badOp of [
+          opCapture(1, Interpretation.Raw),
+          opCapture(3, Interpretation.Uint),
+          opCapture(4, Interpretation.Int),
+        ]) {
+          const ops = [...base];
+          ops[idx] = badOp;
+          await expectRuleError({
+            shape: allKindsShape,
+            rule: [ruleNode(0, Operator.Sub, ops), child],
+          });
+        }
+      }
+    });
+
+    it("Abs: 1 Int word operand, 1 child", async () => {
+      const child = ruleNode(0, Operator.GreaterThan, [
+        opLocal(0),
+        opLiteral(w32(1), Interpretation.Uint),
+      ]);
+      const base = [opCapture(1, Interpretation.Int)];
+
+      await expectPackOk({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Abs, base), child],
+      });
+
+      // Invalid counts: 0, 2
+      for (const bad of [[], [...base, ...base]]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Abs, bad), child],
+        });
+      }
+
+      // 0 children, 2 children
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Abs, base)],
+      });
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Abs, base), child, child],
+      });
+
+      // Int word operand (reject Raw, Uint, Tuple, Array)
+      for (const badOp of [
+        opCapture(1, Interpretation.Raw),
+        opCapture(1, Interpretation.Uint),
+        opCapture(3, Interpretation.Int),
+        opCapture(4, Interpretation.Int),
+      ]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Abs, [badOp]), child],
+        });
+      }
+    });
+
+    it("Price: 2 operands, 1 child, 20-byte Literal adapter, byte operand params", async () => {
+      const child = ruleNode(0, Operator.GreaterThan, [
+        opLocal(0),
+        opLiteral(w32(1), Interpretation.Uint),
+      ]);
+      const base = [opLiteral(ADAPTER), opLiteral("0x01")];
+
+      // Valid: literal, empty, and captured params
+      for (const params of [opLiteral("0x01"), opLiteral("0x"), opCapture(2)]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [
+            ruleNode(0, Operator.Price, [opLiteral(ADAPTER), params]),
+            child,
+          ],
+        });
+      }
+
+      // Invalid counts: 1, 3
+      for (const bad of [base.slice(0, 1), [...base, opLiteral("0x")]]) {
+        await expectRuleError({
+          shape: allKindsShape,
+          rule: [ruleNode(0, Operator.Price, bad), child],
+        });
+      }
+
+      // 0 children, 2 children
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Price, base)],
+      });
+      await expectRuleError({
+        shape: allKindsShape,
+        rule: [ruleNode(0, Operator.Price, base), child, child],
+      });
+
+      // adapter ([0]): Literal Raw of 20 bytes
       for (const badAdapter of [
+        opLiteral("0x"),
         opLiteral(`0x${"11".repeat(19)}` as Hex),
         opLiteral(`0x${"11".repeat(21)}` as Hex),
         opLiteral(ADAPTER, Interpretation.Uint),
         opCapture(2),
+        opSource(Source.To),
       ]) {
-        const ops = [...base6];
-        ops[4] = badAdapter;
         await expectRuleError({
           shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
+          rule: [
+            ruleNode(0, Operator.Price, [badAdapter, opLiteral("0x01")]),
+            child,
+          ],
         });
       }
 
-      // params ([5]): byte operand (Raw)
-      const badParams = [...base6];
-      badParams[5] = opLiteral("0x01", Interpretation.Uint);
+      // params ([1]): byte operand (Raw)
       await expectRuleError({
         shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, badParams)],
+        rule: [
+          ruleNode(0, Operator.Price, [
+            opLiteral(ADAPTER),
+            opLiteral("0x01", Interpretation.Uint),
+          ]),
+          child,
+        ],
       });
     });
 
@@ -1694,6 +1876,131 @@ describe("Integrity", () => {
           ruleNode(1, Operator.Equal, [opReturn(255), opLiteral(w32(1))]),
         ],
       });
+    });
+
+    it("enforces Local scoping (one slot per value operator around the rule, never leaking to siblings or its own operands)", async () => {
+      const noCapturesShape: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer)];
+      const one = opLiteral(w32(1), Interpretation.Uint);
+      const reads = (parent: number, index: number) =>
+        ruleNode(parent, Operator.GreaterThan, [opLocal(index), one]);
+
+      // Local at root
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: [reads(0, 0)],
+      });
+
+      // Local in the value operator's own operands
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: [ruleNode(0, Operator.Add, [opLocal(0), one]), reads(0, 0)],
+      });
+
+      // Local does not leak to a sibling of the value operator
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: [
+          ruleNode(0, Operator.And),
+          ruleNode(0, Operator.Add, [one, one]),
+          reads(0, 0),
+          reads(1, 0),
+        ],
+      });
+
+      // One value operator: slot 0 only
+      await expectPackOk({
+        shape: noCapturesShape,
+        rule: [ruleNode(0, Operator.Add, [one, one]), reads(0, 0)],
+      });
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: [ruleNode(0, Operator.Add, [one, one]), reads(0, 1)],
+      });
+
+      // Two nested: the inner one reads slot 0 in its operands, its child
+      // reads slots 0 and 1, and slot 2 is out of scope
+      const nested = (child: FlatRuleNode) => [
+        ruleNode(0, Operator.Add, [one, one]),
+        ruleNode(0, Operator.Mul, [opLocal(0), one]),
+        child,
+      ];
+      await expectPackOk({ shape: noCapturesShape, rule: nested(reads(1, 0)) });
+      await expectPackOk({ shape: noCapturesShape, rule: nested(reads(1, 1)) });
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: nested(reads(1, 2)),
+      });
+      await expectRuleError({
+        shape: noCapturesShape,
+        rule: [
+          ruleNode(0, Operator.Add, [one, one]),
+          ruleNode(0, Operator.Mul, [opLocal(1), one]),
+          reads(1, 0),
+        ],
+      });
+
+      // And, Or and Call pass the scope down unchanged
+      await expectPackOk({
+        shape: noCapturesShape,
+        rule: [
+          ruleNode(0, Operator.Add, [one, one]),
+          ruleNode(0, Operator.And),
+          reads(1, 0),
+          ruleNode(1, Operator.Call, [
+            opLiteral(ADAPTER, Interpretation.Uint),
+            opLiteral(SELECTOR),
+            opLocal(0),
+          ]),
+          ruleNode(3, Operator.Equal, [
+            opReturn(0),
+            opLocal(0, Interpretation.Raw),
+          ]),
+        ],
+      });
+
+      // A Local is a word operand under any Interpretation, and a byte
+      // operand with Raw
+      for (const i of [
+        Interpretation.Raw,
+        Interpretation.Uint,
+        Interpretation.Int,
+      ]) {
+        await expectPackOk({
+          shape: noCapturesShape,
+          rule: [
+            ruleNode(0, Operator.Add, [one, one]),
+            ruleNode(0, Operator.Equal, [opLocal(0, i), opLiteral(w32(1), i)]),
+          ],
+        });
+      }
+      await expectPackOk({
+        shape: noCapturesShape,
+        rule: [
+          ruleNode(0, Operator.Add, [one, one]),
+          ruleNode(0, Operator.WithinAllowance, [
+            opLocal(0, Interpretation.Raw),
+            opLocal(0),
+          ]),
+        ],
+      });
+
+      // It is not Calldata: no Some, Every or Slice over it
+      for (const op of [Operator.Some, Operator.Every, Operator.Slice]) {
+        await expectRuleError({
+          shape: noCapturesShape,
+          rule: [
+            ruleNode(0, Operator.Add, [one, one]),
+            ruleNode(
+              0,
+              op,
+              op === Operator.Slice
+                ? [opLocal(0, Interpretation.Raw), one]
+                : [opLocal(0, Interpretation.Raw)],
+            ),
+            reads(1, 0),
+          ],
+        });
+      }
     });
 
     it("scopes a Length operand like a Calldata one (shape index, Array elements), but not by Slice", async () => {

@@ -7,7 +7,6 @@ pragma solidity >=0.8.28 <0.9.0;
 import {Captures, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
 import {Operand} from "../packed/Operand.sol";
-import {Units} from "./Units.sol";
 
 /**
  * @title WithinRatio
@@ -17,25 +16,21 @@ import {Units} from "./Units.sol";
  * @dev Bounds are inclusive and expressed in basis points (`10,000 = 100%`).
  *      A zero bound disables that side of the check.
  *
- *      Amounts can be scaled to a common decimal precision and then
- *      optionally priced using `IPricing` adapters.
+ *      Both amounts must be in the same unit. Amounts that differ in
+ *      decimals or need pricing are converted first by value operators
+ *      (`Mul`, `Price`) around this rule.
  *
  *      Operand layout:
- *                                              (optional)               (optional)              (optional)
- *      [ ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams ]
- *        └──────────── 4 ───────────┘
- *        └───────────────────────── 6 ─────────────────────────┘
- *        └───────────────────────────────────── 8 ─────────────────────────────────────┘
- *        └───────────────────────────────────────────────── 10 ────────────────────────────────────────────────┘
+ *
+ *      [ ref, rel, minRatio, maxRatio ]
  */
 library WithinRatio {
     uint256 private constant BPS = 10_000;
 
     function evaluate(
         Operand operands,
-        uint256 operandCount,
         Captures memory captures
-    ) internal view returns (Status status) {
+    ) internal pure returns (Status) {
         (bool ok, uint256 referenceAmount) = OperandValue.asUint(
             operands, // .atIndex(0)
             captures
@@ -56,15 +51,6 @@ library WithinRatio {
         uint256 maxRatio;
         (ok, maxRatio) = OperandValue.asUint(operands.atIndex(3), captures);
         if (!ok) return Status.Malformed;
-
-        (status, referenceAmount, relativeAmount) = Units.align(
-            referenceAmount,
-            relativeAmount,
-            operands.advance(4),
-            operandCount - 4,
-            captures
-        );
-        if (status != Status.Ok) return status;
 
         if (referenceAmount == 0) return Status.RatioZeroReference;
 

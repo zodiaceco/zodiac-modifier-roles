@@ -21,6 +21,13 @@ export enum Operator {
   // Leaves View
   WithinRatio,
   WithinAllowance,
+  // Values
+  Add,
+  Sub,
+  Mul,
+  DivUp,
+  Abs,
+  Price,
 }
 
 export enum Source {
@@ -32,6 +39,7 @@ export enum Source {
   From,
   To,
   Value,
+  Local,
 }
 
 export enum Interpretation {
@@ -40,10 +48,14 @@ export enum Interpretation {
   Int,
 }
 
+/** The value a value operator binds for its child. */
+export type Local = { readonly __local: true };
+
 export type Operand =
   | { source: Source.Calldata; i: Interpretation; capture: Capture }
   | { source: Source.Length; i: Interpretation; capture: Capture }
   | { source: Source.ReturnData; i: Interpretation; index: number }
+  | { source: Source.Local; i: Interpretation; local: Local }
   | { source: Source.Literal; i: Interpretation; literal: Hex }
   | { source: Source.From; i: Interpretation }
   | { source: Source.To; i: Interpretation }
@@ -82,6 +94,8 @@ export type Rule = {
   operator: Operator;
   operands?: Operand[];
   children?: Rule[];
+  /** Set on a value operator: the handle its child reads the result through. */
+  binds?: Local;
 };
 
 const isCapture = (v: unknown): v is Capture =>
@@ -291,11 +305,94 @@ export const bitmask = (
   operands: [raw(value), raw(mask), raw(expected)],
 });
 
+/*//////////////////////////////////////////////////////////////
+                            VALUE OPERATORS
+//////////////////////////////////////////////////////////////*/
+
+/** Builds the child of a value operator from the value it binds. */
+export type Body = (result: Operand) => Rule;
+
+const bind = (
+  operator: Operator,
+  operands: Operand[],
+  body: Body,
+  i: Interpretation = Interpretation.Uint,
+): Rule => {
+  const local: Local = { __local: true };
+  const result: Operand = { source: Source.Local, i, local };
+  return { operator, operands, binds: local, children: [body(result)] };
+};
+
+/** Binds `a + b`. */
+export const add = (a: OperandInput, b: OperandInput, body: Body): Rule =>
+  bind(Operator.Add, [uint(a), uint(b)], body);
+
+/**
+ * Binds `a - b`, failing as `ValueOutOfRange` when the result does not fit.
+ * Operands are unsigned unless wrapped with `int()` (or negative numbers).
+ * The result is signed when both are, and unsigned otherwise.
+ */
+export const sub = (a: OperandInput, b: OperandInput, body: Body): Rule => {
+  const operands = [toOrderOperand(a), toOrderOperand(b)];
+  const signed = operands.every(({ i }) => i === Interpretation.Int);
+  return bind(
+    Operator.Sub,
+    operands,
+    body,
+    signed ? Interpretation.Int : Interpretation.Uint,
+  );
+};
+
+/** Binds `a × b`. */
+export const mul = (a: OperandInput, b: OperandInput, body: Body): Rule =>
+  bind(Operator.Mul, [uint(a), uint(b)], body);
+
+/** Binds `⌈a / b⌉`. */
+export const divUp = (a: OperandInput, b: OperandInput, body: Body): Rule =>
+  bind(Operator.DivUp, [uint(a), uint(b)], body);
+
+/** Binds `|value|` of a signed integer. */
+export const abs = (value: OperandInput, body: Body): Rule =>
+  bind(Operator.Abs, [int(value)], body);
+
+/** Binds the 18-decimal price `IPricing(adapter).getPrice(params)`. */
+export const price = (
+  adapter: Address,
+  params: OperandInput,
+  body: Body,
+): Rule => bind(Operator.Price, [raw(adapter), raw(params)], body);
+
+/*//////////////////////////////////////////////////////////////
+                         RATIOS AND ALLOWANCES
+//////////////////////////////////////////////////////////////*/
+
+const ONE = 10n ** 18n;
+
+/** `10 ** (to - from)`, or `1` when `from` already has as many decimals. */
+const scaleUp = (from: number, to: number): bigint =>
+  10n ** BigInt(Math.max(to - from, 0));
+
+type Pricing = { adapter?: Address; params?: OperandInput };
+
+/** Binds `amount × factor × price`, with no rule for a step that changes nothing. */
+const convert = (
+  amount: OperandInput,
+  factor: bigint,
+  { adapter, params = "0x" }: Pricing,
+  body: (result: OperandInput) => Rule,
+): Rule => {
+  const priced = (scaled: OperandInput) =>
+    adapter === undefined
+      ? body(scaled)
+      : price(adapter, params, (p) => mul(scaled, p, body));
+  return factor === 1n ? priced(amount) : mul(amount, factor, priced);
+};
+
 export type WithinRatioOptions = {
   minBps?: OperandInput;
   maxBps?: OperandInput;
-  refDecimals?: OperandInput;
-  relDecimals?: OperandInput;
+  refDecimals?: number;
+  relDecimals?: number;
   refAdapter?: Address;
   refParams?: OperandInput;
   relAdapter?: Address;
@@ -303,119 +400,80 @@ export type WithinRatioOptions = {
 };
 
 /**
- * Checks that `rel` is within `[minBps, maxBps]` basis points of `ref`, with
- * optional decimal scaling (6 operands) and `IPricing` adapters (8 or 10
- * operands).
+ * Checks that `rel` is within `[minBps, maxBps]` basis points of `ref`.
+ *
+ * `WithinRatio` compares two amounts in the same unit. With decimals or
+ * `IPricing` adapters, `Mul` and `Price` rules around it convert them first:
+ * the side with fewer decimals is scaled up to the other, then each side is
+ * multiplied by its 18-decimal price (`1e18` for a side with no adapter).
  */
 export const withinRatio = (
   ref: OperandInput,
   rel: OperandInput,
   options: WithinRatioOptions,
 ): Rule => {
-  const base: Operand[] = [
-    uint(ref),
-    uint(rel),
-    uint(options.minBps ?? 0),
-    uint(options.maxBps ?? 0),
-  ];
+  const { refDecimals = 0, relDecimals = 0, refAdapter, relAdapter } = options;
+  const priced = refAdapter !== undefined || relAdapter !== undefined;
+  const unpriced = priced ? ONE : 1n;
 
-  const hasRelPricing =
-    options.relAdapter !== undefined || options.relParams !== undefined;
-  const hasRefPricing =
-    options.refAdapter !== undefined || options.refParams !== undefined;
-
-  if (hasRelPricing) {
-    return {
-      operator: Operator.WithinRatio,
-      operands: [
-        ...base,
-        uint(options.refDecimals ?? 0),
-        uint(options.relDecimals ?? 0),
-        raw(options.refAdapter ?? "0x"),
-        raw(options.refParams ?? "0x"),
-        raw(options.relAdapter ?? "0x"),
-        raw(options.relParams ?? "0x"),
-      ],
-    };
-  }
-
-  if (hasRefPricing) {
-    return {
-      operator: Operator.WithinRatio,
-      operands: [
-        ...base,
-        uint(options.refDecimals ?? 0),
-        uint(options.relDecimals ?? 0),
-        raw(options.refAdapter ?? "0x"),
-        raw(options.refParams ?? "0x"),
-      ],
-    };
-  }
-
-  if (options.refDecimals !== undefined || options.relDecimals !== undefined) {
-    return {
-      operator: Operator.WithinRatio,
-      operands: [
-        ...base,
-        uint(options.refDecimals ?? 0),
-        uint(options.relDecimals ?? 0),
-      ],
-    };
-  }
-
-  return { operator: Operator.WithinRatio, operands: base };
+  return convert(
+    ref,
+    scaleUp(refDecimals, relDecimals) * (refAdapter ? 1n : unpriced),
+    { adapter: refAdapter, params: options.refParams },
+    (reference) =>
+      convert(
+        rel,
+        scaleUp(relDecimals, refDecimals) * (relAdapter ? 1n : unpriced),
+        { adapter: relAdapter, params: options.relParams },
+        (relative) => ({
+          operator: Operator.WithinRatio,
+          operands: [
+            uint(reference),
+            uint(relative),
+            uint(options.minBps ?? 0),
+            uint(options.maxBps ?? 0),
+          ],
+        }),
+      ),
+  );
 };
 
 export type WithinAllowanceOptions = {
-  balanceDecimals?: OperandInput;
-  inputDecimals?: OperandInput;
+  balanceDecimals?: number;
+  inputDecimals?: number;
   adapter?: Address;
   params?: OperandInput;
 };
 
 /**
  * Checks that `amount` fits within the allowance at `allowanceKey` and
- * consumes it, with optional decimal scaling (4 operands) and an `IPricing`
- * adapter (6 operands).
+ * consumes it.
+ *
+ * `WithinAllowance` takes an amount in the unit of the balance. With decimals
+ * or an `IPricing` adapter, `Mul`, `Price` and `DivUp` rules around it
+ * convert the amount first, rounding up once at the end.
  */
 export const withinAllowance = (
   allowanceKey: OperandInput,
   amount: OperandInput,
   options: WithinAllowanceOptions = {},
 ): Rule => {
-  const base: Operand[] = [raw(allowanceKey), uint(amount)];
+  const { balanceDecimals = 0, inputDecimals = 0, adapter, params } = options;
+  const divisor =
+    scaleUp(balanceDecimals, inputDecimals) * (adapter ? ONE : 1n);
 
-  const hasPricing =
-    options.adapter !== undefined || options.params !== undefined;
+  const consume = (spent: OperandInput): Rule => ({
+    operator: Operator.WithinAllowance,
+    operands: [raw(allowanceKey), uint(spent)],
+  });
 
-  if (hasPricing) {
-    return {
-      operator: Operator.WithinAllowance,
-      operands: [
-        ...base,
-        uint(options.inputDecimals ?? 0),
-        uint(options.balanceDecimals ?? 0),
-        raw(options.adapter ?? "0x"),
-        raw(options.params ?? "0x"),
-      ],
-    };
-  }
-
-  if (
-    options.balanceDecimals !== undefined ||
-    options.inputDecimals !== undefined
-  ) {
-    return {
-      operator: Operator.WithinAllowance,
-      operands: [
-        ...base,
-        uint(options.inputDecimals ?? 0),
-        uint(options.balanceDecimals ?? 0),
-      ],
-    };
-  }
-
-  return { operator: Operator.WithinAllowance, operands: base };
+  return convert(
+    amount,
+    scaleUp(inputDecimals, balanceDecimals),
+    { adapter, params },
+    (spent) =>
+      divisor === 1n ? consume(spent) : divUp(spent, divisor, consume),
+  );
 };
 
 const toCallTarget = (v: OperandInput): Operand => {

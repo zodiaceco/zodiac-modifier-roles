@@ -32,7 +32,14 @@ enum Operator {
     Call,
     // Leaves View
     WithinRatio,
-    WithinAllowance
+    WithinAllowance,
+    // Values (kept last: `Engine` dispatches on `>= Add`)
+    Add,
+    Sub,
+    Mul,
+    DivUp,
+    Abs,
+    Price
 }
 
 /**
@@ -44,9 +51,13 @@ enum Operator {
  *      Slice           Calldata, start [, end]     1 check (narrows pointer in place)
  *      Call            target, data | sel, args..  1 check (with returnData in scope)
  *      Bitmask         value, mask, expected       none
- *      WithinRatio     4, 6, 8, or 10 operands     none
- *      WithinAllowance 2, 4, or 6 operands         none
+ *      WithinRatio     ref, rel, min, max          none
+ *      WithinAllowance allowanceKey, amount        none
  *      Comparisons     2 values                    none
+ *      Add, Sub,       a, b                        1 check (with the result in scope)
+ *      Mul, DivUp
+ *      Abs             value                       1 check (with the result in scope)
+ *      Price           adapter, params             1 check (with the price in scope)
  */
 
 /**
@@ -65,6 +76,10 @@ enum Operator {
  *        From        `avatar()` of the Roles Core
  *        To          destination `to` of the call
  *        Value       `msg.value` of the call
+ *
+ *      Bound (7):
+ *        Local       `locals[index]`: the 32-byte word bound by a value
+ *                    operator around the rule, counted from the outermost
  */
 enum Source {
     // Indexed (0..2)
@@ -76,7 +91,9 @@ enum Source {
     // Context (4..6)
     From,
     To,
-    Value
+    Value,
+    // Bound (7)
+    Local
 }
 
 /**
@@ -102,10 +119,12 @@ struct Context {
 }
 
 /// @dev Operand values in scope during evaluation (calldata locations,
-///      enclosing `Call` return data, literals, and call context).
+///      enclosing `Call` return data, values bound by the enclosing value
+///      operators, literals, and call context).
 struct Captures {
     Location locations;
     bytes32[] returnData;
+    bytes32[] locals;
     Literal literals;
     bytes32 from;
     bytes32 to;
@@ -148,7 +167,11 @@ enum Status {
     /// `Call` staticcall reverted.
     CallReverted,
     /// `Call` returned no data, or data that is not whole 32-byte words.
-    CallInvalidResult
+    CallInvalidResult,
+    /// The result of an `Add`, `Sub`, or `Mul` does not fit its type.
+    ValueOutOfRange,
+    /// The divisor of a `DivUp` is zero.
+    DivisionByZero
 }
 
 /// The shape violates structural rules (see `Condition`).

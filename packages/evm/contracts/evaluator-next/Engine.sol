@@ -7,7 +7,9 @@ pragma solidity >=0.8.28 <0.9.0;
 import {Consumption} from "../IEvaluator.sol";
 import {AbiScanner} from "./AbiScanner.sol";
 import {OperandValue} from "./OperandValue.sol";
+import {Arithmetic} from "./operators/Arithmetic.sol";
 import {Call} from "./operators/Call.sol";
+import {Price} from "./operators/Price.sol";
 import {Slice} from "./operators/Slice.sol";
 import {WithinAllowance} from "./operators/WithinAllowance.sol";
 import {WithinRatio} from "./operators/WithinRatio.sol";
@@ -73,10 +75,14 @@ library Engine {
             return _call(rule, ctx);
         }
 
-        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+        if (operator >= Operator.Add) {
+            return _bind(rule, operator, ctx);
+        }
+
+        (Operand operands, ) = rule.operands(ctx.operands);
 
         if (operator == Operator.WithinAllowance) {
-            return WithinAllowance.evaluate(operands, operandCount, ctx);
+            return WithinAllowance.evaluate(operands, ctx);
         }
 
         if (operator == Operator.Bitmask) {
@@ -84,7 +90,7 @@ library Engine {
         }
 
         if (operator == Operator.WithinRatio) {
-            return WithinRatio.evaluate(operands, operandCount, ctx.captures);
+            return WithinRatio.evaluate(operands, ctx.captures);
         }
 
         return _compare(operator, operands, ctx.captures);
@@ -195,6 +201,51 @@ library Engine {
         status = _evaluate(rule.firstChild(), ctx);
         captures.returnData = prev;
         return status;
+    }
+
+    /**
+     * @dev Computes the value of an `Add`, `Sub`, `Mul`, `DivUp`, `Abs`,
+     *      or `Price` rule, evaluates the child with it in scope as the next
+     *      `Local`, and takes it out of scope afterwards.
+     */
+    function _bind(
+        Rule rule,
+        Operator operator,
+        Context memory ctx
+    ) private view returns (Status status) {
+        (Operand operands, ) = rule.operands(ctx.operands);
+        Captures memory captures = ctx.captures;
+
+        bytes32 value;
+        if (operator == Operator.Price) {
+            (status, value) = Price.read(operands, captures);
+        } else {
+            (status, value) = Arithmetic.compute(operator, operands, captures);
+        }
+        if (status != Status.Ok) return status;
+
+        bytes32[] memory prev = captures.locals;
+        captures.locals = _append(prev, value);
+        status = _evaluate(rule.firstChild(), ctx);
+        captures.locals = prev;
+    }
+
+    /// @dev Copy of `list` with `value` appended. `list` is left as it is,
+    ///      so the rules outside the child keep reading the shorter one.
+    function _append(
+        bytes32[] memory list,
+        bytes32 value
+    ) private pure returns (bytes32[] memory copy) {
+        assembly {
+            let length := mload(list)
+            // Length word and elements
+            let size := shl(5, add(length, 1))
+            copy := mload(0x40)
+            mstore(0x40, add(copy, add(size, 0x20)))
+            mcopy(copy, list, size)
+            mstore(copy, add(length, 1))
+            mstore(add(copy, size), value)
+        }
     }
 
     /**

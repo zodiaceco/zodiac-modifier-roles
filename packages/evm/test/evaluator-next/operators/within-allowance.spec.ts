@@ -53,7 +53,7 @@ describe("Operator - WithinAllowance", () => {
     await connection.close();
   });
 
-  describe("balance check (2 operands)", () => {
+  describe("balance check", () => {
     it("passes at and below the balance, AllowanceExceeded above", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 42n]);
@@ -372,7 +372,7 @@ describe("Operator - WithinAllowance", () => {
     });
   });
 
-  describe("decimal scaling (4 operands)", () => {
+  describe("decimal scaling (Mul and DivUp around it)", () => {
     it("scales up when the balance has more decimals than the input", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n * 10n ** 18n, 1n]);
@@ -472,7 +472,7 @@ describe("Operator - WithinAllowance", () => {
     });
   });
 
-  describe("price adapters (6 operands)", () => {
+  describe("price adapters (Price, Mul and DivUp around it)", () => {
     it("converts the amount at the adapter price", async () => {
       const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
       const key = nextKey();
@@ -580,29 +580,15 @@ describe("Operator - WithinAllowance", () => {
       );
     });
 
-    it("an empty adapter and the zero address both mean a price of one", async () => {
+    it("the zero address is not an adapter: PricingAdapterNotAContract", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 1n]);
 
-      // Empty adapter ("0x") via 6-operand rule with params set
-      const emptyCfg = await oneWord(key, {
-        balanceDecimals: 6,
-        inputDecimals: 6,
-        params: "0x",
-      });
-      const emptyRes = await evaluateResult(emptyCfg, call(FN_ONE, [500n]));
-      assert.equal(emptyRes.status, Status.Ok);
-      assert.equal(emptyRes.consumptions[0].consumed, 500n);
-
-      // Zero address adapter
-      const zeroCfg = await oneWord(key, {
-        balanceDecimals: 6,
-        inputDecimals: 6,
-        adapter: zeroAddress,
-      });
-      const zeroRes = await evaluateResult(zeroCfg, call(FN_ONE, [500n]));
-      assert.equal(zeroRes.status, Status.Ok);
-      assert.equal(zeroRes.consumptions[0].consumed, 500n);
+      const cfg = await oneWord(key, { adapter: zeroAddress });
+      assert.equal(
+        await evaluate(cfg, call(FN_ONE, [500n])),
+        Status.PricingAdapterNotAContract,
+      );
     });
 
     it("forwards params to getPrice (literal, capture, empty)", async () => {
@@ -731,7 +717,7 @@ describe("Operator - WithinAllowance", () => {
       }
     });
 
-    it("an uncaptured key, amount or params operand is Malformed (including params with an empty adapter)", async () => {
+    it("an uncaptured key, amount or params operand is Malformed", async () => {
       const onePrice = await viem.deployContract("MockPricing", [10n ** 18n]);
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 1n]);
@@ -747,20 +733,9 @@ describe("Operator - WithinAllowance", () => {
         ["key", withinAllowance(missed, present)],
         ["amount", withinAllowance(key, missed)],
         [
-          "params (with adapter)",
+          "params",
           withinAllowance(key, present, {
             adapter: onePrice.address,
-            params: missed,
-          }),
-        ],
-        [
-          "params (empty adapter)",
-          withinAllowance(key, present, { params: missed }),
-        ],
-        [
-          "params (zeroAddress adapter)",
-          withinAllowance(key, present, {
-            adapter: zeroAddress,
             params: missed,
           }),
         ],
@@ -805,7 +780,7 @@ describe("Operator - WithinAllowance", () => {
   });
 
   describe("overflow", () => {
-    it("reverts in decimal scaling", async () => {
+    it("ValueOutOfRange in decimal scaling", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, maxUint128, 1n]);
 
@@ -814,13 +789,13 @@ describe("Operator - WithinAllowance", () => {
         balanceDecimals: 20,
         inputDecimals: 0,
       });
-      await viem.assertions.revertWithPanic(
-        evaluate(scaleUp, call(FN_ONE, [maxUint256 / 10n ** 10n])),
-        0x11,
+      assert.equal(
+        await evaluate(scaleUp, call(FN_ONE, [maxUint256 / 10n ** 10n])),
+        Status.ValueOutOfRange,
       );
     });
 
-    it("reverts in amount × price", async () => {
+    it("ValueOutOfRange in amount × price", async () => {
       const doublePrice = await viem.deployContract("MockPricing", [
         2n * 10n ** 18n,
       ]);
@@ -828,13 +803,13 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, maxUint128, 1n]);
 
       const cfg = await oneWord(key, { adapter: doublePrice.address });
-      await viem.assertions.revertWithPanic(
-        evaluate(cfg, call(FN_ONE, [maxUint256 / 10n ** 18n + 1n])),
-        0x11,
+      assert.equal(
+        await evaluate(cfg, call(FN_ONE, [maxUint256 / 10n ** 18n + 1n])),
+        Status.ValueOutOfRange,
       );
     });
 
-    it("reverts the whole evaluation inside an Or with a passing sibling", async () => {
+    it("inside an Or, an amount that does not fit lets a passing sibling win", async () => {
       const doublePrice = await viem.deployContract("MockPricing", [
         2n * 10n ** 18n,
       ]);
@@ -851,9 +826,14 @@ describe("Operator - WithinAllowance", () => {
         ),
       });
 
-      await viem.assertions.revertWithPanic(
-        evaluate(cfg, call(FN_TWO, [maxUint256 / 10n ** 18n + 1n, 1n])),
-        0x11,
+      const overflowing = maxUint256 / 10n ** 18n + 1n;
+      assert.equal(
+        await evaluate(cfg, call(FN_TWO, [overflowing, 1n])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(cfg, call(FN_TWO, [overflowing, 0n])),
+        Status.OrViolation,
       );
     });
   });

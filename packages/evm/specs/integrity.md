@@ -48,16 +48,19 @@ byte operand with `Raw`.
 
 ## 4. Operators (`Rule`)
 
-| Operator                           | Operands               | Children |
-| ---------------------------------- | ---------------------- | -------- |
-| `And`, `Or`                        | none                   | `1+`     |
-| `Some`, `Every`                    | `1+`                   | `1`      |
-| `Slice`                            | `2` or `3`             | `1`      |
-| `Equal`, `GreaterThan`, `LessThan` | `2`                    | none     |
-| `Bitmask`                          | `3`                    | none     |
-| `WithinRatio`                      | `4`, `6`, `8`, or `10` | none     |
-| `WithinAllowance`                  | `2`, `4`, or `6`       | none     |
-| `Call`                             | `2+`                   | `1`      |
+| Operator                           | Operands   | Children |
+| ---------------------------------- | ---------- | -------- |
+| `And`, `Or`                        | none       | `1+`     |
+| `Some`, `Every`                    | `1+`       | `1`      |
+| `Slice`                            | `2` or `3` | `1`      |
+| `Equal`, `GreaterThan`, `LessThan` | `2`        | none     |
+| `Bitmask`                          | `3`        | none     |
+| `WithinRatio`                      | `4`        | none     |
+| `WithinAllowance`                  | `2`        | none     |
+| `Call`                             | `2+`       | `1`      |
+| `Add`, `Sub`, `Mul`, `DivUp`       | `2`        | `1`      |
+| `Abs`                              | `1`        | `1`      |
+| `Price`                            | `2`        | `1`      |
 
 - **`Some`, `Every`:** each operand is a `Calldata` operand (`Raw`) of an `Array` shape.
 - **`Slice` (`[target, start]` or `[target, start, end]`):**
@@ -71,33 +74,40 @@ byte operand with `Raw`.
   - With `Raw` (`Equal`), both are byte operands; with `Uint` or `Int`, both
     are word operands.
 - **`Bitmask` (`[value, mask, expected]`):** all 3 are byte operands.
-- **`WithinRatio` (`[ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams]`):**
-  - `ref`, `rel`, `minRatio`, `maxRatio`, and optional `refDecimals`,
-    `relDecimals` are word operands with `Uint`.
+- **`WithinRatio` (`[ref, rel, minRatio, maxRatio]`):**
+  - All 4 are word operands with `Uint`.
   - A bound of `0` is disabled. When `minRatio` and `maxRatio` are both
     `Literal`, at least one is non-zero.
-  - `refAdapter` and `relAdapter` are `Literal` (`Raw`) of `0` or `20` bytes.
-  - `refParams` and `relParams` are byte operands.
-- **`WithinAllowance` (`[allowanceKey, amount | inputDecimals, balanceDecimals | adapter, params]`):**
+- **`WithinAllowance` (`[allowanceKey, amount]`):**
   - `allowanceKey` is a word operand with `Raw`.
-  - `amount` and optional `inputDecimals`, `balanceDecimals` are word operands
-    with `Uint`.
-  - `adapter` is a `Literal` (`Raw`) of `0` or `20` bytes.
-  - `params` is a byte operand.
+  - `amount` is a word operand with `Uint`.
 - **`Call`:**
   - `target` (`operands[0]`) is a word operand with `Uint` or `Raw`.
   - `2` operands (`[target, callData]`): `callData` is a byte operand.
   - `3+` operands (`[target, selector, arg0, ...]`): `selector` is a `4`-byte
     `Literal` (`Raw`); each `arg` is either a byte operand (`Raw`, dynamic
     `bytes`) or a word operand (`Uint` or `Int`, static word).
+- **`Add`, `Mul`, `DivUp` (`[a, b]`):**
+  - `a` and `b` are word operands with `Uint`.
+  - When the `b` of a `DivUp` is a `Literal`, it is non-zero.
+- **`Sub` (`[a, b]`):** `a` and `b` are word operands with `Uint` or `Int`,
+  in any mix.
+- **`Abs` (`[value]`):** `value` is a word operand with `Int`.
+- **`Price` (`[adapter, params]`):**
+  - `adapter` is a `Literal` (`Raw`) of `20` bytes.
+  - `params` is a byte operand.
+
+`Add`, `Sub`, `Mul`, `DivUp`, `Abs`, and `Price` are the value operators:
+each computes one `32`-byte word and binds it for its child (§5).
 
 ## 5. Scope
 
 Scope flows down the rule tree. The root receives the top-level scope: nothing
-iterated, nothing sliced, no return data. A node's operands are checked in the
-scope the node receives. `Some`, `Every`, `Slice`, and `Call` then extend that
-scope for their child (`children[0]`) and the whole subtree below it. `And` and
-`Or` pass their scope to every child unchanged.
+iterated, nothing sliced, no return data, no locals. A node's operands are
+checked in the scope the node receives. `Some`, `Every`, `Slice`, `Call`, and
+the value operators then extend that scope for their child (`children[0]`) and
+the whole subtree below it. `And` and `Or` pass their scope to every child
+unchanged.
 
 - **Shape index.** The `index` of every `Calldata` and `Length` operand is the
   position of a shape in `shapes`. Any shape can be read, the root included.
@@ -112,6 +122,10 @@ scope for their child (`children[0]`) and the whole subtree below it. `And` and
 - **Return data.** `ReturnData` operands are only in scope inside a `Call`'s
   child, and read the return of the nearest enclosing `Call`. Their `index` is
   a zero-based word index into that return, not a position in `shapes`.
+- **Locals.** Each value operator binds one local for its child. A `Local`
+  operand reads the local of a value operator around its node: its `index`
+  counts those value operators from the outermost (`0`), and is below their
+  number. A value operator's own operands cannot read the local it binds.
 
 ## 6. Left to evaluation
 
@@ -125,3 +139,12 @@ when the operand is a `Literal`. `pack` accepts them and evaluation reports
   length.
 - **Return index.** A `ReturnData` index is below the number of words the
   `Call` returned.
+
+The value operators leave these to evaluation too, each with its own status:
+
+- **Value ranges.** The result of an `Add` or a `Mul` fits `uint256`. The
+  result of a `Sub` is not below zero and fits `uint256` when either operand
+  is `Uint`, and fits `int256` when both are `Int`. Evaluation reports
+  `Status.ValueOutOfRange` otherwise.
+- **Divisor.** The `b` of a `DivUp` that is not a `Literal` is non-zero.
+  Evaluation reports `Status.DivisionByZero` otherwise.

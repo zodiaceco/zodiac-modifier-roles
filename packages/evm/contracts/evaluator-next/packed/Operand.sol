@@ -27,6 +27,7 @@ using OperandLib for Operand global;
  *        - `Calldata`, `Length`   shape index
  *        - `Literal`              byte offset in the literals section
  *        - `ReturnData`           word index
+ *        - `Local`                slot index
  *        - `From`, `To`, `Value`  (unused)
  */
 library OperandLib {

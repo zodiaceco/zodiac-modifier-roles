@@ -54,6 +54,10 @@ library OperandValue {
                     : (false, bytes(""));
         }
 
+        if (src == Source.Local) {
+            return (true, abi.encode(captures.locals[operand.indexOrOffset()]));
+        }
+
         if (src == Source.From) return (true, abi.encode(captures.from));
         if (src == Source.To) return (true, abi.encode(captures.to));
         // Source.Value
@@ -114,6 +118,8 @@ library OperandValue {
             }
 
             (head, length) = (captures.returnData[i], 32);
+        } else if (src == Source.Local) {
+            (head, length) = (captures.locals[operand.indexOrOffset()], 32);
         } else if (src == Source.From) {
             (head, length) = (captures.from, 32);
         } else if (src == Source.To) {

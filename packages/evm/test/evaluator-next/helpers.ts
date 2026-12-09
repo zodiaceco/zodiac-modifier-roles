@@ -11,7 +11,7 @@ import {
 import type { Abi, AbiFunction, Address, Hex } from "viem";
 
 import type { Connection } from "../network.ts";
-import { Source, type Rule } from "./rule.ts";
+import { Source, type Local, type Rule } from "./rule.ts";
 import type { AbiShape, Capture } from "./shape.ts";
 
 /*//////////////////////////////////////////////////////////////
@@ -41,6 +41,8 @@ export enum Status {
   CallNotAContract,
   CallReverted,
   CallInvalidResult,
+  ValueOutOfRange,
+  DivisionByZero,
 }
 
 export type Consumption = {
@@ -67,8 +69,10 @@ function flatten<T extends { children?: T[] }>(root: T) {
 }
 
 /**
- * The input of `Evaluator.pack`. A capture is sugar: the operands that read
- * it get the index of the shape it is bound to.
+ * The input of `Evaluator.pack`. Captures and locals are sugar: the operands
+ * that read a capture get the index of the shape it is bound to, and the
+ * operands that read a local get the position of the value operator that
+ * binds it among the value operators around the rule.
  */
 export function flattenCondition({ shape, rule }: Condition) {
   const indexes = new Map<Capture, number>();
@@ -87,42 +91,69 @@ export function flattenCondition({ shape, rule }: Condition) {
     };
   });
 
-  const flatRule = flatten(rule).map(({ node, parent }) => ({
-    parent,
-    operator: node.operator,
-    operands: (node.operands ?? []).map((operand) => {
-      if (
-        operand.source === Source.Calldata ||
-        operand.source === Source.Length
-      ) {
-        const index = indexes.get(operand.capture);
-        if (index === undefined) {
-          throw new Error("Rule references a capture not bound in shape");
+  const flatRules = flatten(rule);
+  // Locals in scope at each rule, outermost first
+  const scopes: Local[][] = [];
+
+  const flatRule = flatRules.map(({ node, parent }, position) => {
+    const outer = position > 0 ? flatRules[parent].node : undefined;
+    const scope = [
+      ...(scopes[parent] ?? []),
+      ...(outer?.binds ? [outer.binds] : []),
+    ];
+    scopes.push(scope);
+
+    return {
+      parent,
+      operator: node.operator,
+      operands: (node.operands ?? []).map((operand) => {
+        if (
+          operand.source === Source.Calldata ||
+          operand.source === Source.Length
+        ) {
+          const index = indexes.get(operand.capture);
+          if (index === undefined) {
+            throw new Error("Rule references a capture not bound in shape");
+          }
+          return {
+            source: operand.source,
+            i: operand.i,
+            index,
+            literal: "0x" as Hex,
+          };
+        }
+        if (operand.source === Source.ReturnData) {
+          return {
+            source: Source.ReturnData,
+            i: operand.i,
+            index: operand.index,
+            literal: "0x" as Hex,
+          };
+        }
+        if (operand.source === Source.Local) {
+          const index = scope.indexOf(operand.local);
+          if (index === -1) {
+            throw new Error(
+              "Rule reads a local outside the rule that binds it",
+            );
+          }
+          return {
+            source: Source.Local,
+            i: operand.i,
+            index,
+            literal: "0x" as Hex,
+          };
         }
         return {
           source: operand.source,
           i: operand.i,
-          index,
-          literal: "0x" as Hex,
+          index: 0,
+          literal:
+            operand.source === Source.Literal ? operand.literal : ("0x" as Hex),
         };
-      }
-      if (operand.source === Source.ReturnData) {
-        return {
-          source: Source.ReturnData,
-          i: operand.i,
-          index: operand.index,
-          literal: "0x" as Hex,
-        };
-      }
-      return {
-        source: operand.source,
-        i: operand.i,
-        index: 0,
-        literal:
-          operand.source === Source.Literal ? operand.literal : ("0x" as Hex),
-      };
-    }),
-  }));
+      }),
+    };
+  });
 
   return { shapes, rule: flatRule };
 }

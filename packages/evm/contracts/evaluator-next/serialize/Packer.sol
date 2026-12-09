@@ -70,6 +70,7 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  * ║ │   • interpretation        4 bits  [19–16] (`uint8(Interpretation)`) │ ║
  * ║ │   • indexOrOffset        16 bits  [15–0] (Calldata, Length: shape;  │ ║
  * ║ │                                           ReturnData: word;         │ ║
+ * ║ │                                           Local: slot;              │ ║
  * ║ │                                           Literal: offset in pool;  │ ║
  * ║ │                                           0 otherwise)              │ ║
  * ║ └─────────────────────────────────────────────────────────────────────┘ ║
@@ -295,7 +296,9 @@ library Packer {
                 if (source == Source.Calldata || source == Source.Length) {
                     indexOrOffset = operand.index;
                     captured[operand.index] = true;
-                } else if (source == Source.ReturnData) {
+                } else if (
+                    source == Source.ReturnData || source == Source.Local
+                ) {
                     indexOrOffset = operand.index;
                 } else if (source == Source.Literal) {
                     indexOrOffset = uint16(literals.length);

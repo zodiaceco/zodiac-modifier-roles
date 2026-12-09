@@ -91,7 +91,7 @@ library Integrity {
 
         // Scope each node hands to its children.
         Scope[] memory scopes = new Scope[](count);
-        Scope memory root = Scope(shapes, 0, 0, false);
+        Scope memory root = Scope(shapes, 0, 0, false, 0);
         uint256 operands;
         uint256 literalOffset;
 
@@ -127,7 +127,8 @@ library Integrity {
             scope.shapes,
             scope.iterated,
             scope.sliced,
-            scope.returnData
+            scope.returnData,
+            scope.locals
         );
 
         _check(n <= type(uint8).max);
@@ -177,15 +178,34 @@ library Integrity {
             // [value, mask, expected]
             _check(children == 0 && _match(ops, "bbb", scope));
         } else if (operator == Operator.WithinRatio) {
-            // [ref, rel, minRatio, maxRatio | refDecimals, relDecimals |
-            //  refAdapter, refParams | relAdapter, relParams]
-            _check(children == 0 && _match(ops, "uuuu|uu|ab|ab", scope));
+            // [ref, rel, minRatio, maxRatio]
+            _check(children == 0 && _match(ops, "uuuu", scope));
             _check(!_isZeroLiteral(ops[2]) || !_isZeroLiteral(ops[3]));
         } else if (operator == Operator.WithinAllowance) {
-            // [allowanceKey, amount | inputDecimals, balanceDecimals |
-            //  adapter, params]
-            _check(children == 0 && _match(ops, "wu|uu|ab", scope));
+            // [allowanceKey, amount]
+            _check(children == 0 && _match(ops, "wu", scope));
             _check(ops[0].i == Interpretation.Raw);
+        } else if (
+            operator == Operator.Add ||
+            operator == Operator.Mul ||
+            operator == Operator.DivUp
+        ) {
+            // [a, b]
+            _check(children == 1 && _match(ops, "uu", scope));
+            _check(operator != Operator.DivUp || !_isZeroLiteral(ops[1]));
+            ++next.locals;
+        } else if (operator == Operator.Sub) {
+            // [a, b]
+            _check(children == 1 && _match(ops, "nn", scope));
+            ++next.locals;
+        } else if (operator == Operator.Abs) {
+            // [value]
+            _check(children == 1 && _match(ops, "i", scope));
+            ++next.locals;
+        } else if (operator == Operator.Price) {
+            // [adapter, params]
+            _check(children == 1 && _match(ops, "ab", scope));
+            ++next.locals;
         } else {
             revert IllFormedRule();
         }
@@ -214,10 +234,11 @@ library Integrity {
     ///      b  byte operand: `Raw`, and not a sliced `Array`
     ///      w  word operand: not a `Tuple` or an `Array`
     ///      u  word operand with `Uint`
+    ///      i  word operand with `Int`
     ///      n  word operand with `Uint` or `Int`
     ///      v  byte operand, or word operand with `Uint` or `Int`
     ///      c  `Calldata` (`Raw`), and not an `Array` being iterated
-    ///      a  pricing adapter: `Literal` (`Raw`) of `0` or `20` bytes
+    ///      a  pricing adapter: `Literal` (`Raw`) of `20` bytes
     function _is(
         Operand memory op,
         bytes1 kind,
@@ -235,23 +256,21 @@ library Integrity {
         if (kind == "b") return isBytes;
         if (kind == "w") return isWord;
         if (kind == "u") return isWord && op.i == Interpretation.Uint;
+        if (kind == "i") return isWord && op.i == Interpretation.Int;
         if (kind == "n") return isWord && !raw;
         if (kind == "v") return raw ? isBytes : isWord;
         if (kind == "c") {
             return isCalldata && raw && scope.iterated & shape.bit == 0;
         }
         if (kind == "a") {
-            uint256 length = op.literal.length;
             return
-                op.source == Source.Literal &&
-                raw &&
-                (length == 0 || length == 20);
+                op.source == Source.Literal && raw && op.literal.length == 20;
         }
         return false;
     }
 
     /// @dev §1 literal limit, §3 `Length` target, and §5 shape index,
-    ///      array-element scoping, and `ReturnData` scoping.
+    ///      array-element scoping, `ReturnData` scoping, and `Local` scoping.
     function _inScope(
         Operand memory op,
         Scope memory scope
@@ -271,6 +290,7 @@ library Integrity {
             return op.literal.length <= type(uint16).max;
         }
         if (op.source == Source.ReturnData) return scope.returnData;
+        if (op.source == Source.Local) return op.index < scope.locals;
         return true;
     }
 
@@ -321,5 +341,7 @@ library Integrity {
         uint256 sliced;
         /// True inside a `Call`'s child subtree.
         bool returnData;
+        /// Number of value operators around the node.
+        uint256 locals;
     }
 }

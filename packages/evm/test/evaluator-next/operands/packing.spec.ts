@@ -15,12 +15,14 @@ import {
   Interpretation,
   Operator,
   Source,
+  add,
   and,
   eq,
   from,
   gt,
   int,
   len,
+  mul,
   ret,
   slice,
   some,
@@ -488,6 +490,29 @@ describe("Operands - packed form", () => {
     assert.equal(operand(packedLength, 5, 1), "310000");
   });
 
+  it("a Local operand is packed with its slot, counted from the outermost value operator", async () => {
+    // header (8 bytes) | 1 shape (9) | 3 rules (8 each) | operands (3 each)
+    const operand = (packed: Hex, n: number) => {
+      const start = 2 + (8 + 1 * 9 + 3 * 8 + n * 3) * 2;
+      return packed.slice(start, start + 6);
+    };
+
+    // Operands: Add [1, 2], Mul [sum, 3], GreaterThan [product, sum]
+    const packed = await evaluator.read.pack([
+      flattenCondition({
+        shape: buffer(),
+        rule: add(1, 2, (sum) => mul(sum, 3, (product) => gt(product, sum))),
+      }),
+    ]);
+    // Header: version (1), shapeCount (2), ruleCount (2), operandCount (2), flags (1)
+    assert.equal(packed.slice(2, 18), "0100010003000600");
+    // source Local (7), Uint (1), slot 0
+    assert.equal(operand(packed, 2), "710000");
+    // source Local (7), Uint (1), slot 1, then slot 0
+    assert.equal(operand(packed, 4), "710001");
+    assert.equal(operand(packed, 5), "710000");
+  });
+
   it("shapes pack flags, headWords, childCount and childOffset (including nested dynamic tuples)", async () => {
     // header (8B) | shapes (9B each: flags|encoding 1, leadingBytes 2, headWords 2, childCount 2, childOffset 2)
     const shapeEntry = (packed: Hex, shape: number) => {
@@ -862,7 +887,7 @@ describe("Operands - packed form", () => {
     assert.equal(await evaluate(scopeConfig, args(8n)), Status.NotEqual);
   });
 
-  it("WithinRatio with 4, 6, and 10 operands evaluates as written, and rules after it are read at the right offset", async () => {
+  it("WithinRatio alone, scaled, and priced evaluates as written, and rules after it are read at the right offset", async () => {
     const adapter = await viem.deployContract("MockPricingParameterized");
     await adapter.write.setPrice(["0xaa", 2n * 10n ** 18n]);
 
@@ -909,7 +934,7 @@ describe("Operands - packed form", () => {
       ),
       Status.Ok,
     );
-    // Trailing rule fails -> proves offset after 4, 6, and 10 operand WithinRatio rules is right
+    // Trailing rule fails -> proves the offset after the Mul, Price and WithinRatio rules is right
     assert.equal(
       await evaluate(
         scopeConfig,
@@ -917,7 +942,7 @@ describe("Operands - packed form", () => {
       ),
       Status.NotEqual,
     );
-    // 10-operand rule fails when rel exceeds maxBps
+    // The priced rule fails when rel exceeds maxBps
     assert.equal(
       await evaluate(
         scopeConfig,
@@ -927,7 +952,7 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("WithinAllowance with 2, 4, and 6 operands evaluates as written, and rules after it are read at the right offset", async () => {
+  it("WithinAllowance alone, scaled, and priced evaluates as written, and rules after it are read at the right offset", async () => {
     const adapter = await viem.deployContract("MockPricingParameterized");
     await adapter.write.setPrice(["0xbb", 2n * 10n ** 18n]);
 
@@ -974,7 +999,7 @@ describe("Operands - packed form", () => {
       ),
       Status.Ok,
     );
-    // Trailing rule fails -> proves offsets after 2, 4, and 6 operand WithinAllowance rules are right
+    // Trailing rule fails -> proves the offset after the Mul, Price, DivUp and WithinAllowance rules is right
     assert.equal(
       await evaluate(
         scopeConfig,
@@ -982,7 +1007,7 @@ describe("Operands - packed form", () => {
       ),
       Status.NotEqual,
     );
-    // 6-operand rule fails when priced amount exceeds allowance
+    // The priced rule fails when the priced amount exceeds the allowance
     assert.equal(
       await evaluate(
         scopeConfig,
