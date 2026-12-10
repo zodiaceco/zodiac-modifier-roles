@@ -4,7 +4,6 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {ConditionFlat} from "../IEvaluator.sol";
 import "./types/EvaluatorError.sol";
 import "./types/EvaluatorTypes.sol";
 
@@ -649,9 +648,7 @@ library Integrity {
             // An Array read as a whole is described by its element type
             // alone: its first child. Any other child would never be read
             if (
-                encoding == Encoding.Array &&
-                !navigates &&
-                node.childCount != 1
+                encoding == Encoding.Array && !navigates && node.childCount != 1
             ) {
                 revert IEvaluatorError.UnsuitableChildCount(index);
             }
