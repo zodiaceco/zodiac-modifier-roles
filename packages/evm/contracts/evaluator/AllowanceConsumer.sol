@@ -81,20 +81,13 @@ library AllowanceConsumer {
         if (index < consumptions.length) {
             Consumption memory tracked = consumptions[index];
             return (
-                Consumption(
-                    allowanceKey,
-                    tracked.balance,
-                    tracked.consumed,
-                    tracked.timestamp
-                ),
+                Consumption(allowanceKey, tracked.balance, tracked.consumed),
                 index
             );
         }
 
-        (uint128 balance, uint64 timestamp) = IRolesCore(core).accruedAllowance(
-            allowanceKey
-        );
-        return (Consumption(allowanceKey, balance, 0, timestamp), index);
+        (uint128 balance, ) = IRolesCore(core).accruedAllowance(allowanceKey);
+        return (Consumption(allowanceKey, balance, 0), index);
     }
 
     /**

@@ -18,6 +18,7 @@ import {
 import type { Hex } from "viem";
 
 import {
+  assertNotEmitted,
   ConditionViolationStatus,
   Encoding,
   ExecutionOptions,
@@ -93,7 +94,7 @@ describe("Core / Evaluator split", () => {
   }
 
   describe("evaluator configuration & hot-swapping", () => {
-    it("sets the initial evaluator during deployment and emits SetEvaluator", async () => {
+    it("sets the initial evaluator during deployment and emits RolesModSetup without SetEvaluator", async () => {
       const { owner, avatarAddress, evaluatorAddress } =
         await loadFixture(setup);
 
@@ -112,8 +113,21 @@ describe("Core / Evaluator split", () => {
       await viem.assertions.emitWithArgs(
         deploymentTransaction.hash,
         roles,
+        "RolesModSetup",
+        [
+          owner.account.address,
+          owner.account.address,
+          avatarAddress,
+          avatarAddress,
+          evaluatorAddress,
+          await roles.read.VERSION(),
+        ],
+      );
+      await assertNotEmitted(
+        viem,
+        deploymentTransaction.hash,
+        roles,
         "SetEvaluator",
-        [evaluatorAddress],
       );
     });
 
@@ -129,6 +143,40 @@ describe("Core / Evaluator split", () => {
         ) as Promise<any>,
         roles,
         "ZeroAddressNotAllowed",
+      );
+    });
+
+    it("reverts ZeroAddressNotAllowed if avatar or target is address(0)", async () => {
+      const { roles, owner, avatarAddress, evaluatorAddress } =
+        await loadFixture(setup);
+
+      for (const [avatar, target] of [
+        [zeroAddress, avatarAddress],
+        [avatarAddress, zeroAddress],
+      ] as const) {
+        await viem.assertions.revertWithCustomError(
+          deployRolesMod(
+            owner.account.address,
+            avatar,
+            target,
+            evaluatorAddress,
+          ) as Promise<any>,
+          roles,
+          "ZeroAddressNotAllowed",
+        );
+      }
+    });
+
+    it("reverts EvaluatorNotAContract when setting an evaluator without code", async () => {
+      const { roles, owner, nonMember } = await loadFixture(setup);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.setEvaluator([nonMember.account.address], {
+          account: owner.account,
+        }),
+        roles,
+        "EvaluatorNotAContract",
+        [getAddress(nonMember.account.address)],
       );
     });
 
@@ -229,7 +277,7 @@ describe("Core / Evaluator split", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 7n, 4n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Swap back to a freshly deployed real Evaluator: membership, permission, and allowance balance (60) remain intact
@@ -276,18 +324,37 @@ describe("Core / Evaluator split", () => {
     });
 
     it("reverts EvaluatorNotAContract if evaluator has no code", async () => {
-      const { roles, owner, member, nonMember, testContractAddress, roleKey } =
-        await loadFixture(setup);
+      const {
+        owner,
+        member,
+        nonMember,
+        avatarAddress,
+        testContractAddress,
+        roleKey,
+      } = await loadFixture(setup);
 
+      // setEvaluator rejects an address without code; only initialization
+      // can leave one in place
+      const roles = await deployRolesMod(
+        owner.account.address,
+        avatarAddress,
+        avatarAddress,
+        nonMember.account.address,
+      );
+      await roles.write.grantRole([
+        member.account.address,
+        roleKey,
+        0n,
+        0n,
+        0n,
+      ]);
+      await roles.write.setDefaultRole([member.account.address, roleKey]);
       await roles.write.allowTarget([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
       ]);
-      await roles.write.setEvaluator([nonMember.account.address], {
-        account: owner.account,
-      });
 
       await viem.assertions.revertWithCustomErrorWithArgs(
         roles.write.execTransactionFromModule(
@@ -747,14 +814,14 @@ describe("Core / Evaluator split", () => {
         return { ...ctx, forging, allowanceKey, exec };
       }
 
-      it("cannot set the balance or timestamp settlement stores", async () => {
+      it("cannot forge the balance settlement stores", async () => {
         const { roles, forging, allowanceKey, exec } = await loadFixture(
           setupWithForgingEvaluator,
         );
         const before = await roles.read.allowances([allowanceKey]);
 
         await forging.write.setForged([
-          [{ allowanceKey, balance: 999999n, consumed: 5n, timestamp: 12345n }],
+          [{ allowanceKey, balance: 999999n, consumed: 5n }],
         ]);
         // two periods later: Core accrues 120 itself, from storage
         await time.setNextBlockTimestamp(before[4] + 1200n);
@@ -776,21 +843,18 @@ describe("Core / Evaluator split", () => {
       const OVERSPENDS = {
         "a consumption above the stored balance, whatever balance it claims": (
           allowanceKey: Hex,
-        ) => [
-          { allowanceKey, balance: 999999n, consumed: 101n, timestamp: 0n },
-        ],
+        ) => [{ allowanceKey, balance: 999999n, consumed: 101n }],
         "entries for one key that together exceed its balance": (
           allowanceKey: Hex,
         ) => [
-          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
-          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
+          { allowanceKey, balance: 100n, consumed: 60n },
+          { allowanceKey, balance: 100n, consumed: 60n },
         ],
         "a consumption of an allowance never set": () => [
           {
             allowanceKey: keccak256(toBytes("NEVER_SET")),
             balance: 999999n,
             consumed: 1n,
-            timestamp: 0n,
           },
         ],
       };
@@ -878,7 +942,7 @@ describe("Core / Evaluator split", () => {
         ),
         roles,
         "ConditionViolation",
-        [200, 3n, 36n],
+        [200],
       );
     });
   });

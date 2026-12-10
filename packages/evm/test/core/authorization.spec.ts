@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
-import { anyValue } from "../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -447,7 +446,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -534,7 +533,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
 
@@ -1292,7 +1291,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       await exec(
@@ -1315,7 +1314,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1357,7 +1356,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1396,7 +1395,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1615,6 +1614,48 @@ describe("Authorization", () => {
       );
     });
 
+    it("reverts MalformedMultiEntrypoint when a custom unwrapper returns an empty array", async () => {
+      const { roles, targetAddressA, roleKey, exec } = await loadFixture(setup);
+
+      const payload = encodeFunctionData({ abi, functionName: "doNothing" });
+
+      // Without an unwrapper, a member with no permissions is rejected
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(targetAddressA, payload),
+        roles,
+        "TransactionNotAllowed",
+        [targetAddressA, DO_NOTHING],
+      );
+
+      // Register a custom unwrapper that returns an empty array
+      const emptyUnwrapper = await viem.deployContract("TestEmptyUnwrapper");
+      await roles.write.setTransactionUnwrapper([
+        targetAddressA,
+        DO_NOTHING,
+        emptyUnwrapper.address,
+      ]);
+
+      // Empty unwrapped bundle must revert instead of executing unchecked
+      await viem.assertions.revertWithCustomError(
+        exec(targetAddressA, payload),
+        roles,
+        "MalformedMultiEntrypoint",
+      );
+
+      // Still reverts even if the target is otherwise allowed on the role
+      await roles.write.allowTarget([
+        roleKey,
+        targetAddressA,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+      await viem.assertions.revertWithCustomError(
+        exec(targetAddressA, payload),
+        roles,
+        "MalformedMultiEntrypoint",
+      );
+    });
+
     it("enforces clearance, execution options, conditions, and calldata length on each unwrapped entry", async () => {
       const {
         roles,
@@ -1713,7 +1754,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Inner short calldata (1-3 bytes)
@@ -1810,7 +1851,7 @@ describe("Authorization", () => {
         exec(multisendAddress, overflowBatch, { operation: 1 }),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       assert.equal(

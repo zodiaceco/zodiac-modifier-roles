@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import {
   encodeAbiParameters,
@@ -85,7 +84,7 @@ describe("Operator - Slice", () => {
         invoke("0x00000000cafebabe00000000"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Value at wrong position (shift 0 instead of 4) - fails
@@ -93,7 +92,7 @@ describe("Operator - Slice", () => {
         invoke("0xdeadbeef0000000000000000"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -136,7 +135,7 @@ describe("Operator - Slice", () => {
         invoke("0xcd00000000000000"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -180,7 +179,7 @@ describe("Operator - Slice", () => {
         invoke(encodeAbiParameters(parseAbiParameters("uint256"), [12346n])),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -230,7 +229,7 @@ describe("Operator - Slice", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, 1n, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
   });
@@ -274,7 +273,7 @@ describe("Operator - Slice", () => {
         invoke("0x00000064"), // 100 in 4 bytes
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterLessThanAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterLessThanAllowed],
       );
     });
 
@@ -352,7 +351,7 @@ describe("Operator - Slice", () => {
         invoke("0xcafebabe1234"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
 
@@ -390,7 +389,7 @@ describe("Operator - Slice", () => {
         invoke("0xdeadbeefcafe"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.BitmaskOverflow],
       );
     });
 
@@ -424,7 +423,7 @@ describe("Operator - Slice", () => {
         invoke(0xcafebabe),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
 
@@ -472,7 +471,7 @@ describe("Operator - Slice", () => {
         invoke("0xaacafebabebbcc"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
   });
@@ -510,51 +509,7 @@ describe("Operator - Slice", () => {
         invoke("0xcafebabe"),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node at BFS index 2
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupDynamicParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.Slice,
-              compValue: encodeCompValue(0, 4), // shift=0, size=4
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [0xdeadbeefn],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke("0xcafebabe"),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          anyValue,
-          68n, // calldataOffset: bytes data at byte 68 (4 + 32 + 32)
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });

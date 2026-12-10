@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -114,11 +113,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       await invoke(1000n);
@@ -126,11 +121,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
     it("passes a check with only from balance and refill configured", async () => {
@@ -173,22 +164,14 @@ describe("Operator - WithinAllowance", () => {
         invoke(334n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       await invoke(333n);
       await viem.assertions.revertWithCustomErrorWithArgs(
         invoke(1n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
     it("passes a check balance from available+refill", async () => {
@@ -231,11 +214,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(351n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       await invoke(350n);
@@ -243,11 +222,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
     it("fails a check, with some balance and not enough elapsed for next refill", async () => {
@@ -289,11 +264,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(251n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       await invoke(250n);
@@ -301,11 +272,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
     it("passes a check with balance from refill and bellow maxRefill", async () => {
@@ -350,11 +317,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       await invoke(1000n);
@@ -399,11 +362,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(9001n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       await invoke(9000n);
@@ -451,11 +410,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(exceedsUint128),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -512,11 +467,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(3001n, 3001n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // First WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       [balance] = await roles.read.accruedAllowance([allowanceKey]);
       assert.equal(balance, 3000n);
@@ -638,11 +589,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(3000n, 1n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          2n, // Second WithinAllowance node (first consumes 3000, second fails with 1)
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       [balance] = await roles.read.accruedAllowance([allowanceKey]);
       assert.equal(balance, 3000n);
@@ -950,11 +897,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(101n * 10n ** 6n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1214,7 +1157,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1265,7 +1208,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1360,11 +1303,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n * 10n ** 6n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1456,11 +1395,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n * 10n ** 6n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1554,11 +1489,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n * 10n ** 12n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1650,11 +1581,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1001n * 10n ** 18n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1823,11 +1750,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n, 0n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // First WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -1991,7 +1914,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(500n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.PricingAdapterReverted, 1n, anyValue],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
 
       // correct params → works
@@ -2021,7 +1944,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(600n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -2069,7 +1992,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(500n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.PricingAdapterReverted, 1n, anyValue],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
 
       // correct: exactly 54 bytes (no trailing params)
@@ -2161,11 +2084,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.PricingAdapterNotAContract,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.PricingAdapterNotAContract],
       );
     });
 
@@ -2213,11 +2132,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.PricingAdapterReverted,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
     });
 
@@ -2265,11 +2180,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.PricingAdapterReverted,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.PricingAdapterReverted],
       );
     });
 
@@ -2317,11 +2228,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.PricingAdapterInvalidResult,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.PricingAdapterInvalidResult],
       );
     });
 
@@ -2367,11 +2274,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1000n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.PricingAdapterZeroPrice,
-          1n, // WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.PricingAdapterZeroPrice],
       );
     });
   });
@@ -2464,11 +2367,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(10001n, 123n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          2n, // WithinAllowance node: And[0] -> Matches[1], WithinAllowance[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
 
       // Within allowance
@@ -2487,11 +2386,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(1n, 999n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          2n, // WithinAllowance node: And[0] -> Matches[1], WithinAllowance[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -2536,58 +2431,7 @@ describe("Operator - WithinAllowance", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          1n, // WithinAllowance node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { owner, roles, allowFunction, invoke } =
-        await loadFixture(setupOneParam);
-
-      const allowanceKey = toHex(randomBytes(32));
-
-      await setAllowance(
-        roles,
-        allowanceKey,
-        {
-          balance: 100,
-          period: 0,
-          refill: 0,
-          timestamp: 0,
-        },
-        owner.account,
-      );
-
-      await allowFunction([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.WithinAllowance,
-          compValue: encodeAbiParameters(parseAbiParameters("bytes32"), [
-            allowanceKey,
-          ]),
-        },
-      ]);
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(101n),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });

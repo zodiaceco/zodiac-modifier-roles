@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {IRolesCore} from "../../IEvaluator.sol";
+import {Module} from "@gnosis-guild/zodiac-core/contracts/core/Module.sol";
 import {Condition, Encoding, Operator} from "../types/EvaluatorTypes.sol";
 
 /**
@@ -189,7 +189,7 @@ library Unpacker {
             // EqualToAvatar: replace with EqualTo + avatar address from Core
             if (operator == uint256(Operator.EqualToAvatar)) {
                 condition.operator = Operator.EqualTo;
-                // same: condition.compValue = abi.encode(IRolesCore(core).avatar());
+                // same: condition.compValue = abi.encode(Module(core).avatar());
                 condition.compValue = _avatar(core);
             }
 
@@ -200,13 +200,13 @@ library Unpacker {
     }
 
     /**
-     * @dev Same value as `abi.encode(IRolesCore(core).avatar())`, without
+     * @dev Same value as `abi.encode(Module(core).avatar())`, without
      *      decoding the returned address and encoding it again: the call
      *      writes its 32-byte answer straight into a new `bytes`. Saves
      *      around 300 gas per EqualToAvatar node.
      */
     function _avatar(address core) private view returns (bytes memory result) {
-        bytes4 selector = IRolesCore.avatar.selector;
+        bytes4 selector = Module(core).avatar.selector;
         assembly {
             // Allocate bytes of length 32: length word + one data word.
             result := mload(0x40)

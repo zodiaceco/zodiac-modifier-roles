@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -89,11 +88,7 @@ describe("Operator - EqualTo", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          1n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -135,11 +130,7 @@ describe("Operator - EqualTo", () => {
         invoke("0x00000000cafebabe"),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node under Slice
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -182,11 +173,7 @@ describe("Operator - EqualTo", () => {
         invoke(42n, { value: 1001n }),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EtherValue/EqualTo node: And[0] -> Matches[1], EqualTo[2]
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -325,11 +312,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          1n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -362,7 +345,7 @@ describe("Operator - EqualTo", () => {
         invoke("0xaa"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -395,7 +378,7 @@ describe("Operator - EqualTo", () => {
         invoke("0x00112233445566778800"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -428,7 +411,7 @@ describe("Operator - EqualTo", () => {
         invoke("0x" + "ff".repeat(32)),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -462,7 +445,7 @@ describe("Operator - EqualTo", () => {
         invoke(bytes32),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -497,7 +480,7 @@ describe("Operator - EqualTo", () => {
         invoke("0x" + "ff".repeat(100)),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -823,7 +806,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
 
@@ -880,7 +863,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -1183,7 +1166,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -1446,7 +1429,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -1697,7 +1680,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
 
@@ -1772,7 +1755,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -2075,7 +2058,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -2348,7 +2331,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -2623,7 +2606,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -2897,7 +2880,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
 
@@ -2972,7 +2955,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -3278,7 +3261,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -3829,7 +3812,7 @@ describe("Operator - EqualTo", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+          [ConditionViolationStatus.ParameterNotAllowed],
         );
       });
     });
@@ -3917,7 +3900,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4002,7 +3985,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4043,7 +4026,7 @@ describe("Operator - EqualTo", () => {
         invoke(99999n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 3n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4123,7 +4106,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4227,7 +4210,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4329,7 +4312,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4415,7 +4398,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 2n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -4522,7 +4505,7 @@ describe("Operator - EqualTo", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -4773,43 +4756,7 @@ describe("Operator - EqualTo", () => {
         invoke(999n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          1n, // EqualTo node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } = await loadFixture(setupOneParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("uint256"), [
-                100n,
-              ]),
-            },
-          ],
-        }),
-        ExecutionOptions.None,
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(999n),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4 (after selector)
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });

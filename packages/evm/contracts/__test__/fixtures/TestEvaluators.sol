@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import "../../IEvaluator.sol";
 import {Status} from "../../evaluator/types/EvaluatorTypes.sol";
@@ -16,8 +16,8 @@ contract TestAlwaysAllowEvaluator is IEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata consumptions
-    ) external pure override returns (Result memory) {
-        return Result(0, 0, 0, consumptions);
+    ) external pure override returns (uint8, Consumption[] memory) {
+        return (0, consumptions);
     }
 }
 
@@ -30,14 +30,8 @@ contract TestAlwaysDenyEvaluator is IEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata
-    ) external pure override returns (Result memory) {
-        return
-            Result(
-                uint8(Status.ParameterNotAllowed),
-                7,
-                4,
-                new Consumption[](0)
-            );
+    ) external pure override returns (uint8, Consumption[] memory) {
+        return (uint8(Status.ParameterNotAllowed), new Consumption[](0));
     }
 }
 
@@ -53,8 +47,8 @@ contract TestFutureEvaluator is IEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata
-    ) external pure override returns (Result memory) {
-        return Result(FUTURE_STATUS, 3, 36, new Consumption[](0));
+    ) external pure override returns (uint8, Consumption[] memory) {
+        return (FUTURE_STATUS, new Consumption[](0));
     }
 }
 
@@ -70,14 +64,14 @@ contract TestMutatingEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata consumptions
-    ) external returns (Result memory) {
+    ) external returns (uint8, Consumption[] memory) {
         counter += 1;
-        return Result(0, 0, 0, consumptions);
+        return (0, consumptions);
     }
 }
 
 /// @dev Malicious evaluator returning arbitrary caller-configured consumptions
-///      (e.g. forged balance/timestamp, overspend, or duplicate keys).
+///      (e.g. forged balance, overspend, or duplicate keys).
 contract TestForgingConsumptionEvaluator is IEvaluator {
     Consumption[] private _forged;
 
@@ -95,8 +89,8 @@ contract TestForgingConsumptionEvaluator is IEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata
-    ) external view override returns (Result memory) {
-        return Result(0, 0, 0, _forged);
+    ) external view override returns (uint8, Consumption[] memory) {
+        return (0, _forged);
     }
 }
 
@@ -111,7 +105,7 @@ contract TestRevertingEvaluator is IEvaluator {
         bytes calldata,
         Operation,
         Consumption[] calldata
-    ) external pure override returns (Result memory) {
+    ) external pure override returns (uint8, Consumption[] memory) {
         revert IntentionalEvaluatorRevert();
     }
 }

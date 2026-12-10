@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import {
   encodeFunctionData,
@@ -116,7 +115,7 @@ describe("Operator - EqualToAvatar", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Zero address fails
@@ -136,7 +135,7 @@ describe("Operator - EqualToAvatar", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -208,7 +207,7 @@ describe("Operator - EqualToAvatar", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // New avatar now passes
@@ -267,61 +266,7 @@ describe("Operator - EqualToAvatar", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          1n, // EqualToAvatar node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const abi = parseAbi(["function fn(address)"]);
-      const selector = toFunctionSelector(abi[0]);
-      const { roles, member, testContractAddress, roleKey } =
-        await loadFixture(setupTestContract);
-
-      await roles.write.allowFunction([
-        roleKey,
-        testContractAddress,
-        selector,
-        await packConditions(
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Static,
-                operator: Operator.EqualToAvatar,
-              },
-            ],
-          }),
-        ),
-        ExecutionOptions.None,
-      ]);
-
-      const wrongAddress = toHex(randomBytes(20));
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({
-              abi,
-              functionName: "fn",
-              args: [wrongAddress],
-            }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });

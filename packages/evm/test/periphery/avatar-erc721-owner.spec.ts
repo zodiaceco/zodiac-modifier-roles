@@ -2,7 +2,6 @@ import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import { encodeFunctionData, toFunctionSelector } from "viem";
 import type { Hex } from "viem";
-import { anyValue } from "../assertions.ts";
 
 import {
   Encoding,
@@ -135,11 +134,7 @@ describe("AvatarIsOwnerOfERC721", () => {
       invoke(tokenId, someParam),
       roles,
       "ConditionViolation",
-      [
-        ConditionViolationStatus.CustomConditionViolation,
-        1n, // Custom node
-        anyValue,
-      ],
+      [ConditionViolationStatus.CustomConditionViolation],
     );
   });
 });

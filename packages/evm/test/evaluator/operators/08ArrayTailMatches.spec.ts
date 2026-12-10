@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, parseAbiParameters, toHex } from "viem";
 
@@ -111,11 +110,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([100, 999]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          3n, // Second EqualTo (last tail element)
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Second-to-last element wrong
@@ -123,11 +118,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([999, 200]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // First EqualTo (second-to-last tail element)
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -173,11 +164,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([100]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAMatch,
-          1n, // ArrayTailMatches node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAMatch],
       );
 
       // Empty array
@@ -185,11 +172,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAMatch,
-          1n, // ArrayTailMatches node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAMatch],
       );
     });
 
@@ -289,11 +272,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([5, 50, 80]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterLessThanAllowed,
-          2n, // GreaterThan node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterLessThanAllowed],
       );
 
       // Array [20, 99, 80] - wrong middle element
@@ -302,11 +281,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([20, 99, 80]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          3n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Array [20, 50, 150] - last element too big
@@ -315,11 +290,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([20, 50, 150]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterGreaterThanAllowed,
-          4n, // LessThan node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterGreaterThanAllowed],
       );
     });
 
@@ -409,58 +380,7 @@ describe("Operator - ArrayTailMatches", () => {
         invoke([100]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAMatch,
-          1n, // ArrayTailMatches node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupArrayParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.ArrayTailMatches,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [200n],
-                  ),
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [300n],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke([100, 200, 999]),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          anyValue,
-          132n, // calldataOffset: last element at byte 132
-        ],
+        [ConditionViolationStatus.ParameterNotAMatch],
       );
     });
   });

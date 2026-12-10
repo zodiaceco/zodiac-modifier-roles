@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, encodePacked, parseAbiParameters } from "viem";
 
@@ -154,7 +153,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke([1, 2, 3], [1, 2]),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ZippedArrayLengthMismatch, anyValue, anyValue],
+      [ConditionViolationStatus.ZippedArrayLengthMismatch],
     );
   });
 
@@ -222,11 +221,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke([[99, 1]], [[200, 2]]),
       roles,
       "ConditionViolation",
-      [
-        ConditionViolationStatus.NotEveryZippedElementPasses,
-        anyValue,
-        anyValue,
-      ],
+      [ConditionViolationStatus.NotEveryZippedElementPasses],
     );
   });
 
@@ -277,11 +272,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke([100], [42]),
       roles,
       "ConditionViolation",
-      [
-        ConditionViolationStatus.NotEveryZippedElementPasses,
-        anyValue,
-        anyValue,
-      ],
+      [ConditionViolationStatus.NotEveryZippedElementPasses],
     );
   });
 
@@ -330,11 +321,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke([99], [100]),
       roles,
       "ConditionViolation",
-      [
-        ConditionViolationStatus.NotEveryZippedElementPasses,
-        anyValue,
-        anyValue,
-      ],
+      [ConditionViolationStatus.NotEveryZippedElementPasses],
     );
   });
 
@@ -400,7 +387,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke([3, 1, 9], [4, 2, 9], [5, 0, 9]),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
+      [ConditionViolationStatus.NoZippedElementPasses],
     );
   });
 
@@ -510,7 +497,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       invoke(["0xaa"], ["0xcafebabe"], ["0x"]),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
+      [ConditionViolationStatus.NoZippedElementPasses],
     );
   });
 
@@ -564,7 +551,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([10, 20, 30], [1, 42, 3]),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
+        [ConditionViolationStatus.NoZippedElementPasses],
       );
     });
 
@@ -613,7 +600,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([1, 2, 3], [10, 20, 30]),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
+        [ConditionViolationStatus.NoZippedElementPasses],
       );
     });
 
@@ -655,7 +642,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([], []),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
+        [ConditionViolationStatus.NoZippedElementPasses],
       );
     });
   });
@@ -750,11 +737,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([42, 2], [10, 20]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -845,7 +828,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([1], [1], 1, 3),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -896,7 +879,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke(["0x01"], ["0x02"], 1, 3),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -937,7 +920,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([9, 2], [9, 3]),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+        [ConditionViolationStatus.OrViolation],
       );
     });
   });
@@ -988,11 +971,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([100, 200], [95, 100]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -1025,11 +1004,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([10, 60], [0, 0], 100),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -1088,11 +1063,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
 
       // the second pair has amounts 50% apart
@@ -1109,11 +1080,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -1167,11 +1134,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([[1, 2], [3]], [[1, 2], [4]]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
 
       // right[0] is shorter than left[0]
@@ -1179,11 +1142,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([[1, 2], [3]], [[1], [3]]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -1212,7 +1171,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([5, 7], [0, 1], 5),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.RatioAboveMax, anyValue, anyValue],
+        [ConditionViolationStatus.RatioAboveMax],
       );
     });
   });
@@ -1254,11 +1213,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([10, 60], 100),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
 
@@ -1297,11 +1252,7 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
         invoke([2, 30]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryZippedElementPasses,
-          anyValue,
-          anyValue,
-        ],
+        [ConditionViolationStatus.NotEveryZippedElementPasses],
       );
     });
   });

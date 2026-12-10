@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   encodeFunctionData,
   maxUint256,
@@ -124,11 +123,7 @@ describe("Operator - Custom", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionViolation,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
 
@@ -163,11 +158,7 @@ describe("Operator - Custom", () => {
         invoke(99n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionViolation,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
   });
@@ -225,11 +216,7 @@ describe("Operator - Custom", () => {
         invoke(99n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionViolation,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
 
@@ -270,7 +257,7 @@ describe("Operator - Custom", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CustomConditionViolation, 2n, anyValue],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
 
@@ -308,7 +295,7 @@ describe("Operator - Custom", () => {
         exec(),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CustomConditionViolation, 0n, anyValue],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
   });
@@ -338,11 +325,7 @@ describe("Operator - Custom", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionNotAContract,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionNotAContract],
       );
     });
 
@@ -376,11 +359,7 @@ describe("Operator - Custom", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionReverted,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionReverted],
       );
     });
 
@@ -413,11 +392,7 @@ describe("Operator - Custom", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionReverted,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionReverted],
       );
     });
 
@@ -451,11 +426,7 @@ describe("Operator - Custom", () => {
         invoke(101n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionInvalidResult,
-          1n, // Custom node
-          anyValue,
-        ],
+        [ConditionViolationStatus.CustomConditionInvalidResult],
       );
     });
 
@@ -507,41 +478,7 @@ describe("Operator - Custom", () => {
         invoke(50n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionViolation,
-          1n, // Custom node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke, customCheckerAddress } =
-        await loadFixture(setupWithChecker);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.Custom,
-              compValue: customCheckerAddress,
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(50n),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.CustomConditionViolation,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
   });
@@ -599,7 +536,7 @@ describe("Operator - Custom", () => {
         invoke(1n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       assert.equal((await roles.read.accruedAllowance([allowanceKeyA]))[0], 0n);
     });
@@ -651,7 +588,7 @@ describe("Operator - Custom", () => {
         invoke(11n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 3n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       assert.equal(
         (await roles.read.accruedAllowance([allowanceKeyA]))[0],
@@ -697,7 +634,7 @@ describe("Operator - Custom", () => {
         invoke(60n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
       assert.equal(
         (await roles.read.accruedAllowance([allowanceKeyA]))[0],
@@ -765,7 +702,7 @@ describe("Operator - Custom", () => {
         invoke(maxUint256),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 1n, anyValue],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -786,7 +723,7 @@ describe("Operator - Custom", () => {
           invoke(101n),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.CustomConditionInvalidResult, 1n, anyValue],
+          [ConditionViolationStatus.CustomConditionInvalidResult],
         );
       }
     });

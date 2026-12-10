@@ -65,7 +65,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 0n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -92,7 +92,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 0n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -124,7 +124,7 @@ describe("Operator - CallWithinAllowance", () => {
         exec("0x"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 0n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -154,7 +154,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(999n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 3n, 4n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
       await viem.assertions.emitWithArgs(
         invoke(42n),
@@ -166,7 +166,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(42n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 2n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -199,7 +199,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(9999n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, 0n, 0n],
+        [ConditionViolationStatus.OrViolation],
       );
 
       // 200's branch passes: its allowance is charged, 100's is left alone
@@ -215,7 +215,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(200n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, 0n, 0n],
+        [ConditionViolationStatus.OrViolation],
       );
 
       await viem.assertions.emitWithArgs(
@@ -228,7 +228,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(100n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, 0n, 0n],
+        [ConditionViolationStatus.OrViolation],
       );
     });
 
@@ -305,7 +305,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 2n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -346,7 +346,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(4n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 2n, 0n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
 
@@ -376,7 +376,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(100n, 999n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 3n, 36n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
       await viem.assertions.emitWithArgs(
         invoke(100n, 42n),
@@ -389,7 +389,7 @@ describe("Operator - CallWithinAllowance", () => {
         invoke(200n, 42n),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded, 4n, 36n],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });

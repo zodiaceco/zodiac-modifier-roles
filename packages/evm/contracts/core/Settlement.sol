@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
-import {Consumption} from "../IEvaluator.sol";
+import {Consumption, IRolesCore} from "../IEvaluator.sol";
 import "./Accrual.sol";
 import "./Storage.sol";
 
@@ -18,7 +18,7 @@ import "./Storage.sol";
  *
  * @author  gnosisguild
  */
-abstract contract Settlement is RolesStorage {
+abstract contract Settlement is RolesStorage, IRolesCore {
     /**
      * @dev Settles allowance consumption and membership updates after a successful execution.
      *
@@ -149,7 +149,7 @@ abstract contract Settlement is RolesStorage {
     }
 
     /// @dev Returns the accrued allowance balance at current block.timestamp.
-    ///      Read by the Evaluator (see IRolesCore).
+    ///      Read by the Evaluator via IRolesCore.
     /// @param allowanceKey The allowance key.
     /// @return balance The accrued balance.
     /// @return timestamp The timestamp of the last accrual point.

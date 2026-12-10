@@ -11,7 +11,7 @@ import "./checkers/CustomChecker.sol";
 import "./checkers/WithinAllowanceChecker.sol";
 import "./checkers/WithinRatioChecker.sol";
 
-import {Consumption, Result} from "../IEvaluator.sol";
+import {Consumption} from "../IEvaluator.sol";
 import "./types/EvaluatorError.sol";
 import "./types/EvaluatorTypes.sol";
 
@@ -31,14 +31,13 @@ import "./types/EvaluatorTypes.sol";
  *      `WithinAllowance` revert.
  *
  *      `consumptions` is copy-on-write (failing branches discard updates;
- *      violations carry no consumptions). `context.pluckedValues` and
- *      `context.pluckedLocations` are mutated in place, so writes survive
- *      failing branches.
+ *      consumptions returned with a violation are unspecified).
+ *      `context.pluckedValues` and `context.pluckedLocations` are mutated in
+ *      place, so writes survive failing branches.
  *
  *      Violations: `And`, `Matches`, and `ArrayTailMatches` forward the
- *      failing child's result; `Or`, `ArraySome`, and `ZipSome` report
- *      themselves; `ArrayEvery` and `ZipEvery` replace `status` while keeping
- *      the failing child's `violatedNodeIndex` and `calldataOffset`.
+ *      failing child's status; `Or`, `ArraySome`, and `ZipSome` report
+ *      their own; `ArrayEvery` and `ZipEvery` replace the child's status.
  *
  * @author gnosisguild
  */
@@ -50,14 +49,15 @@ library Engine {
      * @param context      Transaction metadata (with `data` packed via
      *                     `AbiLocation.toSpan`) and pre-allocated pluck slots
      *                     (mutated in place).
-     * @return             `Status.Ok` with updated `consumptions`, or a
-     *                     violation with `violatedNodeIndex` and `calldataOffset`.
+     * @return status     `Status.Ok` if the condition passes, otherwise the
+     *                     violation.
+     * @return next        Updated consumptions on pass, unspecified on failure.
      */
     function evaluate(
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) internal view returns (Result memory) {
+    ) internal view returns (Status status, Consumption[] memory next) {
         return
             _evaluate(
                 AbiLocation.fromSpan(context.data),
@@ -81,7 +81,7 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         // Compare as uint256 to avoid per-branch enum range checks.
         // Operators >= EqualTo are leaf checks, splitting dispatch in half;
         // within each half, the most frequent operators come first.
@@ -158,7 +158,7 @@ library Engine {
             operator == uint256(Operator.ZipSome) ||
             operator == uint256(Operator.ZipEvery)
         ) {
-            return _zipIterator(dataSlice, condition, consumptions, context);
+            return _zipIterator(condition, consumptions, context);
         } else if (operator == uint256(Operator.Empty)) {
             // Checks the whole transaction calldata, not `dataSlice`.
             status = AbiLocation.fromSpan(context.data).length == 0
@@ -168,10 +168,7 @@ library Engine {
             revert IEvaluatorError.UnsupportedOperator(condition.index);
         }
 
-        if (status != Status.Ok) {
-            return _violation(status, dataSlice, condition, context);
-        }
-        result.consumptions = consumptions;
+        return (status, consumptions);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -183,20 +180,21 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
-        result.consumptions = consumptions;
+    ) private view returns (Status, Consumption[] memory) {
         for (uint256 i; i < condition.children.length; ++i) {
-            result = _evaluate(
+            Status status;
+            (status, consumptions) = _evaluate(
                 dataSlice,
                 condition.children[i].inlineSize,
                 condition.children[i],
-                result.consumptions,
+                consumptions,
                 context
             );
-            if (result.status != 0) {
-                return result;
+            if (status != Status.Ok) {
+                return (status, consumptions);
             }
         }
+        return (Status.Ok, consumptions);
     }
 
     function _or(
@@ -204,21 +202,21 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         for (uint256 i; i < condition.children.length; ++i) {
-            result = _evaluate(
+            (Status status, Consumption[] memory next) = _evaluate(
                 dataSlice,
                 condition.children[i].inlineSize,
                 condition.children[i],
                 consumptions,
                 context
             );
-            if (result.status == 0) {
-                return result;
+            if (status == Status.Ok) {
+                return (Status.Ok, next);
             }
         }
 
-        return _violation(Status.OrViolation, dataSlice, condition, context);
+        return (Status.OrViolation, consumptions);
     }
 
     /**
@@ -235,7 +233,7 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         bytes calldata body = dataSlice;
 
         if (condition.encoding == Encoding.AbiEncoded) {
@@ -247,13 +245,7 @@ library Engine {
                 (body, ok) = AbiLocation.slice(dataSlice, 0);
             }
             if (!ok || condition.leadingBytes > body.length) {
-                return
-                    _violation(
-                        Status.CalldataOverflow,
-                        dataSlice,
-                        condition,
-                        context
-                    );
+                return (Status.CalldataOverflow, consumptions);
             }
             dataSlice = body;
             body = body[condition.leadingBytes:];
@@ -265,13 +257,7 @@ library Engine {
                 // trailing bytes.
                 uint256 shift = (32 - leading.length) * 8;
                 if (bytes32(leading) >> shift != bytes32(dataSlice) >> shift) {
-                    return
-                        _violation(
-                            Status.LeadingBytesNotAMatch,
-                            dataSlice,
-                            condition,
-                            context
-                        );
+                    return (Status.LeadingBytesNotAMatch, consumptions);
                 }
             }
         }
@@ -281,38 +267,27 @@ library Engine {
             bool ok;
             (children, ok) = AbiLocation.children(body, condition);
             if (!ok) {
-                return
-                    _violation(
-                        Status.CalldataOverflow,
-                        dataSlice,
-                        condition,
-                        context
-                    );
+                return (Status.CalldataOverflow, consumptions);
             }
             if (condition.children.length != children.length) {
-                return
-                    _violation(
-                        Status.ParameterNotAMatch,
-                        dataSlice,
-                        condition,
-                        context
-                    );
+                return (Status.ParameterNotAMatch, consumptions);
             }
         }
 
-        result.consumptions = consumptions;
         for (uint256 i; i < children.length; ++i) {
-            result = _evaluate(
+            Status status;
+            (status, consumptions) = _evaluate(
                 AbiLocation.fromSpan(children[i]),
                 condition.children[i].inlineSize,
                 condition.children[i],
-                result.consumptions,
+                consumptions,
                 context
             );
-            if (result.status != 0) {
-                return result;
+            if (status != Status.Ok) {
+                return (status, consumptions);
             }
         }
+        return (Status.Ok, consumptions);
     }
 
     /**
@@ -325,7 +300,7 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         bool every = condition.operator == Operator.ArrayEvery;
 
         (Span[] memory children, bool ok) = AbiLocation.children(
@@ -333,46 +308,35 @@ library Engine {
             condition
         );
         if (!ok) {
-            return
-                _violation(
-                    Status.CalldataOverflow,
-                    dataSlice,
-                    condition,
-                    context
-                );
+            return (Status.CalldataOverflow, consumptions);
         }
 
-        result.consumptions = consumptions;
+        Consumption[] memory next = consumptions;
         for (uint256 i; i < children.length; ++i) {
-            result = _evaluate(
+            Status status;
+            (status, next) = _evaluate(
                 AbiLocation.fromSpan(children[i]),
                 condition.children[0].inlineSize,
                 condition.children[0],
-                every ? result.consumptions : consumptions,
+                every ? next : consumptions,
                 context
             );
 
             if (every) {
-                if (result.status != 0) {
-                    result.status = uint8(Status.NotEveryArrayElementPasses);
-                    return result;
+                if (status != Status.Ok) {
+                    return (Status.NotEveryArrayElementPasses, next);
                 }
             } else {
-                if (result.status == 0) {
-                    return result;
+                if (status == Status.Ok) {
+                    return (Status.Ok, next);
                 }
             }
         }
 
         return
             every
-                ? result
-                : _violation(
-                    Status.NoArrayElementPasses,
-                    dataSlice,
-                    condition,
-                    context
-                );
+                ? (Status.Ok, next)
+                : (Status.NoArrayElementPasses, consumptions);
     }
 
     /**
@@ -383,46 +347,35 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         (Span[] memory children, bool ok) = AbiLocation.children(
             dataSlice,
             condition
         );
         if (!ok) {
-            return
-                _violation(
-                    Status.CalldataOverflow,
-                    dataSlice,
-                    condition,
-                    context
-                );
+            return (Status.CalldataOverflow, consumptions);
         }
 
         uint256 conditionCount = condition.children.length;
         if (children.length < conditionCount) {
-            return
-                _violation(
-                    Status.ParameterNotAMatch,
-                    dataSlice,
-                    condition,
-                    context
-                );
+            return (Status.ParameterNotAMatch, consumptions);
         }
         uint256 tailOffset = children.length - conditionCount;
 
-        result.consumptions = consumptions;
         for (uint256 i; i < conditionCount; ++i) {
-            result = _evaluate(
+            Status status;
+            (status, consumptions) = _evaluate(
                 AbiLocation.fromSpan(children[tailOffset + i]),
                 condition.children[i].inlineSize,
                 condition.children[i],
-                result.consumptions,
+                consumptions,
                 context
             );
-            if (result.status != 0) {
-                return result;
+            if (status != Status.Ok) {
+                return (status, consumptions);
             }
         }
+        return (Status.Ok, consumptions);
     }
 
     /**
@@ -430,11 +383,10 @@ library Engine {
      *      `condition.children[0].children[f]` on element `i` of array `f`.
      */
     function _zipIterator(
-        bytes calldata dataSlice,
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory result) {
+    ) private view returns (Status, Consumption[] memory) {
         bool every = condition.operator == Operator.ZipEvery;
 
         (
@@ -443,48 +395,61 @@ library Engine {
             Status status
         ) = _zipElements(condition, context);
         if (status != Status.Ok) {
-            return _violation(status, dataSlice, condition, context);
+            return (status, consumptions);
         }
 
         Condition[] memory fields = condition.children[0].children;
 
-        result.consumptions = consumptions;
+        Consumption[] memory next = consumptions;
         for (uint256 i; i < length; ++i) {
             // ZipSome: every step starts from the consumptions given
-            if (!every) result.consumptions = consumptions;
-
-            for (uint256 f; f < fields.length; ++f) {
-                result = _evaluate(
-                    AbiLocation.fromSpan(elements[f][i]),
-                    fields[f].inlineSize,
-                    fields[f],
-                    result.consumptions,
-                    context
-                );
-                if (result.status != 0) break;
-            }
+            (status, next) = _zipStep(
+                elements,
+                i,
+                fields,
+                every ? next : consumptions,
+                context
+            );
 
             if (every) {
-                if (result.status != 0) {
-                    result.status = uint8(Status.NotEveryZippedElementPasses);
-                    return result;
+                if (status != Status.Ok) {
+                    return (Status.NotEveryZippedElementPasses, next);
                 }
             } else {
-                if (result.status == 0) {
-                    return result;
+                if (status == Status.Ok) {
+                    return (Status.Ok, next);
                 }
             }
         }
 
         return
             every
-                ? result
-                : _violation(
-                    Status.NoZippedElementPasses,
-                    dataSlice,
-                    condition,
-                    context
-                );
+                ? (Status.Ok, next)
+                : (Status.NoZippedElementPasses, consumptions);
+    }
+
+    /**
+     * @dev Evaluates `fields[f]` on element `i` of zipped array `f`, threading
+     *      consumptions, and stops at the first failing field.
+     */
+    function _zipStep(
+        Span[][] memory elements,
+        uint256 i,
+        Condition[] memory fields,
+        Consumption[] memory consumptions,
+        Context memory context
+    ) private view returns (Status status, Consumption[] memory) {
+        for (uint256 f; f < fields.length; ++f) {
+            (status, consumptions) = _evaluate(
+                AbiLocation.fromSpan(elements[f][i]),
+                fields[f].inlineSize,
+                fields[f],
+                consumptions,
+                context
+            );
+            if (status != Status.Ok) break;
+        }
+        return (status, consumptions);
     }
 
     /**
@@ -534,7 +499,7 @@ library Engine {
         Condition memory condition,
         Consumption[] memory consumptions,
         Context memory context
-    ) private view returns (Result memory) {
+    ) private view returns (Status, Consumption[] memory) {
         /*
          * compValue layout (3 bytes):
          * ┌──────────────────────┬──────────────────────┐
@@ -551,13 +516,7 @@ library Engine {
             inlineSize
         );
         if (!ok || shift + size > payload.length) {
-            return
-                _violation(
-                    Status.CalldataOverflow,
-                    dataSlice,
-                    condition,
-                    context
-                );
+            return (Status.CalldataOverflow, consumptions);
         }
 
         return
@@ -729,20 +688,5 @@ library Engine {
         word = length > 32
             ? keccak256(operand)
             : bytes32(operand) >> ((32 - length) * 8);
-    }
-
-    /*//////////////////////////////////////////////////////////////
-                              RESULTS
-    //////////////////////////////////////////////////////////////*/
-
-    function _violation(
-        Status status,
-        bytes calldata dataSlice,
-        Condition memory condition,
-        Context memory context
-    ) private pure returns (Result memory result) {
-        result.status = uint8(status);
-        result.violatedNodeIndex = condition.index;
-        result.calldataOffset = AbiLocation.offsetOf(context.data, dataSlice);
     }
 }

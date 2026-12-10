@@ -36,33 +36,39 @@ contract Evaluator is IEvaluator, IEvaluatorError {
         bytes calldata data,
         Operation operation,
         Consumption[] memory consumptions
-    ) external view override returns (Result memory) {
+    ) external view override returns (uint8, Consumption[] memory) {
         bytes memory buffer = _extcodecopy(address(uint160(scopeConfig)));
 
         // Empty buffer: no payload restrictions (pass-through)
         if (buffer.length == 0) {
-            return Result(0, 0, 0, consumptions);
+            return (0, consumptions);
         }
 
-        (Condition memory condition, uint256 maxPluckCount) = Unpacker.unpack(
-            buffer,
-            msg.sender
-        );
+        Status status;
+        {
+            (Condition memory condition, uint256 maxPluckCount) = Unpacker
+                .unpack(buffer, msg.sender);
 
-        return
-            Engine.evaluate(
+            // Filled field by field: a `Context(...)` literal is stack too deep
+            Context memory context;
+            context.core = msg.sender;
+            context.to = to;
+            context.value = value;
+            context.data = AbiLocation.toSpan(data);
+            context.operation = operation;
+            context.pluckedValues = new bytes32[](maxPluckCount);
+            context.pluckedLocations = new Span[](maxPluckCount);
+
+            (status, consumptions) = Engine.evaluate(
                 condition,
                 consumptions,
-                Context(
-                    msg.sender,
-                    to,
-                    value,
-                    AbiLocation.toSpan(data),
-                    operation,
-                    new bytes32[](maxPluckCount),
-                    new Span[](maxPluckCount)
-                )
+                context
             );
+        }
+        if (status != Status.Ok) {
+            return (uint8(status), new Consumption[](0));
+        }
+        return (0, consumptions);
     }
 
     /**

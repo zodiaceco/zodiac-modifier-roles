@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   concat,
   encodeAbiParameters,
@@ -98,7 +97,7 @@ describe("Operator - Bitmask", () => {
         invoke("0x" + "ab".repeat(32)),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskOverflow, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskOverflow],
       );
     });
 
@@ -134,7 +133,7 @@ describe("Operator - Bitmask", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, 1n, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
   });
@@ -184,7 +183,7 @@ describe("Operator - Bitmask", () => {
         invoke("0xaacc"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
 
@@ -219,7 +218,7 @@ describe("Operator - Bitmask", () => {
         invoke("0xbb"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
   });
@@ -272,7 +271,7 @@ describe("Operator - Bitmask", () => {
         invoke("0xcd" + "ab".repeat(63)),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
 
       // Last byte wrong (second chunk mismatch)
@@ -280,7 +279,7 @@ describe("Operator - Bitmask", () => {
         invoke("0x" + "ab".repeat(63) + "cd"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
   });
@@ -314,7 +313,7 @@ describe("Operator - Bitmask", () => {
         invoke("0x0000000000ab"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.BitmaskNotAllowed, 1n, anyValue],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
   });
@@ -342,44 +341,7 @@ describe("Operator - Bitmask", () => {
         invoke("0xccdd"),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.BitmaskNotAllowed,
-          1n, // Bitmask node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupDynamicParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Dynamic,
-              operator: Operator.Bitmask,
-              compValue: encodeCompValue(0, "ffff", "aabb"),
-            },
-          ],
-        }),
-      );
-
-      // 50 bytes of data, padded to 64 bytes
-      const fiftyBytes =
-        "0xccdd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(fiftyBytes),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.BitmaskNotAllowed,
-          anyValue,
-          36n, // calldataOffset: dynamic param at byte 36 (4 + 32)
-        ],
+        [ConditionViolationStatus.BitmaskNotAllowed],
       );
     });
   });

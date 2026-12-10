@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
+  concatHex,
   decodeFunctionResult,
   encodeErrorResult,
   encodeFunctionData,
@@ -473,6 +474,7 @@ describe("Execution Mechanics", () => {
       }),
       operation: 0,
       roleKey: ROLE_KEY,
+      module: signer.account.address,
       salt: toHex(randomBytes(32)),
       deadline: NO_DEADLINE,
       ...overrides,
@@ -576,6 +578,7 @@ describe("Execution Mechanics", () => {
         }),
         operation: () => ({ operation: 1 }),
         roleKey: (f) => ({ roleKey: f.OTHER_ROLE }),
+        module: (f) => ({ module: f.stranger.account.address }),
         salt: () => ({ salt: toHex(randomBytes(32)) }),
         deadline: () => ({ deadline: NO_DEADLINE - 1n }),
       };
@@ -641,6 +644,114 @@ describe("Execution Mechanics", () => {
           }),
           other,
           "NotAuthorized",
+        );
+      });
+
+      it("prevents cross-identity replay across an EOA and naive ERC-1271 wallets sharing one key", async () => {
+        const fixture = await loadFixture(signedSetup);
+        const { roles, invoker, relayer, ROLE_KEY, ALLOWANCE_KEY } = fixture;
+
+        const walletA = await viem.deployContract("TestERC1271Signer", [
+          invoker.account.address,
+        ]);
+        const walletB = await viem.deployContract("TestERC1271Signer", [
+          invoker.account.address,
+        ]);
+        await roles.write.grantRole([walletA.address, ROLE_KEY, 0n, 0n, 0n]);
+        await roles.write.grantRole([walletB.address, ROLE_KEY, 0n, 0n, 0n]);
+
+        // 1. Signed for the EOA: executes as EOA, cannot be replayed via walletA
+        const forEoa = await signedTx(fixture);
+        await roles.write.execTransactionWithRoleSigned(
+          [forEoa.roleTx, forEoa.signature],
+          { account: relayer.account },
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [forEoa.roleTx, concatHex([walletA.address, forEoa.signature])],
+            { account: relayer.account },
+          ),
+          roles,
+          "NotAuthorized",
+          [walletA.address],
+        );
+
+        // 2. Signed for walletA: cannot be executed as EOA or walletB, executes once as walletA
+        const forWalletA = await signedTx(fixture, {
+          module: walletA.address,
+        });
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [forWalletA.roleTx, forWalletA.signature],
+            { account: relayer.account },
+          ),
+          roles,
+          "NotAuthorized",
+          [invoker.account.address],
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [
+              forWalletA.roleTx,
+              concatHex([walletB.address, forWalletA.signature]),
+            ],
+            { account: relayer.account },
+          ),
+          roles,
+          "NotAuthorized",
+          [walletB.address],
+        );
+        await roles.write.execTransactionWithRoleSigned(
+          [
+            forWalletA.roleTx,
+            concatHex([walletA.address, forWalletA.signature]),
+          ],
+          { account: relayer.account },
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [
+              forWalletA.roleTx,
+              concatHex([walletA.address, forWalletA.signature]),
+            ],
+            { account: relayer.account },
+          ),
+          roles,
+          "HashAlreadyConsumed",
+          [forWalletA.hash],
+        );
+
+        // 3. Invalidating from EOA blocks both EOA and walletA
+        const cancelled = await signedTx(fixture);
+        await roles.write.invalidate([cancelled.hash], {
+          account: invoker.account,
+        });
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [cancelled.roleTx, cancelled.signature],
+            { account: relayer.account },
+          ),
+          roles,
+          "HashAlreadyConsumed",
+          [cancelled.hash],
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [
+              cancelled.roleTx,
+              concatHex([walletA.address, cancelled.signature]),
+            ],
+            { account: relayer.account },
+          ),
+          roles,
+          "NotAuthorized",
+          [walletA.address],
+        );
+
+        // Only the two valid executions consumed 100 each
+        assert.equal(
+          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
+          800n,
         );
       });
     });

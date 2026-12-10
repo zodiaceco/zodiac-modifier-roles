@@ -1,5 +1,4 @@
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
@@ -81,7 +80,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(100n),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 1n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 101 > 100 fails
@@ -89,7 +88,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(101n),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 1n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
   });
 
@@ -125,7 +124,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(-50n),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 1n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // -49 > -50 fails
@@ -133,7 +132,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(-49n),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 1n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 0 > -50 fails
@@ -141,7 +140,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(0n),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 1n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
   });
 
@@ -181,7 +180,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke("0x00000064"),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 0xffffffff = -1 < 100 passes (the window is sign-extended)
@@ -195,7 +194,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke("0x7fffffff"),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 2. Slice 32 bytes (full int256) at offset 0, then SignedIntLessThan -100
@@ -232,7 +231,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(neg100),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // -99 (32 bytes) < -100 -> Fail (Greater)
@@ -241,7 +240,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(neg99),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 3. Slice 4 bytes (packed int32) at offset 0, then SignedIntLessThan -100
@@ -276,7 +275,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(encodePacked(["int32"], [-100])),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // -99 (4 bytes) < -100 -> Fail (Greater)
@@ -284,7 +283,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(encodePacked(["int32"], [-99])),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
 
     // 50 (4 bytes) < -100 -> Fail (Greater)
@@ -292,7 +291,7 @@ describe("Operator - SignedIntLessThan", () => {
       invoke(encodePacked(["int32"], [50])),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 2n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
   });
 
@@ -342,7 +341,7 @@ describe("Operator - SignedIntLessThan", () => {
       ),
       roles,
       "ConditionViolation",
-      [ConditionViolationStatus.ParameterGreaterThanAllowed, 0n, anyValue],
+      [ConditionViolationStatus.ParameterGreaterThanAllowed],
     );
   });
 
@@ -371,43 +370,7 @@ describe("Operator - SignedIntLessThan", () => {
         invoke(200n),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterGreaterThanAllowed,
-          1n, // SignedIntLessThan node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupOneParamSigned);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.SignedIntLessThan,
-              compValue: encodeAbiParameters(parseAbiParameters("int256"), [
-                100n,
-              ]),
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(200n),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterGreaterThanAllowed,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.ParameterGreaterThanAllowed],
       );
     });
   });

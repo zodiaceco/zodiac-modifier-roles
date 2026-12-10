@@ -17,6 +17,7 @@ export const ROLE_TX_TYPES = {
     { name: "data", type: "bytes" },
     { name: "operation", type: "uint8" },
     { name: "roleKey", type: "bytes32" },
+    { name: "module", type: "address" },
     { name: "salt", type: "bytes32" },
     { name: "deadline", type: "uint64" },
   ],
@@ -28,6 +29,7 @@ export type RoleTx = {
   data: Hex;
   operation: number;
   roleKey: Hex;
+  module: Address;
   salt: Hex;
   deadline: bigint;
 };
@@ -64,6 +66,7 @@ export async function encodeEntrypoint(
       data,
       operation,
       roleKey,
+      module: call.module ?? signer!.account!.address,
       salt: call.salt ?? toHex(randomBytes(32)),
       deadline: BigInt(call.deadline ?? NO_DEADLINE),
     };

@@ -357,9 +357,8 @@ describe("onlyOwner", () => {
     describe("setEvaluator", () => {
       it("succeeds when called by owner", async () => {
         const { roles, owner } = await loadFixture(setup);
-        const newEvaluator = getAddress(
-          "0x0000000000000000000000000000000000000001",
-        );
+        // any address with code
+        const newEvaluator = await roles.read.avatar();
 
         await roles.write.setEvaluator([newEvaluator], {
           account: owner.account,

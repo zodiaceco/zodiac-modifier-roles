@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, parseAbiParameters } from "viem";
 
@@ -147,11 +146,7 @@ describe("Operator - Or", () => {
         invoke(99),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          1n, // Or node
-          anyValue,
-        ],
+        [ConditionViolationStatus.OrViolation],
       );
     });
   });
@@ -205,11 +200,7 @@ describe("Operator - Or", () => {
         invoke(50),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          1n, // Or node
-          anyValue,
-        ],
+        [ConditionViolationStatus.OrViolation],
       );
     });
 
@@ -293,11 +284,7 @@ describe("Operator - Or", () => {
         invoke(matchNeither),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          1n, // Or node
-          anyValue,
-        ],
+        [ConditionViolationStatus.OrViolation],
       );
     });
 
@@ -350,11 +337,7 @@ describe("Operator - Or", () => {
         invoke(99, { value: 999 }),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          1n, // Or node
-          anyValue,
-        ],
+        [ConditionViolationStatus.OrViolation],
       );
     });
   });
@@ -629,57 +612,7 @@ describe("Operator - Or", () => {
         invoke(99),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          1n, // Or node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } = await loadFixture(setupOneParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.None,
-              operator: Operator.Or,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [10n],
-                  ),
-                },
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [20n],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(99),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.OrViolation,
-          anyValue,
-          4n, // calldataOffset: parameter starts at byte 4
-        ],
+        [ConditionViolationStatus.OrViolation],
       );
     });
   });
