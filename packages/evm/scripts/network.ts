@@ -8,7 +8,7 @@
  */
 import { createWalletClient, http, type Hex } from "viem";
 import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
-import type { EIP1193Provider } from "@gnosis-guild/zodiac-core";
+import type { EIP1193Provider } from "@zodiaceco/core-contracts";
 
 const { INFURA_KEY, PK, MNEMONIC } = process.env;
 

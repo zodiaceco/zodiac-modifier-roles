@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol";
+import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
 enum Clearance {
     None,

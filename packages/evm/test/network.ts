@@ -23,7 +23,7 @@ import {
   type Hex,
 } from "viem";
 import { foundry } from "viem/chains";
-import type { EIP1193Provider } from "@gnosis-guild/zodiac-core";
+import type { EIP1193Provider } from "@zodiaceco/core-contracts";
 
 import * as contracts from "../build/contracts.ts";
 import { linkBytecode } from "../scripts/link.ts";

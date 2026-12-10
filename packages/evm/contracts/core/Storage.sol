@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "@gnosis-guild/zodiac-core/contracts/core/Modifier.sol";
+import "@zodiaceco/core-contracts/contracts/core/Modifier.sol";
 
 import "./types/CoreError.sol";
 import "./types/CoreEvent.sol";

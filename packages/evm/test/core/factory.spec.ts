@@ -5,7 +5,7 @@ import { encodeAbiParameters, getAddress, zeroHash } from "viem";
 import {
   deployFactories,
   deployProxy,
-} from "@gnosis-guild/zodiac-core/tooling";
+} from "@zodiaceco/core-contracts/tooling";
 
 import { createSetup } from "../setup.ts";
 
