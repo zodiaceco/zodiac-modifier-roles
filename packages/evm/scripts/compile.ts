@@ -69,6 +69,12 @@ const exportedAbis: [string, string][] = [
   ],
 ];
 
+// Contracts under these folders are exported from `build/contracts.ts` with a
+// suffix, so that they can share names with the rest.
+const exportSuffixes: [string, string][] = [
+  ["contracts/evaluator-next/", "Next"],
+];
+
 if (solc.version().split("+")[0] !== SOLC_VERSION) {
   throw new Error(
     `Expected solc ${SOLC_VERSION}, found ${solc.version()}: reinstall dependencies`,
@@ -161,7 +167,8 @@ for (const [file, contracts] of Object.entries<any>(output.contracts)) {
 const exported = new Map<string, string>();
 const tsExports: string[] = [];
 for (const [id, { abi, bytecode, linkReferences }] of compiled) {
-  const name = id.split(":")[1];
+  const suffix = exportSuffixes.find(([folder]) => id.startsWith(folder))?.[1];
+  const name = id.split(":")[1] + (suffix ?? "");
   if (exported.has(name)) {
     throw new Error(
       `Contract name ${name} is used by ${exported.get(name)} and ${id}`,

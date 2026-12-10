@@ -124,6 +124,22 @@ export function createAssertions(
     }
   }
 
+  /** Expects `tx` to revert with Solidity `Panic(uint256)` of `code`. */
+  async function revertWithPanic(tx: Promise<unknown>, code: bigint | number) {
+    const data = await revertData(tx);
+    const expected = BigInt(code);
+    assert.ok(
+      data.toLowerCase().startsWith(PANIC_SELECTOR) && data.length === 74,
+      `Expected Panic(0x${expected.toString(16)}), but reverted with ${data}`,
+    );
+    const actual = BigInt(`0x${data.slice(10)}`);
+    assert.equal(
+      actual,
+      expected,
+      `Expected Panic(0x${expected.toString(16)}), got Panic(0x${actual.toString(16)})`,
+    );
+  }
+
   async function revertWithCustomError(
     tx: Promise<unknown>,
     contract: Contract,
@@ -210,6 +226,7 @@ export function createAssertions(
     emit,
     emitWithArgs,
     revert,
+    revertWithPanic,
     revertWithCustomError,
     revertWithCustomErrorWithArgs,
     balancesHaveChanged,
