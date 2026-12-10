@@ -61,6 +61,7 @@ This monorepo uses [Bun](https://bun.sh) workspaces and is comprised of:
 ### Docs
 
 - [Roles v3 preview](https://docs.zodiac.eco/developers/roles/v3) in the Zodiac docs
+- [Condition tree integrity](packages/evm/specs/integrity.md): the rules a condition tree must follow to be stored
 
 ### Audits
 
