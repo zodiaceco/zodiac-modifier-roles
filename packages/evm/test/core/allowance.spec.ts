@@ -740,14 +740,16 @@ describe("AllowanceTracking", () => {
         );
       });
 
-      it("reverts AllowanceExceeded when the call disabled the refill the consumption relied on", async () => {
+      it("deducts from the refill that accrued before the call disabled it", async () => {
         const fixture = await loadFixture(setupBatch);
         const { roles, ALLOWANCE_KEY, stored } = fixture;
         // nothing stored; one period accrues 100, which is consumed
         await roles.write.setAllowance([ALLOWANCE_KEY, 0n, 0n, 100n, 600n, 0n]);
         const { timestamp } = await stored(ALLOWANCE_KEY);
 
-        await viem.assertions.revertWithCustomErrorWithArgs(
+        // disabling the refill settles the 100 that accrued, so it stays
+        // available to the consumption
+        await viem.assertions.emitWithArgs(
           consumeThenCall(
             fixture,
             encodeFunctionData({
@@ -758,9 +760,10 @@ describe("AllowanceTracking", () => {
             timestamp + 600n,
           ),
           roles,
-          "AllowanceExceeded",
-          [ALLOWANCE_KEY],
+          "ConsumeAllowance",
+          [ALLOWANCE_KEY, 100n, 0n],
         );
+        assert.equal((await stored(ALLOWANCE_KEY)).balance, 0n);
       });
     });
   });
