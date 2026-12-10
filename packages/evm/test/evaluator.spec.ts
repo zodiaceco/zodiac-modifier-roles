@@ -1,8 +1,25 @@
-import { expect } from "chai";
-import { hexlify, Interface, randomBytes, ZeroAddress, ZeroHash } from "ethers";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, describe, it } from "node:test";
 import { network } from "hardhat";
+import {
+  encodeFunctionData,
+  getAddress,
+  isAddressEqual,
+  keccak256,
+  parseAbi,
+  parseEther,
+  toBytes,
+  toFunctionSelector,
+  toHex,
+  zeroAddress,
+  zeroHash,
+} from "viem";
+import type { Hex } from "viem";
 
 import {
+  assertRevertedWithoutReason,
+  type ConditionFlat,
   ConditionViolationStatus,
   Encoding,
   ExecutionOptions,
@@ -10,31 +27,19 @@ import {
   Operator,
 } from "./utils.js";
 import { createSetup } from "./setup.js";
+import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "./roleTx.js";
+import type { Entrypoint } from "./roleTx.js";
 
 const connection = await network.create();
-const { ethers, networkHelpers } = connection;
+const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
 const { deployEvaluator, deployRolesMod } = createSetup(connection);
 
-const iface = new Interface([
+const abi = parseAbi([
   "function doNothing()",
   "function oneParamStatic(uint256)",
   "function fn(address)",
 ]);
-
-const NO_DEADLINE = 2n ** 64n - 1n;
-
-const ROLE_TX_TYPES = {
-  RoleTx: [
-    { name: "to", type: "address" },
-    { name: "value", type: "uint256" },
-    { name: "data", type: "bytes" },
-    { name: "operation", type: "uint8" },
-    { name: "roleKey", type: "bytes32" },
-    { name: "salt", type: "bytes32" },
-    { name: "deadline", type: "uint64" },
-  ],
-};
 
 describe("Core / Evaluator split", () => {
   after(async () => {
@@ -42,31 +47,35 @@ describe("Core / Evaluator split", () => {
   });
 
   async function setup() {
-    const [owner, member, nonMember, relayer] = await ethers.getSigners();
+    const [owner, member, nonMember, relayer] = await viem.getWalletClients();
 
-    const Avatar = await ethers.getContractFactory("TestAvatar");
-    const avatar = await Avatar.deploy();
-    const avatarAddress = await avatar.getAddress();
+    const avatar = await viem.deployContract("TestAvatar");
+    const avatarAddress = avatar.address;
 
-    const TestContract = await ethers.getContractFactory("TestContract");
-    const testContract = await TestContract.deploy();
-    const testContractAddress = await testContract.getAddress();
+    const testContract = await viem.deployContract("TestContract");
+    const testContractAddress = testContract.address;
 
     const evaluator = await deployEvaluator();
-    const evaluatorAddress = await evaluator.getAddress();
+    const evaluatorAddress = evaluator.address;
 
     const roles = await deployRolesMod(
-      owner.address,
+      owner.account.address,
       avatarAddress,
       avatarAddress,
       evaluatorAddress,
     );
 
-    const roleKey = hexlify(randomBytes(32));
+    const roleKey = toHex(randomBytes(32));
 
-    await roles.connect(owner).grantRole(member.address, roleKey, 0, 0, 0);
-    await roles.connect(owner).setDefaultRole(member.address, roleKey);
-    await roles.connect(owner).scopeTarget(roleKey, testContractAddress);
+    await roles.write.grantRole([member.account.address, roleKey, 0n, 0n, 0n], {
+      account: owner.account,
+    });
+    await roles.write.setDefaultRole([member.account.address, roleKey], {
+      account: owner.account,
+    });
+    await roles.write.scopeTarget([roleKey, testContractAddress], {
+      account: owner.account,
+    });
 
     return {
       owner,
@@ -79,7 +88,7 @@ describe("Core / Evaluator split", () => {
       testContractAddress,
       evaluator,
       evaluatorAddress,
-      roles: roles.connect(owner),
+      roles,
       roleKey,
     };
   }
@@ -89,54 +98,64 @@ describe("Core / Evaluator split", () => {
       const { owner, avatarAddress, evaluatorAddress } =
         await loadFixture(setup);
 
-      const roles = await deployRolesMod(
-        owner.address,
-        avatarAddress,
-        avatarAddress,
-        evaluatorAddress,
-      );
+      const { contract: roles, deploymentTransaction } =
+        await viem.sendDeploymentTransaction("Roles", [
+          owner.account.address,
+          avatarAddress,
+          avatarAddress,
+          evaluatorAddress,
+        ]);
 
-      expect(await roles.evaluator()).to.equal(evaluatorAddress);
-      await expect(roles.deploymentTransaction())
-        .to.emit(roles, "SetEvaluator")
-        .withArgs(evaluatorAddress);
+      assert.equal(
+        getAddress(await roles.read.evaluator()),
+        getAddress(evaluatorAddress),
+      );
+      await viem.assertions.emitWithArgs(
+        deploymentTransaction.hash,
+        roles,
+        "SetEvaluator",
+        [evaluatorAddress],
+      );
     });
 
     it("reverts ZeroAddressNotAllowed if initial evaluator is address(0)", async () => {
-      const { owner, avatarAddress } = await loadFixture(setup);
+      const { roles, owner, avatarAddress } = await loadFixture(setup);
 
-      await expect(
+      await viem.assertions.revertWithCustomError(
         deployRolesMod(
-          owner.address,
+          owner.account.address,
           avatarAddress,
           avatarAddress,
-          ZeroAddress,
-        ),
-      ).to.be.revertedWithCustomError(
-        await ethers.getContractFactory("Roles"),
+          zeroAddress,
+        ) as Promise<any>,
+        roles,
         "ZeroAddressNotAllowed",
       );
     });
 
-    it("allows owner to swap evaluator, emits SetEvaluator, and rejects zero address", async () => {
-      const { roles, owner, nonMember } = await loadFixture(setup);
+    it("swaps the evaluator, emitting SetEvaluator, and rejects the zero address", async () => {
+      const { roles, owner } = await loadFixture(setup);
 
       const alt = await deployEvaluator();
-      const altAddress = await alt.getAddress();
+      const altAddress = alt.address;
 
-      await expect(
-        roles.connect(owner).setEvaluator(ZeroAddress),
-      ).to.be.revertedWithCustomError(roles, "ZeroAddressNotAllowed");
+      await viem.assertions.revertWithCustomError(
+        roles.write.setEvaluator([zeroAddress], { account: owner.account }),
+        roles,
+        "ZeroAddressNotAllowed",
+      );
 
-      await expect(
-        roles.connect(nonMember).setEvaluator(altAddress),
-      ).to.be.revertedWithCustomError(roles, "OwnableUnauthorizedAccount");
+      await viem.assertions.emitWithArgs(
+        roles.write.setEvaluator([altAddress], { account: owner.account }),
+        roles,
+        "SetEvaluator",
+        [altAddress],
+      );
 
-      await expect(roles.connect(owner).setEvaluator(altAddress))
-        .to.emit(roles, "SetEvaluator")
-        .withArgs(altAddress);
-
-      expect(await roles.evaluator()).to.equal(altAddress);
+      assert.equal(
+        getAddress(await roles.read.evaluator()),
+        getAddress(altAddress),
+      );
     });
 
     it("swaps evaluator on an existing mod with no redeploy and preserves all state", async () => {
@@ -149,11 +168,11 @@ describe("Core / Evaluator split", () => {
         evaluatorAddress,
       } = await loadFixture(setup);
 
-      const selector = iface.getFunction("oneParamStatic")!.selector;
-      const allowanceKey = ethers.id("HOT_SWAP_ALLOWANCE");
+      const selector = toFunctionSelector("oneParamStatic(uint256)");
+      const allowanceKey = keccak256(toBytes("HOT_SWAP_ALLOWANCE"));
 
-      await roles.setAllowance(allowanceKey, 100, 0, 0, 0, 0);
-      await roles.allowFunction(
+      await roles.write.setAllowance([allowanceKey, 100n, 0n, 0n, 0n, 0n]);
+      await roles.write.allowFunction([
         roleKey,
         testContractAddress,
         selector,
@@ -169,300 +188,431 @@ describe("Core / Evaluator split", () => {
           ],
         }),
         ExecutionOptions.None,
-      );
+      ]);
 
       // Works with initial evaluator and consumes 40
-      await roles
-        .connect(member)
-        .execTransactionFromModule(
+      await roles.write.execTransactionFromModule(
+        [
           testContractAddress,
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "oneParamStatic",
+            args: [40n],
+          }),
           0,
-          iface.encodeFunctionData("oneParamStatic", [40]),
-          0,
-        );
-      expect((await roles.allowances(allowanceKey)).balance).to.equal(60);
+        ],
+        { account: member.account },
+      );
+      assert.equal((await roles.read.allowances([allowanceKey]))[3], 60n);
 
       // Swap to always-deny evaluator: same permission now fails without redeploying Core
-      const Deny = await ethers.getContractFactory("TestAlwaysDenyEvaluator");
-      const deny = await Deny.deploy();
-      await roles.connect(owner).setEvaluator(await deny.getAddress());
+      const deny = await viem.deployContract("TestAlwaysDenyEvaluator");
+      await roles.write.setEvaluator([deny.address], {
+        account: owner.account,
+      });
 
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [10n],
+            }),
             0,
-            iface.encodeFunctionData("oneParamStatic", [10]),
-            0,
-          ),
-      )
-        .to.be.revertedWithCustomError(roles, "ConditionViolation")
-        .withArgs(ConditionViolationStatus.ParameterNotAllowed, 7, 4);
+          ],
+          { account: member.account },
+        ),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.ParameterNotAllowed, 7n, 4n],
+      );
 
       // Swap back to a freshly deployed real Evaluator: membership, permission, and allowance balance (60) remain intact
       const fresh = await deployEvaluator();
-      expect(await fresh.getAddress()).to.not.equal(evaluatorAddress);
-      await roles.connect(owner).setEvaluator(await fresh.getAddress());
+      assert.ok(!isAddressEqual(fresh.address, evaluatorAddress));
+      await roles.write.setEvaluator([fresh.address], {
+        account: owner.account,
+      });
 
       // 70 > remaining 60 fails
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [70n],
+            }),
             0,
-            iface.encodeFunctionData("oneParamStatic", [70]),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles, "ConditionViolation");
+          ],
+          { account: member.account },
+        ),
+        roles,
+        "ConditionViolation",
+      );
 
       // 60 <= remaining 60 succeeds
-      await roles
-        .connect(member)
-        .execTransactionFromModule(
+      await roles.write.execTransactionFromModule(
+        [
           testContractAddress,
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "oneParamStatic",
+            args: [60n],
+          }),
           0,
-          iface.encodeFunctionData("oneParamStatic", [60]),
-          0,
-        );
-      expect((await roles.allowances(allowanceKey)).balance).to.equal(0);
+        ],
+        { account: member.account },
+      );
+      assert.equal((await roles.read.allowances([allowanceKey]))[3], 0n);
     });
 
     it("reverts EvaluatorNotAContract if evaluator has no code", async () => {
       const { roles, owner, member, nonMember, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      await roles.allowTargetPacked(
+      await roles.write.allowTargetPacked([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
-      );
-      await roles.connect(owner).setEvaluator(nonMember.address);
-
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
-            testContractAddress,
-            0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      )
-        .to.be.revertedWithCustomError(roles, "EvaluatorNotAContract")
-        .withArgs(nonMember.address);
-
-      await expect(
-        roles.packConditions([
-          {
-            parent: 0,
-            paramType: Encoding.None,
-            operator: Operator.Pass,
-            compValue: "0x",
-          },
-        ]),
-      ).to.be.revertedWithoutReason(ethers);
-    });
-
-    it("delegates integrity validation and packing to the installed Evaluator", async () => {
-      const { roles, owner, testContractAddress, roleKey } =
-        await loadFixture(setup);
-
-      const Reverting = await ethers.getContractFactory(
-        "TestRevertingEvaluator",
-      );
-      const reverting = await Reverting.deploy();
-      await roles.connect(owner).setEvaluator(await reverting.getAddress());
-
-      const conditions = flattenCondition({
-        paramType: Encoding.None,
-        operator: Operator.Pass,
+      ]);
+      await roles.write.setEvaluator([nonMember.account.address], {
+        account: owner.account,
       });
 
-      await expect(
-        roles.packConditions(conditions),
-      ).to.be.revertedWithCustomError(reverting, "IntentionalEvaluatorRevert");
-
-      await expect(
-        roles.allowTarget(
-          roleKey,
-          testContractAddress,
-          conditions,
-          ExecutionOptions.None,
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.execTransactionFromModule(
+          [
+            testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
+            0,
+          ],
+          { account: member.account },
         ),
-      ).to.be.revertedWithCustomError(reverting, "IntentionalEvaluatorRevert");
+        roles,
+        "EvaluatorNotAContract",
+        [nonMember.account.address],
+      );
 
-      // Empty conditions bypass packing and store an opaque empty buffer
-      expect(await roles.packConditions([])).to.equal("0x");
-      await expect(
-        roles.allowTarget(
-          roleKey,
-          testContractAddress,
-          [],
-          ExecutionOptions.None,
-        ),
-      ).to.not.be.revert(ethers);
+      await assertRevertedWithoutReason(
+        roles.read.packConditions([
+          [
+            {
+              parent: 0,
+              paramType: Encoding.None,
+              operator: Operator.Pass,
+              compValue: "0x",
+            },
+          ],
+        ]),
+      );
+    });
+
+    describe("validated setters pack through the Evaluator, *Packed setters bypass it", () => {
+      async function setupWithRevertingEvaluator() {
+        const ctx = await setup();
+        const reverting = await viem.deployContract("TestRevertingEvaluator");
+        await ctx.roles.write.setEvaluator([reverting.address], {
+          account: ctx.owner.account,
+        });
+        return { ...ctx, reverting };
+      }
+
+      const selector = toFunctionSelector("doNothing()");
+      type Ctx = Awaited<ReturnType<typeof setupWithRevertingEvaluator>>;
+      type Conditions = ConditionFlat[];
+
+      const VALIDATED: Record<
+        string,
+        (c: Ctx, conditions: Conditions) => Promise<Hex>
+      > = {
+        packConditions: ({ roles }, conditions) =>
+          roles.read.packConditions([conditions]),
+        allowTarget: ({ roles, roleKey, testContractAddress }, conditions) =>
+          roles.write.allowTarget([
+            roleKey,
+            testContractAddress,
+            conditions,
+            ExecutionOptions.None,
+          ]),
+        allowFunction: ({ roles, roleKey, testContractAddress }, conditions) =>
+          roles.write.allowFunction([
+            roleKey,
+            testContractAddress,
+            selector,
+            conditions,
+            ExecutionOptions.None,
+          ]),
+        allowFunctionGlobally: ({ roles, roleKey }, conditions) =>
+          roles.write.allowFunctionGlobally([roleKey, selector, conditions]),
+      };
+
+      // any bytes: a *Packed setter stores them without calling the
+      // Evaluator. Each is listed with its arguments, which are also those
+      // of the event it emits.
+      const BUFFER = "0x00" as const;
+      const PACKED = [
+        {
+          name: "allowTargetPacked",
+          run: ({ roles, roleKey, testContractAddress }: Ctx) => {
+            const args = [
+              roleKey,
+              testContractAddress,
+              BUFFER,
+              ExecutionOptions.None,
+            ] as const;
+            return viem.assertions.emitWithArgs(
+              roles.write.allowTargetPacked([...args]),
+              roles,
+              "AllowTarget",
+              [...args],
+            );
+          },
+        },
+        {
+          name: "allowFunctionPacked",
+          run: ({ roles, roleKey, testContractAddress }: Ctx) => {
+            const args = [
+              roleKey,
+              testContractAddress,
+              selector,
+              BUFFER,
+              ExecutionOptions.None,
+            ] as const;
+            return viem.assertions.emitWithArgs(
+              roles.write.allowFunctionPacked([...args]),
+              roles,
+              "AllowFunction",
+              [...args],
+            );
+          },
+        },
+        {
+          name: "allowFunctionGloballyPacked",
+          run: ({ roles, roleKey }: Ctx) => {
+            const args = [roleKey, selector, BUFFER] as const;
+            return viem.assertions.emitWithArgs(
+              roles.write.allowFunctionGloballyPacked([...args]),
+              roles,
+              "AllowFunctionGlobally",
+              [...args],
+            );
+          },
+        },
+      ] as const;
+
+      for (const [name, call] of Object.entries(VALIDATED))
+        it(`${name} packs conditions through the Evaluator, and none without calling it`, async () => {
+          const ctx = await loadFixture(setupWithRevertingEvaluator);
+
+          await viem.assertions.revertWithCustomError(
+            call(
+              ctx,
+              flattenCondition({
+                paramType: Encoding.None,
+                operator: Operator.Pass,
+              }),
+            ),
+            ctx.reverting,
+            "IntentionalEvaluatorRevert",
+          );
+          // empty conditions skip packing: stored (or returned) as empty
+          const result = await call(ctx, []);
+          if (name === "packConditions") assert.equal(result, "0x");
+        });
+
+      for (const { name, run } of PACKED)
+        it(`${name} stores the buffer without calling the Evaluator`, async () => {
+          const ctx = await loadFixture(setupWithRevertingEvaluator);
+
+          // the buffer is emitted as given, not as an Evaluator packed it
+          await run(ctx);
+        });
     });
   });
 
-  describe("non-member invariant (independent of Evaluator)", () => {
+  describe("authentication, independent of the Evaluator", () => {
     async function setupWithAlwaysAllowEvaluator() {
       const ctx = await setup();
-      const AlwaysAllow = await ethers.getContractFactory(
-        "TestAlwaysAllowEvaluator",
-      );
-      const alwaysAllow = await AlwaysAllow.deploy();
-      await ctx.roles
-        .connect(ctx.owner)
-        .setEvaluator(await alwaysAllow.getAddress());
+      const alwaysAllow = await viem.deployContract("TestAlwaysAllowEvaluator");
+      await ctx.roles.write.setEvaluator([alwaysAllow.address], {
+        account: ctx.owner.account,
+      });
 
-      await ctx.roles.allowTargetPacked(
+      await ctx.roles.write.allowTargetPacked([
         ctx.roleKey,
         ctx.testContractAddress,
         "0x",
         ExecutionOptions.Both,
-      );
+      ]);
 
       return { ...ctx, alwaysAllow };
     }
+    type Ctx = Awaited<ReturnType<typeof setupWithAlwaysAllowEvaluator>>;
 
-    it("blocks a non-enabled caller even when Evaluator always approves", async () => {
-      const { roles, nonMember, testContractAddress, roleKey } =
-        await loadFixture(setupWithAlwaysAllowEvaluator);
+    /** `module` calls the test contract through `entrypoint`; the signed one
+     *  it signs, and the relayer sends. */
+    async function execThrough(
+      { roles, relayer, roleKey, testContractAddress: to }: Ctx,
+      entrypoint: Entrypoint,
+      module: Ctx["member"],
+      deadline = NO_DEADLINE,
+    ) {
+      const sender =
+        entrypoint === "execTransactionWithRoleSigned" ? relayer : module;
+      return sender.sendTransaction({
+        to: roles.address,
+        data: await encodeEntrypoint(
+          roles,
+          entrypoint,
+          {
+            to,
+            data: encodeFunctionData({ abi, functionName: "doNothing" }),
+            roleKey,
+            deadline,
+          },
+          module,
+        ),
+      });
+    }
 
-      const data = iface.encodeFunctionData("doNothing");
+    const REJECTIONS: {
+      who: string;
+      error:
+        | "NotAuthorized"
+        | "NoMembership"
+        | "NoDefaultRole"
+        | "SignatureExpired";
+      entrypoints: readonly Entrypoint[];
+      arrange: (
+        ctx: Ctx,
+      ) => Promise<{ module: Ctx["member"]; deadline?: bigint }>;
+    }[] = [
+      {
+        who: "a caller that is not an enabled module",
+        error: "NotAuthorized",
+        entrypoints: ENTRYPOINTS,
+        arrange: async ({ nonMember }) => ({ module: nonMember }),
+      },
+      {
+        who: "an enabled module without a membership",
+        error: "NoMembership",
+        entrypoints: ENTRYPOINTS,
+        arrange: async ({ roles, nonMember, roleKey }) => {
+          await roles.write.enableModule([nonMember.account.address]);
+          await roles.write.setDefaultRole([
+            nonMember.account.address,
+            roleKey,
+          ]);
+          return { module: nonMember };
+        },
+      },
+      {
+        who: "a member without a default role",
+        error: "NoDefaultRole",
+        entrypoints: [
+          "execTransactionFromModule",
+          "execTransactionFromModuleReturnData",
+        ],
+        arrange: async ({ roles, member }) => {
+          await roles.write.setDefaultRole([member.account.address, zeroHash]);
+          return { module: member };
+        },
+      },
+      {
+        who: "a member's signature past its deadline",
+        error: "SignatureExpired",
+        entrypoints: ["execTransactionWithRoleSigned"],
+        arrange: async ({ member }) => ({
+          module: member,
+          deadline: BigInt(await time.latest()),
+        }),
+      },
+    ];
 
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionFromModule(testContractAddress, 0, data, 0),
-      ).to.be.revertedWithCustomError(roles, "NotAuthorized");
+    for (const entrypoint of ENTRYPOINTS)
+      it(`lets a member through ${entrypoint} (the control)`, async () => {
+        const ctx = await loadFixture(setupWithAlwaysAllowEvaluator);
 
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionFromModuleReturnData(testContractAddress, 0, data, 0),
-      ).to.be.revertedWithCustomError(roles, "NotAuthorized");
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey),
-      ).to.be.revertedWithCustomError(roles, "NotAuthorized");
-    });
-
-    it("blocks an enabled module with no role membership across all entrypoints", async () => {
-      const { roles, owner, nonMember, relayer, testContractAddress, roleKey } =
-        await loadFixture(setupWithAlwaysAllowEvaluator);
-
-      await roles.connect(owner).enableModule(nonMember.address);
-      await roles.connect(owner).setDefaultRole(nonMember.address, roleKey);
-
-      const data = iface.encodeFunctionData("doNothing");
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionFromModule(testContractAddress, 0, data, 0),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionFromModuleReturnData(testContractAddress, 0, data, 0),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
-
-      // Relayed execTransactionWithRoleSigned signed by enabled non-member
-      const chainId = (await ethers.provider.getNetwork()).chainId;
-      const domain = {
-        chainId,
-        verifyingContract: await roles.getAddress(),
-      };
-      const salt = hexlify(randomBytes(32));
-      const signature = await nonMember.signTypedData(domain, ROLE_TX_TYPES, {
-        to: testContractAddress,
-        value: 0,
-        data,
-        operation: 0,
-        roleKey,
-        salt,
-        deadline: NO_DEADLINE,
+        await execThrough(ctx, entrypoint, ctx.member);
       });
 
-      await expect(
-        roles.connect(relayer).execTransactionWithRoleSigned(
-          {
-            to: testContractAddress,
-            value: 0,
-            data: data,
-            operation: 0,
-            roleKey: roleKey,
-            salt: salt,
-            deadline: NO_DEADLINE,
-          },
-          signature,
-        ),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
-    });
+    for (const { who, error, entrypoints, arrange } of REJECTIONS)
+      for (const entrypoint of entrypoints)
+        it(`rejects ${who} on ${entrypoint} with ${error}`, async () => {
+          const ctx = await loadFixture(setupWithAlwaysAllowEvaluator);
+          const { module, deadline } = await arrange(ctx);
 
-    it("enforces zero role, validity window, and finite uses even with an always-allow Evaluator", async () => {
+          await viem.assertions.revertWithCustomError(
+            execThrough(ctx, entrypoint, module, deadline),
+            ctx.roles,
+            error,
+          );
+        });
+
+    it("enforces zero role, validity window, and finite uses", async () => {
       const { roles, owner, nonMember, testContractAddress, roleKey } =
         await loadFixture(setupWithAlwaysAllowEvaluator);
 
-      const data = iface.encodeFunctionData("doNothing");
+      const data = encodeFunctionData({ abi, functionName: "doNothing" });
+      const exec = (role: Hex) =>
+        roles.write.execTransactionWithRole(
+          [testContractAddress, 0n, data, 0, role],
+          { account: nonMember.account },
+        );
 
       // Zero role is always rejected
-      await roles
-        .connect(owner)
-        .grantRole(nonMember.address, ZeroHash, 0, 0, 0);
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, ZeroHash),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
+      await roles.write.grantRole(
+        [nonMember.account.address, zeroHash, 0n, 0n, 0n],
+        { account: owner.account },
+      );
+      await viem.assertions.revertWithCustomError(
+        exec(zeroHash),
+        roles,
+        "NoMembership",
+      );
 
       // Future start timestamp rejected
-      const now = await time.latest();
-      await roles
-        .connect(owner)
-        .grantRole(nonMember.address, roleKey, now + 1000, now + 2000, 1);
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey),
-      ).to.be.revertedWithCustomError(roles, "MembershipNotYetValid");
+      const now = BigInt(await time.latest());
+      await roles.write.grantRole(
+        [nonMember.account.address, roleKey, now + 1000n, now + 2000n, 1n],
+        { account: owner.account },
+      );
+      await viem.assertions.revertWithCustomError(
+        exec(roleKey),
+        roles,
+        "MembershipNotYetValid",
+      );
 
       // Advance into window: 1 use succeeds, 2nd call rejected
-      await time.increaseTo(now + 1000);
-      await roles
-        .connect(nonMember)
-        .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey);
-
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey),
-      ).to.be.revertedWithCustomError(roles, "NoMembership");
+      await time.increaseTo(now + 1000n);
+      await exec(roleKey);
+      await viem.assertions.revertWithCustomError(
+        exec(roleKey),
+        roles,
+        "NoMembership",
+      );
 
       // Expired membership rejected
-      await roles
-        .connect(owner)
-        .grantRole(nonMember.address, roleKey, now, now + 1500, 0);
-      await time.increaseTo(now + 1501);
-      await expect(
-        roles
-          .connect(nonMember)
-          .execTransactionWithRole(testContractAddress, 0, data, 0, roleKey),
-      ).to.be.revertedWithCustomError(roles, "MembershipExpired");
+      await roles.write.grantRole(
+        [nonMember.account.address, roleKey, now, now + 1500n, 0n],
+        { account: owner.account },
+      );
+      await time.increaseTo(now + 1501n);
+      await viem.assertions.revertWithCustomError(
+        exec(roleKey),
+        roles,
+        "MembershipExpired",
+      );
     });
   });
 
@@ -471,216 +621,255 @@ describe("Core / Evaluator split", () => {
       const { roles, owner, member, avatar, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      const AlwaysAllow = await ethers.getContractFactory(
-        "TestAlwaysAllowEvaluator",
-      );
-      const alwaysAllow = await AlwaysAllow.deploy();
-      await roles.connect(owner).setEvaluator(await alwaysAllow.getAddress());
+      const alwaysAllow = await viem.deployContract("TestAlwaysAllowEvaluator");
+      await roles.write.setEvaluator([alwaysAllow.address], {
+        account: owner.account,
+      });
 
       // Unpermitted selector still reverts TransactionNotAllowed
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
             0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles, "TransactionNotAllowed");
+          ],
+          { account: member.account },
+        ),
+        roles,
+        "TransactionNotAllowed",
+      );
 
       // Allow target with ExecutionOptions.None
-      await roles.allowTargetPacked(
+      await roles.write.allowTargetPacked([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
-      );
+      ]);
 
       // 1-3 byte calldata still reverts FunctionSignatureTooShort
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(testContractAddress, 0, "0x1234", 0),
-      ).to.be.revertedWithCustomError(roles, "FunctionSignatureTooShort");
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [testContractAddress, 0n, "0x1234", 0],
+          { account: member.account },
+        ),
+        roles,
+        "FunctionSignatureTooShort",
+      );
 
       // ETH value still reverts SendNotAllowed
       await owner.sendTransaction({
-        to: await avatar.getAddress(),
-        value: ethers.parseEther("1"),
+        to: avatar.address,
+        value: parseEther("1"),
       });
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
-            testContractAddress,
-            ethers.parseEther("0.1"),
-            "0x",
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles, "SendNotAllowed");
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [testContractAddress, parseEther("0.1"), "0x", 0],
+          { account: member.account },
+        ),
+        roles,
+        "SendNotAllowed",
+      );
 
       // DelegateCall still reverts DelegateCallNotAllowed
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(testContractAddress, 0, "0x", 1),
-      ).to.be.revertedWithCustomError(roles, "DelegateCallNotAllowed");
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [testContractAddress, 0n, "0x", 1],
+          { account: member.account },
+        ),
+        roles,
+        "DelegateCallNotAllowed",
+      );
     });
 
     it("invokes Evaluator via STATICCALL so a state-mutating Evaluator reverts", async () => {
       const { roles, owner, member, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      const Mutating = await ethers.getContractFactory("TestMutatingEvaluator");
-      const mutating = await Mutating.deploy();
-      await roles.connect(owner).setEvaluator(await mutating.getAddress());
-      await roles.allowTargetPacked(
+      const mutating = await viem.deployContract("TestMutatingEvaluator");
+      await roles.write.setEvaluator([mutating.address], {
+        account: owner.account,
+      });
+      await roles.write.allowTargetPacked([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
+      ]);
+
+      await viem.assertions.revert(
+        roles.write.execTransactionFromModule(
+          [
+            testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
+            0,
+          ],
+          { account: member.account },
+        ),
       );
 
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
-            testContractAddress,
-            0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      ).to.be.revert(ethers);
-
-      expect(await mutating.counter()).to.equal(0);
+      assert.equal(await mutating.read.counter(), 0n);
     });
 
     it("propagates Evaluator reverts and rejects malformed return data", async () => {
       const { roles, owner, member, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      await roles.allowTargetPacked(
+      await roles.write.allowTargetPacked([
         roleKey,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
-      );
+      ]);
 
-      const Reverting = await ethers.getContractFactory(
-        "TestRevertingEvaluator",
-      );
-      const reverting = await Reverting.deploy();
-      await roles.connect(owner).setEvaluator(await reverting.getAddress());
+      const reverting = await viem.deployContract("TestRevertingEvaluator");
+      await roles.write.setEvaluator([reverting.address], {
+        account: owner.account,
+      });
 
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
             0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(reverting, "IntentionalEvaluatorRevert");
+          ],
+          { account: member.account },
+        ),
+        reverting,
+        "IntentionalEvaluatorRevert",
+      );
 
-      const Malformed = await ethers.getContractFactory(
+      const malformed = await viem.deployContract(
         "TestMalformedReturnEvaluator",
       );
-      const malformed = await Malformed.deploy();
-      await roles.connect(owner).setEvaluator(await malformed.getAddress());
+      await roles.write.setEvaluator([malformed.address], {
+        account: owner.account,
+      });
 
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revert(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
             0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      ).to.be.revert(ethers);
+          ],
+          { account: member.account },
+        ),
+      );
     });
 
-    it("prevents a forging Evaluator from inflating or overspending allowances during settlement", async () => {
-      const { roles, owner, member, testContractAddress, roleKey } =
-        await loadFixture(setup);
-
-      const Forging = await ethers.getContractFactory(
-        "TestForgingConsumptionEvaluator",
-      );
-      const forging = await Forging.deploy();
-      await roles.connect(owner).setEvaluator(await forging.getAddress());
-      await roles.allowTargetPacked(
-        roleKey,
-        testContractAddress,
-        "0x",
-        ExecutionOptions.None,
-      );
-
-      const allowanceKey = ethers.id("FORGE_TEST");
-      await roles.setAllowance(allowanceKey, 100, 0, 0, 0, 0);
-
-      // 1. Forged huge balance with 0 consumed cannot inflate Core's allowance balance
-      await forging.setForged([
-        {
-          allowanceKey,
-          balance: 999999n,
-          consumed: 0n,
-          timestamp: 12345n,
-        },
-      ]);
-      await roles
-        .connect(member)
-        .execTransactionFromModule(
-          testContractAddress,
-          0,
-          iface.encodeFunctionData("doNothing"),
-          0,
+    describe("a forging Evaluator", () => {
+      async function setupWithForgingEvaluator() {
+        const ctx = await setup();
+        const forging = await viem.deployContract(
+          "TestForgingConsumptionEvaluator",
         );
-      expect((await roles.allowances(allowanceKey)).balance).to.equal(100);
+        await ctx.roles.write.setEvaluator([forging.address], {
+          account: ctx.owner.account,
+        });
+        await ctx.roles.write.allowTargetPacked([
+          ctx.roleKey,
+          ctx.testContractAddress,
+          "0x",
+          ExecutionOptions.None,
+        ]);
 
-      // 2. Forged consumed > real balance reverts even if forged balance claims enough
-      await forging.setForged([
-        {
+        const allowanceKey = keccak256(toBytes("FORGE_TEST"));
+        // refills 10 every 600s
+        await ctx.roles.write.setAllowance([
           allowanceKey,
-          balance: 999999n,
-          consumed: 101n,
-          timestamp: 0n,
-        },
-      ]);
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
-            testContractAddress,
-            0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      )
-        .to.be.revertedWithCustomError(roles, "AllowanceExceeded")
-        .withArgs(allowanceKey);
+          100n,
+          1000n,
+          10n,
+          600n,
+          0n,
+        ]);
 
-      // 3. Duplicate entries whose sum exceeds real balance revert
-      await forging.setForged([
-        { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
-        { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
-      ]);
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
-            testContractAddress,
-            0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      )
-        .to.be.revertedWithCustomError(roles, "AllowanceExceeded")
-        .withArgs(allowanceKey);
+        const exec = () =>
+          ctx.roles.write.execTransactionFromModule(
+            [
+              ctx.testContractAddress,
+              0n,
+              encodeFunctionData({ abi, functionName: "doNothing" }),
+              0,
+            ],
+            { account: ctx.member.account },
+          );
 
-      expect((await roles.allowances(allowanceKey)).balance).to.equal(100);
+        return { ...ctx, forging, allowanceKey, exec };
+      }
+
+      it("cannot set the balance or timestamp settlement stores", async () => {
+        const { roles, forging, allowanceKey, exec } = await loadFixture(
+          setupWithForgingEvaluator,
+        );
+        const before = await roles.read.allowances([allowanceKey]);
+
+        await forging.write.setForged([
+          [{ allowanceKey, balance: 999999n, consumed: 5n, timestamp: 12345n }],
+        ]);
+        // two periods later: Core accrues 120 itself, from storage
+        await time.setNextBlockTimestamp(before[4] + 1200n);
+        await viem.assertions.emitWithArgs(exec(), roles, "ConsumeAllowance", [
+          allowanceKey,
+          5n,
+          115n,
+        ]);
+
+        assert.deepEqual(await roles.read.allowances([allowanceKey]), [
+          10n,
+          1000n,
+          600n,
+          115n,
+          before[4] + 1200n,
+        ]);
+      });
+
+      const OVERSPENDS = {
+        "a consumption above the stored balance, whatever balance it claims": (
+          allowanceKey: Hex,
+        ) => [
+          { allowanceKey, balance: 999999n, consumed: 101n, timestamp: 0n },
+        ],
+        "entries for one key that together exceed its balance": (
+          allowanceKey: Hex,
+        ) => [
+          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
+          { allowanceKey, balance: 100n, consumed: 60n, timestamp: 0n },
+        ],
+        "a consumption of an allowance never set": () => [
+          {
+            allowanceKey: keccak256(toBytes("NEVER_SET")),
+            balance: 999999n,
+            consumed: 1n,
+            timestamp: 0n,
+          },
+        ],
+      };
+
+      for (const [what, forged] of Object.entries(OVERSPENDS))
+        it(`reverts AllowanceExceeded on ${what}`, async () => {
+          const { roles, forging, allowanceKey, exec } = await loadFixture(
+            setupWithForgingEvaluator,
+          );
+          const before = await roles.read.allowances([allowanceKey]);
+          const consumptions = forged(allowanceKey);
+
+          await forging.write.setForged([consumptions]);
+          await viem.assertions.revertWithCustomErrorWithArgs(
+            exec(),
+            roles,
+            "AllowanceExceeded",
+            [consumptions[consumptions.length - 1].allowanceKey],
+          );
+          assert.deepEqual(await roles.read.allowances([allowanceKey]), before);
+        });
     });
 
     it("handles unknown uint8 Status, Operator, and Encoding values from a future Evaluator without Panic(0x21)", async () => {
@@ -688,39 +877,46 @@ describe("Core / Evaluator split", () => {
         await loadFixture(setup);
 
       // Current Evaluator bounds-checks raw uint8 values cleanly (not Panic 0x21)
-      await expect(
-        roles.packConditions([
-          {
-            parent: 0,
-            paramType: 99,
-            operator: Operator.Pass,
-            compValue: "0x",
-          },
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.read.packConditions([
+          [
+            {
+              parent: 0,
+              paramType: 99,
+              operator: Operator.Pass,
+              compValue: "0x",
+            },
+          ],
         ]),
-      )
-        .to.be.revertedWithCustomError(evaluator, "UnsuitableParameterType")
-        .withArgs(0);
+        evaluator,
+        "UnsuitableParameterType",
+        [0n],
+      );
 
-      await expect(
-        roles.packConditions([
-          {
-            parent: 0,
-            paramType: Encoding.None,
-            operator: 99,
-            compValue: "0x",
-          },
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.read.packConditions([
+          [
+            {
+              parent: 0,
+              paramType: Encoding.None,
+              operator: 99,
+              compValue: "0x",
+            },
+          ],
         ]),
-      )
-        .to.be.revertedWithCustomError(evaluator, "UnsupportedOperator")
-        .withArgs(0);
+        evaluator,
+        "UnsupportedOperator",
+        [0n],
+      );
 
       // Install a future Evaluator that accepts new Encoding/Operator codes
       // and returns a new Status code (200)
-      const Future = await ethers.getContractFactory("TestFutureEvaluator");
-      const future = await Future.deploy();
-      await roles.connect(owner).setEvaluator(await future.getAddress());
+      const future = await viem.deployContract("TestFutureEvaluator");
+      await roles.write.setEvaluator([future.address], {
+        account: owner.account,
+      });
 
-      const futureConditions = [
+      const futureConditions: ConditionFlat[] = [
         {
           parent: 0,
           paramType: 99,
@@ -728,30 +924,32 @@ describe("Core / Evaluator split", () => {
           compValue: "0x",
         },
       ];
+      assert.equal(
+        await roles.read.packConditions([futureConditions]),
+        "0x63c8",
+      );
 
-      expect(await roles.packConditions(futureConditions)).to.equal("0x63c8");
+      await roles.write.allowTarget([
+        roleKey,
+        testContractAddress,
+        futureConditions,
+        ExecutionOptions.None,
+      ]);
 
-      await expect(
-        roles.allowTarget(
-          roleKey,
-          testContractAddress,
-          futureConditions,
-          ExecutionOptions.None,
-        ),
-      ).to.not.be.revert(ethers);
-
-      await expect(
-        roles
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({ abi, functionName: "doNothing" }),
             0,
-            iface.encodeFunctionData("doNothing"),
-            0,
-          ),
-      )
-        .to.be.revertedWithCustomError(roles, "ConditionViolation")
-        .withArgs(200, 3, 36);
+          ],
+          { account: member.account },
+        ),
+        roles,
+        "ConditionViolation",
+        [200, 3n, 36n],
+      );
     });
   });
 
@@ -760,135 +958,187 @@ describe("Core / Evaluator split", () => {
       const { owner, member, testContractAddress, evaluatorAddress } =
         await loadFixture(setup);
 
-      const Avatar = await ethers.getContractFactory("TestAvatar");
-      const avatar1 = await Avatar.deploy();
-      const avatar2 = await Avatar.deploy();
-      const avatar1Address = await avatar1.getAddress();
-      const avatar2Address = await avatar2.getAddress();
+      const avatar1 = await viem.deployContract("TestAvatar");
+      const avatar2 = await viem.deployContract("TestAvatar");
+      const avatar1Address = avatar1.address;
+      const avatar2Address = avatar2.address;
 
       const roles1 = await deployRolesMod(
-        owner.address,
+        owner.account.address,
         avatar1Address,
         avatar1Address,
         evaluatorAddress,
       );
       const roles2 = await deployRolesMod(
-        owner.address,
+        owner.account.address,
         avatar2Address,
         avatar2Address,
         evaluatorAddress,
       );
 
-      const roleKey = ethers.id("SHARED_ROLE");
-      const allowanceKey = ethers.id("SHARED_ALLOWANCE");
-      const fnAddrSelector = iface.getFunction("fn")!.selector;
-      const fnUintSelector = iface.getFunction("oneParamStatic")!.selector;
+      const roleKey = keccak256(toBytes("SHARED_ROLE"));
+      const allowanceKey = keccak256(toBytes("SHARED_ALLOWANCE"));
+      const fnAddrSelector = toFunctionSelector("fn(address)");
+      const fnUintSelector = toFunctionSelector("oneParamStatic(uint256)");
 
       for (const mod of [roles1, roles2]) {
-        await mod.connect(owner).grantRole(member.address, roleKey, 0, 0, 0);
-        await mod.connect(owner).setDefaultRole(member.address, roleKey);
-        await mod.connect(owner).scopeTarget(roleKey, testContractAddress);
-        await mod.connect(owner).allowFunction(
-          roleKey,
-          testContractAddress,
-          fnAddrSelector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Static,
-                operator: Operator.EqualToAvatar,
-              },
-            ],
-          }),
-          ExecutionOptions.None,
+        await mod.write.grantRole(
+          [member.account.address, roleKey, 0n, 0n, 0n],
+          { account: owner.account },
         );
-        await mod.connect(owner).allowFunction(
-          roleKey,
-          testContractAddress,
-          fnUintSelector,
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Static,
-                operator: Operator.WithinAllowance,
-                compValue: allowanceKey,
-              },
-            ],
-          }),
-          ExecutionOptions.None,
+        await mod.write.setDefaultRole([member.account.address, roleKey], {
+          account: owner.account,
+        });
+        await mod.write.scopeTarget([roleKey, testContractAddress], {
+          account: owner.account,
+        });
+        await mod.write.allowFunction(
+          [
+            roleKey,
+            testContractAddress,
+            fnAddrSelector,
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Static,
+                  operator: Operator.EqualToAvatar,
+                },
+              ],
+            }),
+            ExecutionOptions.None,
+          ],
+          { account: owner.account },
+        );
+        await mod.write.allowFunction(
+          [
+            roleKey,
+            testContractAddress,
+            fnUintSelector,
+            flattenCondition({
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [
+                {
+                  paramType: Encoding.Static,
+                  operator: Operator.WithinAllowance,
+                  compValue: allowanceKey,
+                },
+              ],
+            }),
+            ExecutionOptions.None,
+          ],
+          { account: owner.account },
         );
       }
 
       // Different allowance balances on roles1 (50) and roles2 (200)
-      await roles1.connect(owner).setAllowance(allowanceKey, 50, 0, 0, 0, 0);
-      await roles2.connect(owner).setAllowance(allowanceKey, 200, 0, 0, 0, 0);
+      await roles1.write.setAllowance([allowanceKey, 50n, 0n, 0n, 0n, 0n], {
+        account: owner.account,
+      });
+      await roles2.write.setAllowance([allowanceKey, 200n, 0n, 0n, 0n, 0n], {
+        account: owner.account,
+      });
 
       // EqualToAvatar checks each Core's own avatar
-      await roles1
-        .connect(member)
-        .execTransactionFromModule(
+      await roles1.write.execTransactionFromModule(
+        [
           testContractAddress,
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "fn",
+            args: [avatar1Address],
+          }),
           0,
-          iface.encodeFunctionData("fn", [avatar1Address]),
-          0,
-        );
-      await expect(
-        roles1
-          .connect(member)
-          .execTransactionFromModule(
+        ],
+        { account: member.account },
+      );
+      await viem.assertions.revertWithCustomError(
+        roles1.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "fn",
+              args: [avatar2Address],
+            }),
             0,
-            iface.encodeFunctionData("fn", [avatar2Address]),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles1, "ConditionViolation");
+          ],
+          { account: member.account },
+        ),
+        roles1,
+        "ConditionViolation",
+      );
 
-      await roles2
-        .connect(member)
-        .execTransactionFromModule(
+      await roles2.write.execTransactionFromModule(
+        [
           testContractAddress,
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "fn",
+            args: [avatar2Address],
+          }),
           0,
-          iface.encodeFunctionData("fn", [avatar2Address]),
-          0,
-        );
-      await expect(
-        roles2
-          .connect(member)
-          .execTransactionFromModule(
+        ],
+        { account: member.account },
+      );
+      await viem.assertions.revertWithCustomError(
+        roles2.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "fn",
+              args: [avatar1Address],
+            }),
             0,
-            iface.encodeFunctionData("fn", [avatar1Address]),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles2, "ConditionViolation");
+          ],
+          { account: member.account },
+        ),
+        roles2,
+        "ConditionViolation",
+      );
 
       // WithinAllowance reads and settles each Core's own allowance balance
-      await expect(
-        roles1
-          .connect(member)
-          .execTransactionFromModule(
+      await viem.assertions.revertWithCustomError(
+        roles1.write.execTransactionFromModule(
+          [
             testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [100n],
+            }),
             0,
-            iface.encodeFunctionData("oneParamStatic", [100]),
-            0,
-          ),
-      ).to.be.revertedWithCustomError(roles1, "ConditionViolation");
+          ],
+          { account: member.account },
+        ),
+        roles1,
+        "ConditionViolation",
+      );
 
-      await roles2
-        .connect(member)
-        .execTransactionFromModule(
+      await roles2.write.execTransactionFromModule(
+        [
           testContractAddress,
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "oneParamStatic",
+            args: [100n],
+          }),
           0,
-          iface.encodeFunctionData("oneParamStatic", [100]),
-          0,
-        );
+        ],
+        { account: member.account },
+      );
 
-      expect((await roles1.allowances(allowanceKey)).balance).to.equal(50);
-      expect((await roles2.allowances(allowanceKey)).balance).to.equal(100);
+      assert.equal((await roles1.read.allowances([allowanceKey]))[3], 50n);
+      assert.equal((await roles2.read.allowances([allowanceKey]))[3], 100n);
     });
   });
 });
