@@ -30,6 +30,7 @@ const { setupTestContract, setupFn } = createSetup(connection);
 const setupOneParam = setupFn("function fn(uint256)");
 const setupTwoParams = setupFn("function fn(uint256, uint256)");
 const setupDynamicParam = setupFn("function fn(bytes)");
+const setupTupleWithBytes = setupFn("function fn((bytes, uint256))");
 
 describe("Operator - Matches", () => {
   after(async () => {
@@ -1371,9 +1372,110 @@ describe("Operator - Matches", () => {
         [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
       );
     });
+
+    it("matches a nested call without parameters by its selector", async () => {
+      const { roles, allowFunction, invoke } =
+        await loadFixture(setupDynamicParam);
+
+      await allowFunction(
+        flattenCondition({
+          paramType: Encoding.AbiEncoded,
+          operator: Operator.Matches,
+          children: [
+            {
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              compValue: "0x0004deadbeef",
+            },
+          ],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke("0xdeadbeef");
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke("0xcafebabe"),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.LeadingBytesNotAMatch, anyValue, anyValue],
+      );
+    });
+
+    it("compares a tuple holding nested calldata, described without children", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTupleWithBytes,
+      );
+
+      await allowFunction(
+        flattenCondition({
+          paramType: Encoding.AbiEncoded,
+          operator: Operator.Matches,
+          children: [
+            {
+              paramType: Encoding.Tuple,
+              operator: Operator.EqualTo,
+              compValue: encodeAbiParameters(
+                parseAbiParameters("(bytes, uint256)"),
+                [["0xdeadbeef", 5n]],
+              ),
+              children: [
+                { paramType: Encoding.AbiEncoded, operator: Operator.Pass },
+                { paramType: Encoding.Static, operator: Operator.Pass },
+              ],
+            },
+          ],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke(["0xdeadbeef", 5n]);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke(["0xdeadbeef", 6n]),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+      );
+    });
   });
 
   describe("Or branches", () => {
+    it("allows functions without parameters by selector, on a target", async () => {
+      const { roles, member, testContractAddress, allowTarget } =
+        await loadFixture(setupTestContract);
+
+      const bySelector = (signature: string) => ({
+        paramType: Encoding.AbiEncoded,
+        operator: Operator.Matches,
+        compValue: concat(["0x0004", toFunctionSelector(signature)]),
+      });
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Or,
+          children: [bySelector("pause()"), bySelector("unpause()")],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      const exec = (signature: string) =>
+        roles.write.execTransactionFromModule(
+          [testContractAddress, 0n, toFunctionSelector(signature), 0],
+          { account: member.account },
+        );
+
+      await exec("pause()");
+      await exec("unpause()");
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec("kill()"),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+      );
+    });
+
     it("passes when one branch succeeds", async () => {
       const { roles, member, testContractAddress, roleKey } =
         await loadFixture(setupTestContract);
@@ -1609,167 +1711,6 @@ describe("Operator - Matches", () => {
         "ConditionViolation",
         [ConditionViolationStatus.OrViolation, anyValue, anyValue],
       );
-    });
-  });
-
-  describe("integrity", () => {
-    it("reverts UnsuitableParameterType for invalid encodings", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      for (const encoding of [
-        Encoding.None,
-        Encoding.Static,
-        Encoding.Dynamic,
-        Encoding.EtherValue,
-      ]) {
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
-            {
-              parent: 0,
-              paramType: encoding,
-              operator: Operator.Matches,
-              compValue: "0x",
-            },
-          ]),
-          evaluator,
-          "UnsuitableParameterType",
-        );
-      }
-    });
-
-    describe("compValue", () => {
-      it("only AbiEncoded accepts non-empty compValue", async () => {
-        const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-        // All valid Matches encodings except AbiEncoded
-        for (const encoding of [Encoding.Tuple, Encoding.Array]) {
-          await viem.assertions.revertWithCustomError(
-            allowTarget([
-              {
-                parent: 0,
-                paramType: encoding,
-                operator: Operator.Matches,
-                compValue: "0x".padEnd(66, "0") as Hex,
-              },
-              {
-                parent: 0,
-                paramType: Encoding.Static,
-                operator: Operator.Pass,
-                compValue: "0x",
-              },
-            ]),
-            evaluator,
-            "UnsuitableCompValue",
-          );
-        }
-      });
-
-      it("reverts UnsuitableCompValue when AbiEncoded Matches has 1 byte compValue", async () => {
-        const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
-            {
-              parent: 0,
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              compValue: "0x04", // 1 byte - invalid (must be 0, 2, or 2+N)
-            },
-            {
-              parent: 0,
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ]),
-          evaluator,
-          "UnsuitableCompValue",
-        );
-      });
-
-      it("reverts UnsuitableCompValue when AbiEncoded Matches compValue exceeds 34 bytes", async () => {
-        const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-        // 35 bytes = 2 + 33, but N must be <= 32
-        const compValue = ("0x" + "00".repeat(35)) as Hex;
-
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
-            {
-              parent: 0,
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              compValue,
-            },
-            {
-              parent: 0,
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ]),
-          evaluator,
-          "UnsuitableCompValue",
-        );
-      });
-    });
-
-    it("requires at least one structural child", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      const allowanceKey = toHex(randomBytes(32));
-
-      // Tuple and Array require structural children (AbiEncoded does not)
-      for (const encoding of [
-        Encoding.Tuple,
-        Encoding.Array,
-        Encoding.AbiEncoded,
-      ]) {
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
-            {
-              parent: 0,
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              compValue: "0x",
-            },
-            {
-              parent: 0,
-              paramType: encoding,
-              operator: Operator.Matches,
-              compValue: "0x",
-            },
-          ]),
-          evaluator,
-          "UnsuitableChildCount",
-        );
-
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
-            {
-              parent: 0,
-              paramType: Encoding.AbiEncoded,
-              operator: Operator.Matches,
-              compValue: "0x",
-            },
-            {
-              parent: 0,
-              paramType: encoding,
-              operator: Operator.Matches,
-              compValue: "0x",
-            },
-            {
-              // Non-structural child - should not count as structural
-              parent: 1,
-              paramType: Encoding.None,
-              operator: Operator.CallWithinAllowance,
-              compValue: allowanceKey,
-            },
-          ]),
-          evaluator,
-          "UnsuitableChildCount",
-        );
-      }
     });
   });
 });

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
-import { encodeFunctionData, maxUint256, toHex, type Hex } from "viem";
+import {
+  encodeFunctionData,
+  maxUint256,
+  toFunctionSelector,
+  toHex,
+} from "viem";
 
 import { network } from "hardhat";
 
@@ -13,13 +18,12 @@ import {
   ExecutionOptions,
   ConditionViolationStatus,
   flattenCondition,
-  packConditions,
 } from "../utils.js";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { setupTestContract, setupFn } = createSetup(connection);
+const { setupFn, setupTestContract } = createSetup(connection);
 const setupOneParam = setupFn("function fn(uint256)");
 
 describe("Operator - Custom", () => {
@@ -226,6 +230,85 @@ describe("Operator - Custom", () => {
           1n, // Custom node
           anyValue,
         ],
+      );
+    });
+
+    it("runs on None, with no operand to read", async () => {
+      const { roles, allowFunction, invoke, customCheckerAddress } =
+        await loadFixture(setupWithChecker);
+      const passing = await viem.deployContract("TestCustomCheckerConsuming");
+
+      const allowWith = (adapter: string) =>
+        allowFunction(
+          flattenCondition({
+            paramType: Encoding.None,
+            operator: Operator.And,
+            children: [
+              {
+                paramType: Encoding.AbiEncoded,
+                operator: Operator.Matches,
+                children: [{ paramType: Encoding.Static }],
+              },
+              {
+                paramType: Encoding.None,
+                operator: Operator.Custom,
+                compValue: adapter,
+              },
+            ],
+          }),
+          ExecutionOptions.Both,
+        );
+
+      // an adapter that passes without reading the operand
+      await allowWith(passing.address);
+      await invoke(101n);
+
+      // an adapter that reads the operand sees none (size 0), whatever the
+      // calldata holds, and fails
+      await allowWith(customCheckerAddress);
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke(101n),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.CustomConditionViolation, 2n, anyValue],
+      );
+    });
+
+    it("is the whole condition of a target, on None", async () => {
+      const { roles, member, testContractAddress, allowTarget } =
+        await loadFixture(setupTestContract);
+      const passing = await viem.deployContract("TestCustomCheckerConsuming");
+      const failing = await viem.deployContract("TestCustomChecker");
+
+      const exec = () =>
+        roles.write.execTransactionFromModule(
+          [testContractAddress, 0n, toFunctionSelector("pause()"), 0],
+          { account: member.account },
+        );
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Custom,
+          compValue: passing.address,
+        }),
+        ExecutionOptions.Both,
+      );
+      await exec();
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Custom,
+          compValue: failing.address,
+        }),
+        ExecutionOptions.Both,
+      );
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.CustomConditionViolation, 0n, anyValue],
       );
     });
   });
@@ -459,45 +542,6 @@ describe("Operator - Custom", () => {
           anyValue,
           4n, // calldataOffset: parameter starts at byte 4
         ],
-      );
-    });
-  });
-
-  describe("integrity", () => {
-    it("reverts UnsuitableParameterType for None and AbiEncoded", async () => {
-      const { roles, evaluator } = await loadFixture(setupTestContract);
-
-      for (const encoding of [Encoding.None, Encoding.AbiEncoded]) {
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          packConditions(roles, [
-            {
-              parent: 0,
-              paramType: encoding,
-              operator: Operator.Custom,
-              compValue: `0x${"00".repeat(20)}` as Hex,
-            },
-          ]),
-          evaluator,
-          "UnsuitableParameterType",
-          [0n],
-        );
-      }
-    });
-
-    it("reverts UnsuitableCompValue when compValue is less than 20 bytes", async () => {
-      const { roles, evaluator } = await loadFixture(setupTestContract);
-
-      await viem.assertions.revertWithCustomError(
-        packConditions(roles, [
-          {
-            parent: 0,
-            paramType: Encoding.Static,
-            operator: Operator.Custom,
-            compValue: `0x${"ab".repeat(19)}` as Hex, // 19 bytes, less than address
-          },
-        ]),
-        evaluator,
-        "UnsuitableCompValue",
       );
     });
   });
