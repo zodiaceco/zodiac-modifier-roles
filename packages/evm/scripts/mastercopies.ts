@@ -6,8 +6,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { zeroHash, type Hex } from "viem";
-import { predictSingletonAddress } from "@gnosis-guild/zodiac-core";
+import { zeroHash, type Address, type Hex } from "viem";
+import { predictSingletonAddress } from "@zodiaceco/core-contracts";
 
 import { linkBytecode, type LinkReferences } from "./link.ts";
 
@@ -16,7 +16,7 @@ const AddressOne = "0x0000000000000000000000000000000000000001";
 type ConstructorArgs = { types: string[]; values: string[] };
 
 export type MastercopyDeployment = {
-  address: string;
+  address: Address;
   bytecode: Hex;
   constructorArgs: ConstructorArgs;
   /** Fully qualified name, `sourceName:contractName`. */

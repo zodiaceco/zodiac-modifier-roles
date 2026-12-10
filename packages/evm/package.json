@@ -29,7 +29,7 @@
     "fmt:check": "prettier --check ."
   },
   "devDependencies": {
-    "@gnosis-guild/zodiac-core": "4.3.1",
+    "@zodiaceco/core-contracts": "5.0.0",
     "@types/bun": "^1.4.5",
     "prettier": "catalog:",
     "prettier-plugin-solidity": "catalog:",

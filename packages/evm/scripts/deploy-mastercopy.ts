@@ -8,7 +8,7 @@
 import {
   deployFactories,
   deployMastercopy,
-} from "@gnosis-guild/zodiac-core/tooling";
+} from "@zodiaceco/core-contracts/tooling";
 
 import { buildMastercopyDeployments } from "./mastercopies.ts";
 import { createProvider, rpcUrlFromArgs } from "./network.ts";

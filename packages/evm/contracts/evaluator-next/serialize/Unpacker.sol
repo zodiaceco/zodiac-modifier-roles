@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Module} from "@gnosis-guild/zodiac-core/contracts/core/Module.sol";
+import {Module} from "@zodiaceco/core-contracts/contracts/core/Module.sol";
 import {Consumption} from "../../IEvaluator.sol";
 import {Captures, Context, UnsupportedVersion} from "../EvaluatorTypes.sol";
 import {Literal} from "../packed/Literal.sol";

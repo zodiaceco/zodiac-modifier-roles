@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IERC1271} from "@gnosis-guild/zodiac-core/contracts/signature/IERC1271.sol";
+import {IERC1271} from "@zodiaceco/core-contracts/contracts/signature/IERC1271.sol";
 
 /// @dev Naive ERC-1271 wallet that validates ECDSA signatures directly against
 ///      `owner` without domain-separating its own address.
