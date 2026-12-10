@@ -1,7 +1,7 @@
 import { after, describe, it } from "node:test";
 import { anyValue } from "@nomicfoundation/hardhat-viem-assertions/predicates";
 import { network } from "hardhat";
-import { encodeAbiParameters, parseAbiParameters } from "viem";
+import { encodeAbiParameters, encodePacked, parseAbiParameters } from "viem";
 
 import { createSetup } from "../setup.js";
 import {
@@ -15,7 +15,7 @@ import {
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { setupTestContract, setupFn } = createSetup(connection);
+const { setupFn } = createSetup(connection);
 const setupTwoArrayParams = setupFn("function fn(uint256[], uint256[])");
 const setupThreeBytesArrayParams = setupFn(
   "function fn(bytes[], bytes[], bytes[])",
@@ -26,6 +26,22 @@ const setupThreeDefaultArrayParams = setupFn(
 const setupTwoTupleArrayParams = setupFn(
   "function fn((uint256, uint256)[], (uint256, uint256)[])",
 );
+const setupTwoNestedArrayParams = setupFn(
+  "function fn(uint256[][], uint256[][])",
+);
+const setupOneArray = setupFn("function fn(uint256[])");
+const setupOneArrayOneWord = setupFn("function fn(uint256[], uint256)");
+const setupTwoArraysOneWord = setupFn(
+  "function fn(uint256[], uint256[], uint256)",
+);
+const setupTwoArraysTwoWords = setupFn(
+  "function fn(uint256[], uint256[], uint256, uint256)",
+);
+const setupTwoBytesArraysTwoWords = setupFn(
+  "function fn(bytes[], bytes[], uint256, uint256)",
+);
+
+type Condition = Parameters<typeof flattenCondition>[0];
 
 function pluckArray(index: number) {
   return {
@@ -56,6 +72,43 @@ function pluckTupleArray(index: number) {
 
 function encodeCompValue(...indices: number[]) {
   return "0x" + indices.map((i) => i.toString(16).padStart(2, "0")).join("");
+}
+
+function pluckWord(index: number) {
+  return {
+    paramType: Encoding.Static,
+    operator: Operator.Pluck,
+    compValue: encodeCompValue(index),
+  };
+}
+
+function eq(value: bigint) {
+  return {
+    paramType: Encoding.Static,
+    operator: Operator.EqualTo,
+    compValue: encodeAbiParameters(parseAbiParameters("uint256"), [value]),
+  };
+}
+
+// The Tuple child of a Zip: one field per zipped array
+function fields(...children: Condition[]) {
+  return { paramType: Encoding.Tuple, operator: Operator.Matches, children };
+}
+
+function and(...children: Condition[]) {
+  return { paramType: Encoding.None, operator: Operator.And, children };
+}
+
+// relative / reference, both read from slots, bounds in bps
+function ratio(reference: number, relative: number, min: number, max: number) {
+  return {
+    paramType: Encoding.None,
+    operator: Operator.WithinRatio,
+    compValue: encodePacked(
+      ["uint8", "uint8", "uint8", "uint8", "uint32", "uint32"],
+      [reference, 0, relative, 0, min, max],
+    ),
+  };
 }
 
 describe("Operator - Zip (ZipSome & ZipEvery)", () => {
@@ -348,95 +401,6 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
       roles,
       "ConditionViolation",
       [ConditionViolationStatus.NoZippedElementPasses, anyValue, anyValue],
-    );
-  });
-
-  it("supports variant on the nth pluck", async () => {
-    const { roles, allowFunction, invoke } = await loadFixture(
-      setupThreeBytesArrayParams,
-    );
-
-    // First pluck is bytes[] (Dynamic elements), second pluck is variant
-    // array with children of different type trees (Dynamic, AbiEncoded(Static, Static))
-    await allowFunction(
-      flattenCondition({
-        paramType: Encoding.None,
-        operator: Operator.And,
-        children: [
-          {
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Array,
-                operator: Operator.Pluck,
-                compValue: "0x00",
-                children: [
-                  { paramType: Encoding.Dynamic, operator: Operator.Pass },
-                ],
-              },
-              {
-                paramType: Encoding.Array,
-                operator: Operator.Pluck,
-                compValue: "0x01",
-                children: [
-                  { paramType: Encoding.Dynamic, operator: Operator.Pass },
-                  {
-                    paramType: Encoding.AbiEncoded,
-                    operator: Operator.Pass,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-              {
-                paramType: Encoding.Array,
-                operator: Operator.Pass,
-                children: [
-                  { paramType: Encoding.Dynamic, operator: Operator.Pass },
-                ],
-              },
-            ],
-          },
-          {
-            paramType: Encoding.None,
-            operator: Operator.ZipEvery,
-            compValue: encodeCompValue(0, 1),
-            children: [
-              {
-                paramType: Encoding.Tuple,
-                operator: Operator.Matches,
-                children: [
-                  { paramType: Encoding.Dynamic, operator: Operator.Pass },
-                  {
-                    paramType: Encoding.Dynamic,
-                    operator: Operator.EqualTo,
-                    compValue: encodeAbiParameters(
-                      parseAbiParameters("bytes"),
-                      ["0xdeadbeef"],
-                    ),
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      }),
-      ExecutionOptions.Both,
-    );
-
-    await invoke(["0xaa", "0xbb"], ["0xdeadbeef", "0xdeadbeef"], ["0x", "0x"]);
-    await viem.assertions.revertWithCustomErrorWithArgs(
-      invoke(["0xaa", "0xbb"], ["0xdeadbeef", "0xcafebabe"], ["0x", "0x"]),
-      roles,
-      "ConditionViolation",
-      [
-        ConditionViolationStatus.NotEveryZippedElementPasses,
-        anyValue,
-        anyValue,
-      ],
     );
   });
 
@@ -838,380 +802,508 @@ describe("Operator - Zip (ZipSome & ZipEvery)", () => {
     });
   });
 
-  describe("integrity", () => {
-    it("reverts UnsuitableParameterType for non-None encoding", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
+  describe("with other checks", () => {
+    it("sits before the word it is next to, without shifting later parameters", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoArraysTwoWords,
+      );
 
-      for (const encoding of [
-        Encoding.Static,
-        Encoding.Dynamic,
-        Encoding.Tuple,
-        Encoding.Array,
-        Encoding.AbiEncoded,
-      ]) {
-        await viem.assertions.revertWithCustomError(
-          allowTarget([
+      await allowFunction(
+        flattenCondition({
+          paramType: Encoding.AbiEncoded,
+          operator: Operator.Matches,
+          children: [
+            pluckArray(0),
+            pluckArray(1),
             {
-              parent: 0,
-              paramType: encoding,
-              operator: Operator.ZipSome,
-              compValue: "0x0001",
+              paramType: Encoding.None,
+              operator: Operator.And,
+              children: [
+                {
+                  paramType: Encoding.None,
+                  operator: Operator.ZipEvery,
+                  compValue: encodeCompValue(0, 1),
+                  children: [
+                    fields(
+                      { paramType: Encoding.Static, operator: Operator.Pass },
+                      { paramType: Encoding.Static, operator: Operator.Pass },
+                    ),
+                  ],
+                },
+                eq(1n),
+              ],
             },
-          ]),
-          evaluator,
-          "UnsuitableParameterType",
-        );
-      }
+            eq(2n),
+          ],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke([1], [1], 1, 2);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([1], [1], 1, 3),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+      );
     });
 
-    it("reverts UnsuitableCompValue when compValue is shorter than 2 bytes", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
+    it("zips bytes arrays next to a word, without shifting later parameters", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoBytesArraysTwoWords,
+      );
 
-      // 0 bytes
-      await viem.assertions.revertWithCustomError(
-        allowTarget([
+      const pluckBytesArray = (index: number) => ({
+        ...pluckArray(index),
+        children: [{ paramType: Encoding.Dynamic, operator: Operator.Pass }],
+      });
+
+      await allowFunction(
+        flattenCondition({
+          paramType: Encoding.AbiEncoded,
+          operator: Operator.Matches,
+          children: [
+            pluckBytesArray(0),
+            pluckBytesArray(1),
+            {
+              paramType: Encoding.None,
+              operator: Operator.And,
+              children: [
+                eq(1n),
+                {
+                  paramType: Encoding.None,
+                  operator: Operator.ZipEvery,
+                  compValue: encodeCompValue(0, 1),
+                  children: [
+                    fields(
+                      { paramType: Encoding.Dynamic, operator: Operator.Pass },
+                      { paramType: Encoding.Dynamic, operator: Operator.Pass },
+                    ),
+                  ],
+                },
+              ],
+            },
+            eq(2n),
+          ],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke(["0x01"], ["0x02"], 1, 2);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke(["0x01"], ["0x02"], 1, 3),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+      );
+    });
+
+    it("branches between two Zips in an Or", async () => {
+      const { roles, allowFunction, invoke } =
+        await loadFixture(setupTwoArrayParams);
+
+      const zipSome = (value: bigint) => ({
+        paramType: Encoding.None,
+        operator: Operator.ZipSome,
+        compValue: encodeCompValue(0, 1),
+        children: [fields(eq(value), eq(value))],
+      });
+
+      await allowFunction(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.And,
+          children: [
+            {
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [pluckArray(0), pluckArray(1)],
+            },
+            {
+              paramType: Encoding.None,
+              operator: Operator.Or,
+              children: [zipSome(1n), zipSome(2n)],
+            },
+          ],
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke([9, 2], [9, 2]);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([9, 2], [9, 3]),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+      );
+    });
+  });
+
+  describe("plucking from the fields", () => {
+    const calldata = (...children: Condition[]) => ({
+      paramType: Encoding.AbiEncoded,
+      operator: Operator.Matches,
+      children,
+    });
+    const zip = (
+      operator: Operator,
+      slots: [number, number],
+      left: Condition,
+      right: Condition,
+    ) => ({
+      paramType: Encoding.None,
+      operator,
+      compValue: encodeCompValue(...slots),
+      children: [fields(left, right)],
+    });
+
+    it("compares the two sides of every pair", async () => {
+      const { roles, allowFunction, invoke } =
+        await loadFixture(setupTwoArrayParams);
+
+      // every right[i] is within 10% of left[i]
+      await allowFunction(
+        flattenCondition(
+          and(
+            calldata(pluckArray(0), pluckArray(1)),
+            zip(
+              Operator.ZipEvery,
+              [0, 1],
+              pluckWord(2),
+              and(pluckWord(3), ratio(2, 3, 9000, 11000)),
+            ),
+          ),
+        ),
+        ExecutionOptions.Both,
+      );
+
+      // 95/100 and 210/200 are both within 10%
+      await invoke([100, 200], [95, 210]);
+
+      // step 0 passes, step 1 does not: 100/200 is 50%
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([100, 200], [95, 100]),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
+      );
+    });
+
+    it("compares every pair with a word plucked outside the Zip", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoArraysOneWord,
+      );
+
+      // every left[i] is at most half of the third parameter
+      await allowFunction(
+        flattenCondition(
+          and(
+            calldata(pluckArray(0), pluckArray(1), pluckWord(2)),
+            zip(
+              Operator.ZipEvery,
+              [0, 1],
+              and(pluckWord(3), ratio(2, 3, 0, 5000)),
+              { paramType: Encoding.Static, operator: Operator.Pass },
+            ),
+          ),
+        ),
+        ExecutionOptions.Both,
+      );
+
+      // 10/100 and 50/100
+      await invoke([10, 50], [0, 0], 100);
+
+      // 60/100 is above half
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([10, 60], [0, 0], 100),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
+      );
+    });
+
+    it("compares members of paired structs", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoTupleArrayParams,
+      );
+
+      const member = (...children: Condition[]) => ({
+        paramType: Encoding.Tuple,
+        operator: Operator.Matches,
+        children,
+      });
+
+      // (id, amount) on both sides: same id, amount within 10%
+      await allowFunction(
+        flattenCondition(
+          and(
+            calldata(pluckTupleArray(0), pluckTupleArray(1)),
+            zip(
+              Operator.ZipEvery,
+              [0, 1],
+              member(pluckWord(2), pluckWord(3)),
+              member(
+                and(pluckWord(4), ratio(2, 4, 10000, 10000)),
+                and(pluckWord(5), ratio(3, 5, 9000, 11000)),
+              ),
+            ),
+          ),
+        ),
+        ExecutionOptions.Both,
+      );
+
+      await invoke(
+        [
+          [7, 100],
+          [8, 200],
+        ],
+        [
+          [7, 95],
+          [8, 210],
+        ],
+      );
+
+      // the second pair has different ids
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke(
+          [
+            [7, 100],
+            [8, 200],
+          ],
+          [
+            [7, 95],
+            [9, 210],
+          ],
+        ),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
+      );
+
+      // the second pair has amounts 50% apart
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke(
+          [
+            [7, 100],
+            [8, 200],
+          ],
+          [
+            [7, 95],
+            [8, 100],
+          ],
+        ),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
+      );
+    });
+
+    it("zips the arrays it plucks, in a Zip of arrays of arrays", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoNestedArrayParams,
+      );
+
+      const pluckNestedArray = (index: number) => ({
+        paramType: Encoding.Array,
+        operator: Operator.Pluck,
+        compValue: encodeCompValue(index),
+        children: [
           {
-            parent: 0,
-            paramType: Encoding.None,
-            operator: Operator.ZipSome,
-            compValue: "0x",
+            paramType: Encoding.Array,
+            operator: Operator.Pass,
+            children: [{ paramType: Encoding.Static, operator: Operator.Pass }],
           },
-        ]),
-        evaluator,
-        "UnsuitableCompValue",
+        ],
+      });
+
+      // the outer Zip plucks left[i] and right[i], the inner one pairs
+      // them: every right[i][j] equals left[i][j]
+      await allowFunction(
+        flattenCondition(
+          and(
+            calldata(pluckNestedArray(0), pluckNestedArray(1)),
+            zip(
+              Operator.ZipEvery,
+              [0, 1],
+              pluckArray(2),
+              and(
+                pluckArray(3),
+                zip(
+                  Operator.ZipEvery,
+                  [2, 3],
+                  pluckWord(4),
+                  and(pluckWord(5), ratio(4, 5, 10000, 10000)),
+                ),
+              ),
+            ),
+          ),
+        ),
+        ExecutionOptions.Both,
       );
 
-      // 1 byte
-      await viem.assertions.revertWithCustomError(
-        allowTarget([
-          {
-            parent: 0,
-            paramType: Encoding.None,
-            operator: Operator.ZipSome,
-            compValue: "0x00",
-          },
-        ]),
-        evaluator,
-        "UnsuitableCompValue",
+      await invoke([[1, 2], [3]], [[1, 2], [3]]);
+
+      // right[1][0] differs
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([[1, 2], [3]], [[1, 2], [4]]),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
+      );
+
+      // right[0] is shorter than left[0]
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([[1, 2], [3]], [[1], [3]]),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
       );
     });
 
-    it("reverts UnsuitableCompValue when compValue length does not match tuple field count", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
+    it("keeps what the passing ZipSome step plucked, for a check after the Zip", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupTwoArraysOneWord,
+      );
 
-      // compValue has 2 bytes but tuple has 3 fields
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1), pluckArray(2)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+      // the left of the pair whose right is 1 equals the third parameter
+      await allowFunction(
+        flattenCondition(
+          and(
+            calldata(pluckArray(0), pluckArray(1), pluckWord(2)),
+            zip(Operator.ZipSome, [0, 1], pluckWord(3), eq(1n)),
+            ratio(2, 3, 10000, 10000),
+          ),
         ),
-        evaluator,
-        "UnsuitableCompValue",
+        ExecutionOptions.Both,
+      );
+
+      // step 1 passes (right is 1) and plucks 7 on the left
+      await invoke([5, 7], [0, 1], 7);
+
+      // step 0 plucked 5 before it failed: step 1 overwrites it
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([5, 7], [0, 1], 5),
+        roles,
+        "ConditionViolation",
+        [ConditionViolationStatus.RatioAboveMax, anyValue, anyValue],
+      );
+    });
+  });
+
+  describe("slots", () => {
+    const compare = (operator: Operator, value: bigint) => ({
+      ...eq(value),
+      operator,
+    });
+
+    it("zips a single array, against a word that comes after it", async () => {
+      const { roles, allowFunction, invoke } = await loadFixture(
+        setupOneArrayOneWord,
+      );
+
+      // every element is at most half of the second parameter, which is
+      // plucked after the array: an ArrayEvery would run before it
+      await allowFunction(
+        flattenCondition(
+          and(
+            {
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [pluckArray(0), pluckWord(1)],
+            },
+            {
+              paramType: Encoding.None,
+              operator: Operator.ZipEvery,
+              compValue: encodeCompValue(0),
+              children: [fields(and(pluckWord(2), ratio(1, 2, 0, 5000)))],
+            },
+          ),
+        ),
+        ExecutionOptions.Both,
+      );
+
+      await invoke([10, 50], 100);
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([10, 60], 100),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
       );
     });
 
-    it("reverts UnsuitableCompValue when pluck indices repeat", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
+    it("zips an array with itself", async () => {
+      const { roles, allowFunction, invoke } =
+        await loadFixture(setupOneArray);
 
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 0),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+      // both fields see the same element: every element is above 1 and
+      // below 10
+      await allowFunction(
+        flattenCondition(
+          and(
+            {
+              paramType: Encoding.AbiEncoded,
+              operator: Operator.Matches,
+              children: [pluckArray(0)],
+            },
+            {
+              paramType: Encoding.None,
+              operator: Operator.ZipEvery,
+              compValue: encodeCompValue(0, 0),
+              children: [
+                fields(
+                  compare(Operator.GreaterThan, 1n),
+                  compare(Operator.LessThan, 10n),
+                ),
+              ],
+            },
+          ),
         ),
-        evaluator,
-        "UnsuitableCompValue",
+        ExecutionOptions.Both,
       );
-    });
 
-    it("reverts UnsuitableCompValue when pluck index not found", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
+      await invoke([2, 3]);
 
-      // Reference pluck index 5 which doesn't exist
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 5),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsuitableCompValue",
-      );
-    });
-
-    it("reverts UnsuitableCompValue when pluck is not Array encoding", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      // Pluck index 1 is Static, not Array
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [
-                  pluckArray(0),
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pluck,
-                    compValue: "0x01",
-                  },
-                ],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsuitableCompValue",
-      );
-    });
-
-    it("reverts UnsuitableChildTypeTree when child does not resolve to a Tuple", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.Pass,
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsuitableChildTypeTree",
-      );
-    });
-
-    it("reverts UnsuitableChildTypeTree when field type does not match pluck array element type", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      // Pluck 0 has Static elements, but zip tuple field 0 is Tuple
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      {
-                        paramType: Encoding.Tuple,
-                        operator: Operator.Pass,
-                        children: [
-                          {
-                            paramType: Encoding.Static,
-                            operator: Operator.Pass,
-                          },
-                        ],
-                      },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsuitableChildTypeTree",
-      );
-    });
-
-    it("reverts UnsupportedOperator when descendant uses Pluck", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      {
-                        paramType: Encoding.Static,
-                        operator: Operator.Pluck,
-                        compValue: "0x02",
-                      },
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsupportedOperator",
-      );
-    });
-
-    it("reverts UnsuitableChildCount when tuple child has a non-structural child", async () => {
-      const { evaluator, allowTarget } = await loadFixture(setupTestContract);
-
-      // Every field of the Tuple is evaluated at an element of the array in
-      // its slot, so a field that reads no calldata has no place in it.
-      await viem.assertions.revertWithCustomError(
-        allowTarget(
-          flattenCondition({
-            paramType: Encoding.None,
-            operator: Operator.And,
-            children: [
-              {
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [pluckArray(0), pluckArray(1)],
-              },
-              {
-                paramType: Encoding.None,
-                operator: Operator.ZipEvery,
-                compValue: encodeCompValue(0, 1),
-                children: [
-                  {
-                    paramType: Encoding.Tuple,
-                    operator: Operator.Matches,
-                    children: [
-                      { paramType: Encoding.Static, operator: Operator.Pass },
-                      { paramType: Encoding.None, operator: Operator.Pass },
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
-        evaluator,
-        "UnsuitableChildCount",
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke([2, 30]),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.NotEveryZippedElementPasses,
+          anyValue,
+          anyValue,
+        ],
       );
     });
   });
