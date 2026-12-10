@@ -6,22 +6,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-      - uses: actions/cache@v5
-        with:
-          path: |
-            **/node_modules
-            .yarn/cache
-            .yarn/install-state.gz
-          key: ${{ runner.os }}-modules-${{ hashFiles('**/yarn.lock', '.yarnrc.yml') }}
-      - run: yarn
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
 
-      - run: yarn test
-      - run: yarn coverage
-      - name: Coveralls
-        uses: coverallsapp/github-action@master
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path-to-lcov: packages/evm/coverage/lcov.info
+      - run: bun run fmt:check
+      - uses: foundry-rs/foundry-toolchain@v1.9.2
+      - run: bun run test
