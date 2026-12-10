@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { encodeFunctionData, parseAbi, toFunctionSelector, toHex } from "viem";
 import type { Abi, AbiFunction, Address, Hex } from "viem";
-import { deployFactories } from "@gnosis-guild/zodiac-core/tooling";
+import { deployFactories } from "@zodiaceco/core-contracts/tooling";
 
 import {
   ExecutionOptions,

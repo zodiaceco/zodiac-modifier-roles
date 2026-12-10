@@ -47,7 +47,7 @@ const settings = {
 
 // Not imported by any contract, but deployed by the tests.
 const extraSources = [
-  "@gnosis-guild/zodiac-core/contracts/factory/ModuleProxyFactory.sol",
+  "@zodiaceco/core-contracts/contracts/factory/ModuleProxyFactory.sol",
 ];
 
 // ABIs exported by the package, from `build/abis.js`.
@@ -103,7 +103,7 @@ function readPackageFile(sourceName: string) {
   return readFileSync(join(pkg, ...rest), "utf8");
 }
 
-const zodiacCore = require("@gnosis-guild/zodiac-core/package.json").version;
+const zodiacCore = require("@zodiaceco/core-contracts/package.json").version;
 const hash = createHash("sha256")
   .update(solc.version())
   .update(zodiacCore)

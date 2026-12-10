@@ -5,7 +5,7 @@
  *
  * Usage: ETHERSCAN_API_KEY=… bun run verify:mastercopy <network | rpc url>
  */
-import { verifyMastercopy } from "@gnosis-guild/zodiac-core/tooling";
+import { verifyMastercopy } from "@zodiaceco/core-contracts/tooling";
 
 import {
   buildMastercopyDeployments,
