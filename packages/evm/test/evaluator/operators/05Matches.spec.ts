@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import {
   concat,
@@ -89,11 +88,7 @@ describe("Operator - Matches", () => {
         invoke(wrongParamPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -144,11 +139,7 @@ describe("Operator - Matches", () => {
         invoke(wrongPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.LeadingBytesNotAMatch,
-          1n, // Matches node with prefix
-          anyValue,
-        ],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
     });
 
@@ -202,11 +193,7 @@ describe("Operator - Matches", () => {
         invoke(wrongPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.LeadingBytesNotAMatch,
-          1n, // Matches node with prefix
-          anyValue,
-        ],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
     });
 
@@ -248,11 +235,7 @@ describe("Operator - Matches", () => {
         invoke(payload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -305,11 +288,7 @@ describe("Operator - Matches", () => {
         invoke(wrongPrefixPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.LeadingBytesNotAMatch,
-          1n, // Matches node with prefix
-          anyValue,
-        ],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
 
       // Correct prefix + wrong param fails with ParameterNotAllowed
@@ -321,11 +300,7 @@ describe("Operator - Matches", () => {
         invoke(wrongParamPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -378,11 +353,7 @@ describe("Operator - Matches", () => {
         invoke(wrongPayload),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.LeadingBytesNotAMatch,
-          1n, // Matches node with prefix
-          anyValue,
-        ],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
     });
   });
@@ -463,11 +434,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          1n, // First EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Second param wrong - fails
@@ -487,11 +454,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // Second EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // Third param wrong - fails
@@ -511,11 +474,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          3n, // Third EqualTo node
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -563,11 +522,7 @@ describe("Operator - Matches", () => {
         invoke(42, { value: 999 }),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EtherValue EqualTo node (BFS: And=0, Matches=1, EtherValue=2, Static=3)
-          anyValue,
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -614,11 +569,7 @@ describe("Operator - Matches", () => {
         invoke(30, 30),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.AllowanceExceeded,
-          2n, // Second WithinAllowance node
-          anyValue,
-        ],
+        [ConditionViolationStatus.AllowanceExceeded],
       );
     });
   });
@@ -652,47 +603,7 @@ describe("Operator - Matches", () => {
         invoke(100, 99),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          2n, // EqualTo child node at BFS index 2
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupTwoParams);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Static,
-              operator: Operator.Pass,
-            },
-            {
-              paramType: Encoding.Static,
-              operator: Operator.EqualTo,
-              compValue: encodeAbiParameters(parseAbiParameters("uint256"), [
-                42n,
-              ]),
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke(100, 99),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.ParameterNotAllowed,
-          anyValue,
-          36n, // calldataOffset: second param starts at byte 36 (4 + 32)
-        ],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -810,7 +721,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
 
@@ -867,7 +778,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
 
@@ -931,7 +842,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -977,7 +888,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
 
@@ -1045,7 +956,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
 
@@ -1107,7 +1018,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAMatch, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAMatch],
       );
     });
 
@@ -1173,7 +1084,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAMatch, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAMatch],
       );
     });
 
@@ -1239,7 +1150,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 3n, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -1315,7 +1226,7 @@ describe("Operator - Matches", () => {
         invoke(truncatedPayload),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CalldataOverflow, anyValue, anyValue],
+        [ConditionViolationStatus.CalldataOverflow],
       );
     });
 
@@ -1349,7 +1260,7 @@ describe("Operator - Matches", () => {
         invoke(wrongPrefixPayload),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.LeadingBytesNotAMatch, anyValue, anyValue],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
     });
 
@@ -1390,7 +1301,7 @@ describe("Operator - Matches", () => {
         invoke(wrongValuePayload),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1419,7 +1330,7 @@ describe("Operator - Matches", () => {
         invoke("0xcafebabe"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.LeadingBytesNotAMatch, anyValue, anyValue],
+        [ConditionViolationStatus.LeadingBytesNotAMatch],
       );
     });
 
@@ -1455,7 +1366,7 @@ describe("Operator - Matches", () => {
         invoke(["0xdeadbeef", 6n]),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, anyValue, anyValue],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
   });
@@ -1492,7 +1403,7 @@ describe("Operator - Matches", () => {
         exec("kill()"),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+        [ConditionViolationStatus.OrViolation],
       );
     });
 
@@ -1663,7 +1574,7 @@ describe("Operator - Matches", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+        [ConditionViolationStatus.OrViolation],
       );
     });
 
@@ -1733,7 +1644,7 @@ describe("Operator - Matches", () => {
         invoke(emptyPayload),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.OrViolation, anyValue, anyValue],
+        [ConditionViolationStatus.OrViolation],
       );
     });
   });

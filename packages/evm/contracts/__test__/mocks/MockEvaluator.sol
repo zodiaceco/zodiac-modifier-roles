@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol";
 
@@ -22,7 +22,7 @@ import "../../evaluator/types/EvaluatorTypes.sol";
 contract MockEvaluator is IRolesCore, IEvaluatorError {
     mapping(bytes32 => uint128) private _balances;
 
-    function avatar() external pure override returns (address) {
+    function avatar() external pure returns (address) {
         return address(0);
     }
 
@@ -82,12 +82,7 @@ contract MockEvaluator is IRolesCore, IEvaluatorError {
             pluckedValues: new bytes32[](maxPluck),
             pluckedLocations: new Span[](maxPluck)
         });
-        Result memory result = Engine.evaluate(
-            root,
-            new Consumption[](0),
-            context
-        );
-        return (Status(result.status), result.consumptions);
+        return Engine.evaluate(root, new Consumption[](0), context);
     }
 
     /// @dev Reverts with Integrity's error if it rejects `conditions`.
@@ -116,7 +111,11 @@ contract MockEvaluator is IRolesCore, IEvaluatorError {
             pluckedLocations: new Span[](maxPluck)
         });
 
-        return
-            Status(Engine.evaluate(root, new Consumption[](0), context).status);
+        (Status status, ) = Engine.evaluate(
+            root,
+            new Consumption[](0),
+            context
+        );
+        return status;
     }
 }

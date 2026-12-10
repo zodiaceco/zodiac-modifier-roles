@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zodiac Labs GmbH
 // Zodiac Roles Modifier v3
 // Converts to LGPL-3.0-or-later on 2030-03-01
-pragma solidity >=0.8.17 <0.9.0;
+pragma solidity >=0.8.28 <0.9.0;
 
 import "./core/Authorization.sol";
 import "./core/RoleTx.sol";
@@ -122,6 +122,10 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
         moduleOnlySigned(RoleTxLib.hashStruct(roleTx), signature)
         returns (bytes memory returnData)
     {
+        address signer = sentOrSignedByModule();
+        if (signer != roleTx.module) {
+            revert NotAuthorized(signer);
+        }
         if (block.timestamp > roleTx.deadline) {
             revert SignatureExpired();
         }

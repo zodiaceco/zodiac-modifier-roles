@@ -111,21 +111,12 @@ async function setup() {
   return { ...base, allow, allowRaw, invoke };
 }
 
-const expectOverflow = (
-  roles: RolesContract,
-  tx: Promise<Hex>,
-  nodeIndex?: number,
-  offset?: number,
-) =>
+const expectOverflow = (roles: RolesContract, tx: Promise<Hex>) =>
   viem.assertions.revertWithCustomErrorWithArgs(
     tx,
     roles,
     "ConditionViolation",
-    [
-      ConditionViolationStatus.CalldataOverflow,
-      nodeIndex !== undefined ? BigInt(nodeIndex) : (i: bigint) => i >= 0n,
-      offset !== undefined ? BigInt(offset) : (o: bigint) => o >= 0n,
-    ],
+    [ConditionViolationStatus.CalldataOverflow],
   );
 
 describe("Calldata slicing and traversal safety", () => {
@@ -160,7 +151,7 @@ describe("Calldata slicing and traversal safety", () => {
 
       // head: ptr(inner)=0x40, decoy=2; tail: len=32, inner[0]=1, trailing=2
       const data = calldata(word(0x40), word(2), word(32), word(1), word(2));
-      await expectOverflow(roles, invoke(data), 1);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("bounds nested AbiEncoded dynamic offsets to the outer bytes length", async () => {
@@ -191,7 +182,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(4), // decoy.length
         "deadbeef" + "00".repeat(28),
       );
-      await expectOverflow(roles, invoke(data), 1);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("rejects nested AbiEncoded when leadingBytes exceeds outer bytes length", async () => {
@@ -216,7 +207,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(2),
         "aabb" + "00".repeat(30),
       );
-      await expectOverflow(roles, invoke(data), 1);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("rejects Pluck on a dynamic array whose element escapes into a sibling parameter", async () => {
@@ -245,7 +236,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(2), // decoy.length
         "aabb" + "00".repeat(30),
       );
-      await expectOverflow(roles, invoke(data), 1);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("confines Zip to empty Span on an unwritten pluck slot instead of reading root calldata", async () => {
@@ -283,7 +274,7 @@ describe("Calldata slicing and traversal safety", () => {
       // Even if root calldata starts with a valid array count (0), unwritten
       // pluck slots hold Span(0) (length 0), so Zip fails with CalldataOverflow.
       const data = ("0x" + word(0) + word(0)) as Hex;
-      await expectOverflow(roles, invoke(data), 0);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("applies the same Slice window to every element under ArrayEvery", async () => {
@@ -341,11 +332,7 @@ describe("Calldata slicing and traversal safety", () => {
         ),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NotEveryArrayElementPasses,
-          2n,
-          (o: bigint) => o > 0n,
-        ],
+        [ConditionViolationStatus.NotEveryArrayElementPasses],
       );
     });
 
@@ -381,7 +368,7 @@ describe("Calldata slicing and traversal safety", () => {
       ]);
       await allowRaw(packed);
 
-      await expectOverflow(roles, invoke(calldata(word(42))), 2, 4);
+      await expectOverflow(roles, invoke(calldata(word(42))));
     });
   });
 
@@ -395,7 +382,7 @@ describe("Calldata slicing and traversal safety", () => {
       await allow(matches([pass(Encoding.Static)]));
 
       // selector + 31 bytes
-      await expectOverflow(roles, invoke((SEL + "00".repeat(31)) as Hex), 0);
+      await expectOverflow(roles, invoke((SEL + "00".repeat(31)) as Hex));
     });
 
     it("accepts exactly 32 bytes for a static param", async () => {
@@ -412,7 +399,7 @@ describe("Calldata slicing and traversal safety", () => {
       await allow(matches([pass(Encoding.Dynamic)]));
 
       // selector + 31 bytes
-      await expectOverflow(roles, invoke((SEL + "00".repeat(31)) as Hex), 0);
+      await expectOverflow(roles, invoke((SEL + "00".repeat(31)) as Hex));
     });
 
     it("rejects a truncated second dynamic head pointer", async () => {
@@ -424,7 +411,6 @@ describe("Calldata slicing and traversal safety", () => {
       await expectOverflow(
         roles,
         invoke((SEL + word(0x40) + "00".repeat(16)) as Hex),
-        0,
       );
     });
 
@@ -434,34 +420,30 @@ describe("Calldata slicing and traversal safety", () => {
       await allow(matches([eq(Encoding.Dynamic, enc(["bytes"], ["0xaa"]))]));
 
       // Offset beyond calldata
-      await expectOverflow(roles, invoke(calldata(word(0x40))), 0);
+      await expectOverflow(roles, invoke(calldata(word(0x40))));
       // Backwards offset (points to 0, before own slot end 0x20)
-      await expectOverflow(roles, invoke(calldata(word(0), word(0))), 0);
+      await expectOverflow(roles, invoke(calldata(word(0), word(0))));
       // Offset inside own slot (0x1f < 0x20)
-      await expectOverflow(roles, invoke(calldata(word(0x1f), word(0))), 0);
+      await expectOverflow(roles, invoke(calldata(word(0x1f), word(0))));
       // Partial tail length word (only 16 bytes at offset 0x20)
       await expectOverflow(
         roles,
         invoke((SEL + word(0x20) + "00".repeat(16)) as Hex),
-        0,
       );
       // Declared length = 64, only 32 bytes follow
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(64), word(0))),
-        1,
       );
       // ceil32(33) = 64 exceeds 32 bytes present
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(33), word(0))),
-        1,
       );
       // Declared length = 5 fits in 5 bytes present, but ceil32(5) = 32 padding is missing
       await expectOverflow(
         roles,
         invoke((SEL + word(0x20) + word(5) + "aabbccddee") as Hex),
-        1,
       );
     });
 
@@ -482,13 +464,11 @@ describe("Calldata slicing and traversal safety", () => {
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(1), word(0x40))),
-        1,
       );
       // count = 1, arr[0] offset = 0 (points backwards into head slot)
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(1), word(0), word(0))),
-        1,
       );
     });
 
@@ -508,16 +488,11 @@ describe("Calldata slicing and traversal safety", () => {
 
       // count = uint256.max
       const maxU256 = (1n << 256n) - 1n;
-      await expectOverflow(
-        roles,
-        invoke(calldata(word(0x20), word(maxU256))),
-        1,
-      );
+      await expectOverflow(roles, invoke(calldata(word(0x20), word(maxU256))));
       // count = 2 when only 1 word follows (count > body.length / 32)
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(2), word(1))),
-        1,
       );
 
       // Static-element array in sliceEncoded (EqualTo) with count = uint256.max
@@ -528,11 +503,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(
-        roles,
-        invoke(calldata(word(0x20), word(maxU256))),
-        1,
-      );
+      await expectOverflow(roles, invoke(calldata(word(0x20), word(maxU256))));
     });
 
     it("handles uint256 overflow words cleanly without panicking", async () => {
@@ -542,18 +513,13 @@ describe("Calldata slicing and traversal safety", () => {
       await allow(matches([eq(Encoding.Dynamic, enc(["bytes"], ["0x00"]))]));
 
       // offset = uint256.max
-      await expectOverflow(roles, invoke(calldata(word(maxU256))), 0);
+      await expectOverflow(roles, invoke(calldata(word(maxU256))));
       // length = uint256.max
-      await expectOverflow(
-        roles,
-        invoke(calldata(word(0x20), word(maxU256))),
-        1,
-      );
+      await expectOverflow(roles, invoke(calldata(word(0x20), word(maxU256))));
       // length = uint256.max - 30 (would overflow `length + 31` if unchecked)
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(maxU256 - 30n))),
-        1,
       );
     });
   });
@@ -587,7 +553,7 @@ describe("Calldata slicing and traversal safety", () => {
       );
 
       await allow(tupleEqCondition());
-      await expectOverflow(roles, invoke(gappedTuple), 1);
+      await expectOverflow(roles, invoke(gappedTuple));
 
       // Array bytes[]: elem0 at 0x40..0x80, gap at 0x80..0xa0, elem1 at 0xa0
       const gappedArray = calldata(
@@ -606,7 +572,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(roles, invoke(gappedArray), 1);
+      await expectOverflow(roles, invoke(gappedArray));
 
       await allow(
         matches([
@@ -618,7 +584,7 @@ describe("Calldata slicing and traversal safety", () => {
           },
         ]),
       );
-      await expectOverflow(roles, invoke(gappedArray), 1);
+      await expectOverflow(roles, invoke(gappedArray));
     });
 
     it("rejects shared tails in Tuple and Array", async () => {
@@ -639,7 +605,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(roles, invoke(sharedTuple), 1);
+      await expectOverflow(roles, invoke(sharedTuple));
 
       // Array bytes[]: both elements point to 0x40
       const sharedArray = calldata(
@@ -656,7 +622,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(roles, invoke(sharedArray), 1);
+      await expectOverflow(roles, invoke(sharedArray));
     });
 
     it("rejects out-of-order tails in Tuple and Array", async () => {
@@ -671,7 +637,7 @@ describe("Calldata slicing and traversal safety", () => {
         tail("aa"),
       );
       await allow(tupleEqCondition());
-      await expectOverflow(roles, invoke(reorderedTuple), 1);
+      await expectOverflow(roles, invoke(reorderedTuple));
 
       // Array bytes[]: arr[1] at 0x40, arr[0] at 0x80
       const reorderedArray = calldata(
@@ -689,7 +655,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(roles, invoke(reorderedArray), 1);
+      await expectOverflow(roles, invoke(reorderedArray));
     });
 
     it("rejects offset pointing short of the head end in Tuple", async () => {
@@ -705,7 +671,7 @@ describe("Calldata slicing and traversal safety", () => {
         ]),
       );
       const data = calldata(word(0x20), word(0x20), word(0));
-      await expectOverflow(roles, invoke(data), 1);
+      await expectOverflow(roles, invoke(data));
     });
 
     it("rejects truncated dynamic Tuple head in sliceEncoded", async () => {
@@ -720,7 +686,7 @@ describe("Calldata slicing and traversal safety", () => {
           ]),
         ]),
       );
-      await expectOverflow(roles, invoke(calldata(word(0x20), word(1))), 1);
+      await expectOverflow(roles, invoke(calldata(word(0x20), word(1))));
     });
 
     it("accepts zero padding and rejects dirty padding on a Dynamic value", async () => {
@@ -743,7 +709,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(5),
         "aabbccddee01" + "00".repeat(26),
       );
-      await expectOverflow(roles, invoke(dirtyFirst), 1);
+      await expectOverflow(roles, invoke(dirtyFirst));
 
       // last padding byte set
       const dirtyLast = calldata(
@@ -751,7 +717,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(5),
         "aabbccddee" + "00".repeat(26) + "01",
       );
-      await expectOverflow(roles, invoke(dirtyLast), 1);
+      await expectOverflow(roles, invoke(dirtyLast));
     });
 
     it("does not treat a full last word as padding", async () => {
@@ -801,7 +767,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(1),
         "aa" + "00".repeat(30) + "01",
       );
-      await expectOverflow(roles, invoke(dirty), 1);
+      await expectOverflow(roles, invoke(dirty));
     });
 
     it("rejects dirty padding on a Dynamic element inside an Array", async () => {
@@ -831,7 +797,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(1),
         "aa" + "00".repeat(30) + "01",
       );
-      await expectOverflow(roles, invoke(dirty), 1);
+      await expectOverflow(roles, invoke(dirty));
     });
 
     it("rejects dirty padding on a nested AbiEncoded field inside a Tuple", async () => {
@@ -864,7 +830,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(36),
         "aabbccdd" + word(7) + "00".repeat(27) + "01",
       );
-      await expectOverflow(roles, invoke(dirty), 1);
+      await expectOverflow(roles, invoke(dirty));
     });
 
     it("allows in-bounds shared and out-of-order tails during navigation (Matches / ArrayEvery)", async () => {
@@ -1031,7 +997,7 @@ describe("Calldata slicing and traversal safety", () => {
       await allowRaw(packed);
 
       // Empty calldata must fail closed, not pass EqualTo(0)
-      await expectOverflow(roles, invoke("0x"), 0, 0);
+      await expectOverflow(roles, invoke("0x"));
       // 32 zero bytes + trailing bytes reads exactly the 32-byte slice
       await invoke(("0x" + "00".repeat(32) + "ff".repeat(32)) as Hex);
     });
@@ -1051,7 +1017,7 @@ describe("Calldata slicing and traversal safety", () => {
       ]);
       await allowRaw(packed);
 
-      await expectOverflow(roles, invoke(calldata(word(42))), 0, 0);
+      await expectOverflow(roles, invoke(calldata(word(42))));
     });
 
     it("rejects EqualTo when raw-packed compValue.length does not match operand length", async () => {
@@ -1071,7 +1037,7 @@ describe("Calldata slicing and traversal safety", () => {
         invoke(("0x" + word(0)) as Hex),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 0n, 0n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
 
       // 2. Dynamic operand (> 32 bytes) compared against a 32-byte compValue
@@ -1093,7 +1059,7 @@ describe("Calldata slicing and traversal safety", () => {
         invoke(calldata(word(0x20), word(1), "aa" + "00".repeat(31))),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed, 1n, 36n],
+        [ConditionViolationStatus.ParameterNotAllowed],
       );
     });
 
@@ -1124,7 +1090,7 @@ describe("Calldata slicing and traversal safety", () => {
         word(1),
         "bb" + "00".repeat(31),
       );
-      await expectOverflow(roles, invoke(gappedTuple), 1);
+      await expectOverflow(roles, invoke(gappedTuple));
 
       // 2. EtherValue Custom: passes length = 0 cleanly even on empty calldata "0x"
       //    (TestCustomChecker reads 0 bytes -> param = 0 <= 100 -> CustomConditionViolation,
@@ -1141,7 +1107,7 @@ describe("Calldata slicing and traversal safety", () => {
         invoke("0x", 123),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.CustomConditionViolation, 0n, 0n],
+        [ConditionViolationStatus.CustomConditionViolation],
       );
     });
 
@@ -1197,12 +1163,7 @@ describe("Calldata slicing and traversal safety", () => {
           },
         ]),
       );
-      await expectOverflow(
-        roles,
-        invoke(("0x" + "00".repeat(16)) as Hex),
-        0,
-        0,
-      );
+      await expectOverflow(roles, invoke(("0x" + "00".repeat(16)) as Hex));
     });
 
     it("delegates sliceEncoded through Encoding.None to inlined children and fails when exhausted", async () => {
@@ -1246,7 +1207,6 @@ describe("Calldata slicing and traversal safety", () => {
       await expectOverflow(
         roles,
         invoke(calldata(word(0x20), word(0x20), word(1))),
-        1,
       );
     });
   });

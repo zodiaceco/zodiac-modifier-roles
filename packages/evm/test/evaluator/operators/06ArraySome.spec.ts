@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { anyValue } from "../../assertions.ts";
 import { network } from "../../network.ts";
 import { encodeAbiParameters, parseAbiParameters } from "viem";
 
@@ -94,11 +93,7 @@ describe("Operator - ArraySome", () => {
         invoke([1, 2, 3, 4]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NoArrayElementPasses,
-          1n, // ArraySome node
-          anyValue,
-        ],
+        [ConditionViolationStatus.NoArrayElementPasses],
       );
     });
 
@@ -136,11 +131,7 @@ describe("Operator - ArraySome", () => {
         invoke([]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NoArrayElementPasses,
-          1n, // ArraySome node
-          anyValue,
-        ],
+        [ConditionViolationStatus.NoArrayElementPasses],
       );
     });
 
@@ -276,50 +267,7 @@ describe("Operator - ArraySome", () => {
         invoke([1, 2, 3]),
         roles,
         "ConditionViolation",
-        [
-          ConditionViolationStatus.NoArrayElementPasses,
-          1n, // ArraySome node at BFS index 1
-          anyValue,
-        ],
-      );
-    });
-
-    it("reports the calldata range of the violation", async () => {
-      const { roles, allowFunction, invoke } =
-        await loadFixture(setupArrayParam);
-
-      await allowFunction(
-        flattenCondition({
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          children: [
-            {
-              paramType: Encoding.Array,
-              operator: Operator.ArraySome,
-              children: [
-                {
-                  paramType: Encoding.Static,
-                  operator: Operator.EqualTo,
-                  compValue: encodeAbiParameters(
-                    parseAbiParameters("uint256"),
-                    [42n],
-                  ),
-                },
-              ],
-            },
-          ],
-        }),
-      );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        invoke([1, 2, 3]),
-        roles,
-        "ConditionViolation",
-        [
-          ConditionViolationStatus.NoArrayElementPasses,
-          anyValue,
-          36n, // calldataOffset: array data starts at byte 36
-        ],
+        [ConditionViolationStatus.NoArrayElementPasses],
       );
     });
   });
