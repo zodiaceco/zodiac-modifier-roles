@@ -2,16 +2,22 @@
   "name": "zodiac-roles-monorepo",
   "private": true,
   "description": "Zodiac Roles monorepo",
-  "workspaces": [
-    "packages/*"
-  ],
+  "workspaces": {
+    "packages": [
+      "packages/*"
+    ],
+    "catalog": {
+      "prettier": "3.7.4",
+      "prettier-plugin-solidity": "1.4.3"
+    }
+  },
   "scripts": {
-    "pre-commit": "yarn workspaces foreach run pre-commit",
-    "test": "turbo test",
-    "build": "turbo build",
-    "build:evm": "turbo build --filter=@gnosis-guild/zodiac-core-modifier-roles",
-    "coverage": "yarn workspace @gnosis-guild/zodiac-core-modifier-roles run coverage",
-    "dev": "turbo run dev"
+    "build": "bun run --filter '*' build",
+    "test": "bun run --filter '*' test",
+    "build:evm": "bun run --filter @gnosis-guild/zodiac-core-modifier-roles build",
+    "dev": "bun run --filter '*' dev",
+    "fmt": "bun run --filter './packages/*' fmt",
+    "fmt:check": "bun run --filter './packages/*' fmt:check"
   },
   "repository": {
     "type": "git",
@@ -19,8 +25,5 @@
   },
   "author": "",
   "license": "LGPL-3.0+",
-  "packageManager": "yarn@3.7.0",
-  "dependencies": {
-    "turbo": "^2.5.6"
-  }
+  "packageManager": "bun@1.4.5"
 }

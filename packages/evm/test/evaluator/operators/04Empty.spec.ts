@@ -1,0 +1,143 @@
+import { after, describe, it } from "node:test";
+import { anyValue } from "../../assertions.ts";
+import { network } from "../../network.ts";
+import type { Hex } from "viem";
+
+import { createSetup } from "../../setup.ts";
+import {
+  Encoding,
+  Operator,
+  ExecutionOptions,
+  ConditionViolationStatus,
+  flattenCondition,
+  type ConditionFlat,
+  packConditions,
+} from "../../utils.ts";
+
+const connection = await network.create();
+const { viem, networkHelpers } = connection;
+const { loadFixture } = networkHelpers;
+const { setupTestContract } = createSetup(connection);
+
+describe("Operator - Empty", () => {
+  after(async () => {
+    await connection.close();
+  });
+
+  async function setup() {
+    const { roles, member, testContractAddress, roleKey } =
+      await setupTestContract();
+
+    const allowTarget = async (
+      conditions: ConditionFlat[],
+      options = ExecutionOptions.None,
+    ) =>
+      roles.write.allowTarget([
+        roleKey,
+        testContractAddress,
+        await packConditions(conditions),
+        options,
+      ]);
+
+    const invoke = (
+      data: Hex,
+      options?: { value?: bigint | number; operation?: number },
+    ) =>
+      roles.write.execTransactionFromModule(
+        [
+          testContractAddress,
+          BigInt(options?.value ?? 0),
+          data,
+          options?.operation ?? 0,
+        ],
+        { account: member.account },
+      );
+
+    return { roles, allowTarget, invoke };
+  }
+
+  describe("core behavior", () => {
+    it("passes when calldata is empty", async () => {
+      const { allowTarget, invoke } = await loadFixture(setup);
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Empty,
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await invoke("0x");
+    });
+
+    it("fails when calldata is not empty", async () => {
+      const { roles, allowTarget, invoke } = await loadFixture(setup);
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Empty,
+        }),
+        ExecutionOptions.Both,
+      );
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke("0xdeadbeef"),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.CalldataNotEmpty,
+          0n, // Empty node
+          anyValue,
+        ],
+      );
+    });
+  });
+
+  describe("violation context", () => {
+    it("reports the violating node index", async () => {
+      const { roles, allowTarget, invoke } = await loadFixture(setup);
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Empty,
+        }),
+      );
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke("0xdeadbeef"),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.CalldataNotEmpty,
+          0n, // Empty node at BFS index 0
+          anyValue,
+        ],
+      );
+    });
+
+    it("reports the calldata range of the violation", async () => {
+      const { roles, allowTarget, invoke } = await loadFixture(setup);
+
+      await allowTarget(
+        flattenCondition({
+          paramType: Encoding.None,
+          operator: Operator.Empty,
+        }),
+      );
+
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        invoke("0xdeadbeef"),
+        roles,
+        "ConditionViolation",
+        [
+          ConditionViolationStatus.CalldataNotEmpty,
+          anyValue,
+          0n, // calldataOffset: Empty checks entire calldata
+        ],
+      );
+    });
+  });
+});

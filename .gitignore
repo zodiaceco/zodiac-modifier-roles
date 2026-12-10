@@ -4,15 +4,8 @@
 **/env/
 **/.env
 **/.history
-**/coverage*
-
-.yarn/cache
-.yarn/install-state.gz
-
-packages/evm/typechain-types
 
 # Mastercopy deployment metadata is managed outside this repository.
 **/mastercopy.json
 **/mastercopies.json
 
-.turbo
