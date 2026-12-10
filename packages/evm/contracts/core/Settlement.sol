@@ -5,6 +5,7 @@
 pragma solidity >=0.8.17 <0.9.0;
 
 import {Consumption} from "../IEvaluator.sol";
+import "./Accrual.sol";
 import "./Storage.sol";
 
 /**
@@ -72,48 +73,14 @@ abstract contract Settlement is RolesStorage {
         }
     }
 
-    /// @dev Calculates an allowance's accrued balance and timestamp at
-    ///      `blockTimestamp` from Core storage.
-    function _accrue(
-        bytes32 allowanceKey,
-        uint64 blockTimestamp
-    ) private view returns (uint128 balance, uint64 timestamp) {
-        Allowance memory a = allowances[allowanceKey];
-
-        // No refill configured.
-        if (a.period == 0) return (a.balance, a.timestamp);
-
-        // Nothing accrues when the configured timestamp is current or in the future.
-        // This also makes the elapsed-time subtraction below safe.
-        if (blockTimestamp <= a.timestamp) return (a.balance, a.timestamp);
-
-        // Calculate full periods elapsed.
-        uint64 elapsedIntervals = (blockTimestamp - a.timestamp) / a.period;
-        if (elapsedIntervals == 0) return (a.balance, a.timestamp);
-
-        // Timestamp always advances, even when balance is at cap
-        timestamp = a.timestamp + elapsedIntervals * a.period;
-
-        // Already at cap, or initial balance was set above maxRefill
-        if (a.balance >= a.maxRefill) return (a.balance, timestamp);
-
-        // Add refill for each elapsed period, capping at maxRefill.
-        uint256 accruedBalance = uint256(a.balance) +
-            uint256(a.refill) *
-            elapsedIntervals;
-        balance = accruedBalance < a.maxRefill
-            ? uint128(accruedBalance)
-            : a.maxRefill;
-    }
-
     /// @dev Re-accrues the allowance from Core storage, deducts `consumed`,
     ///      writes back balance and timestamp, and returns the new balance.
     function _consume(
         bytes32 allowanceKey,
         uint128 consumed
     ) private returns (uint128 updatedBalance) {
-        (uint128 balance, uint64 _timestamp) = _accrue(
-            allowanceKey,
+        (uint128 balance, uint64 _timestamp) = Accrual.accrue(
+            allowances[allowanceKey],
             uint64(block.timestamp)
         );
         if (consumed > balance) {
@@ -189,6 +156,7 @@ abstract contract Settlement is RolesStorage {
     function accruedAllowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp) {
-        return _accrue(allowanceKey, uint64(block.timestamp));
+        return
+            Accrual.accrue(allowances[allowanceKey], uint64(block.timestamp));
     }
 }

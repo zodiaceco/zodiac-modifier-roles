@@ -1797,7 +1797,7 @@ describe("Setup", () => {
       assert.equal(allowance.balance, 500n);
     });
 
-    it("preserves existing timestamp", async () => {
+    it("restarts the clock at the current block", async () => {
       const { roles, storedAllowance } = await loadFixture(setup);
 
       const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
@@ -1810,18 +1810,198 @@ describe("Setup", () => {
         3600n,
         0n,
       ]);
+      const initial = await storedAllowance(ALLOWANCE_KEY);
 
-      const initialAllowance = await storedAllowance(ALLOWANCE_KEY);
-
-      await time.increase(1000);
-
+      // mid-period: no full period has elapsed
+      await time.setNextBlockTimestamp(initial.timestamp + 1000n);
       await roles.write.updateAllowance([ALLOWANCE_KEY, 2000n, 200n, 7200n]);
 
       const allowance = await storedAllowance(ALLOWANCE_KEY);
-      assert.equal(allowance.timestamp, initialAllowance.timestamp);
+      assert.equal(allowance.balance, 500n);
+      assert.equal(allowance.timestamp, initial.timestamp + 1000n);
     });
 
-    it("emits SetAllowance with the preserved balance and timestamp", async () => {
+    it("keeps a timestamp set in the future", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
+      const publicClient = await viem.getPublicClient();
+      const { timestamp: now } = await publicClient.getBlock();
+      const start = now + 86400n;
+
+      await roles.write.setAllowance([
+        ALLOWANCE_KEY,
+        500n,
+        1000n,
+        100n,
+        3600n,
+        start,
+      ]);
+      await roles.write.updateAllowance([ALLOWANCE_KEY, 2000n, 200n, 7200n]);
+
+      const allowance = await storedAllowance(ALLOWANCE_KEY);
+      assert.equal(allowance.balance, 500n);
+      assert.equal(allowance.timestamp, start);
+    });
+
+    it("settles what accrued under the old terms, then refills at the new rate", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
+
+      // 100 per hour, capped at 1,000
+      await roles.write.setAllowance([
+        ALLOWANCE_KEY,
+        0n,
+        1000n,
+        100n,
+        3600n,
+        0n,
+      ]);
+      const initial = await storedAllowance(ALLOWANCE_KEY);
+
+      // 10 idle hours reach the cap; raise to 10,000 per hour, capped at 100,000
+      const updatedAt = initial.timestamp + 10n * 3600n;
+      await time.setNextBlockTimestamp(updatedAt);
+      await roles.write.updateAllowance([
+        ALLOWANCE_KEY,
+        100000n,
+        10000n,
+        3600n,
+      ]);
+
+      // the idle hours are not recounted at the new rate
+      const allowance = await storedAllowance(ALLOWANCE_KEY);
+      assert.equal(allowance.balance, 1000n);
+      assert.equal(allowance.timestamp, updatedAt);
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        1000n,
+        updatedAt,
+      ]);
+
+      await time.increase(3600);
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        11000n,
+        updatedAt + 3600n,
+      ]);
+    });
+
+    it("does not turn the elapsed part of a period into full periods when shortening it", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
+      const DAY = 86400n;
+
+      // 1,000 per 30 days
+      await roles.write.setAllowance([
+        ALLOWANCE_KEY,
+        0n,
+        0n,
+        1000n,
+        30n * DAY,
+        0n,
+      ]);
+      const initial = await storedAllowance(ALLOWANCE_KEY);
+
+      // 29 days in, shorten the period to 1 day
+      await time.setNextBlockTimestamp(initial.timestamp + 29n * DAY);
+      await roles.write.updateAllowance([ALLOWANCE_KEY, 0n, 1000n, DAY]);
+
+      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      assert.equal(balance, 0n);
+
+      await time.increase(Number(DAY));
+      const [refilled] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      assert.equal(refilled, 1000n);
+    });
+
+    it("does not refill the time before refill was turned on", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
+      const DAY = 86400n;
+
+      // a one-time, spent allowance: no refill, nothing left
+      await roles.write.setAllowance([ALLOWANCE_KEY, 0n, 0n, 0n, 0n, 0n]);
+      const initial = await storedAllowance(ALLOWANCE_KEY);
+
+      // a year later, turn on 100 per day, uncapped
+      const updatedAt = initial.timestamp + 365n * DAY;
+      await time.setNextBlockTimestamp(updatedAt);
+      await roles.write.updateAllowance([ALLOWANCE_KEY, 0n, 100n, DAY]);
+
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        0n,
+        updatedAt,
+      ]);
+
+      await time.increase(Number(DAY));
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        100n,
+        updatedAt + DAY,
+      ]);
+    });
+
+    it("creates the allowance with a zero balance on a key that was never set", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("NEVER_SET_ALLOWANCE"));
+      const DAY = 86400n;
+
+      // 100 per day, capped at 1,000
+      await roles.write.updateAllowance([ALLOWANCE_KEY, 1000n, 100n, DAY]);
+
+      const publicClient = await viem.getPublicClient();
+      const { timestamp: updatedAt } = await publicClient.getBlock();
+
+      // the clock starts now, not at the zero timestamp of an unset key
+      assert.deepEqual(await storedAllowance(ALLOWANCE_KEY), {
+        refill: 100n,
+        maxRefill: 1000n,
+        period: DAY,
+        balance: 0n,
+        timestamp: updatedAt,
+      });
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        0n,
+        updatedAt,
+      ]);
+
+      await time.increase(Number(DAY));
+      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        100n,
+        updatedAt + DAY,
+      ]);
+    });
+
+    it("keeps the accrued balance when lowering the cap below it", async () => {
+      const { roles, storedAllowance } = await loadFixture(setup);
+
+      const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
+
+      await roles.write.setAllowance([
+        ALLOWANCE_KEY,
+        0n,
+        1000n,
+        100n,
+        3600n,
+        0n,
+      ]);
+      const initial = await storedAllowance(ALLOWANCE_KEY);
+
+      await time.setNextBlockTimestamp(initial.timestamp + 10n * 3600n);
+      await roles.write.updateAllowance([ALLOWANCE_KEY, 100n, 100n, 3600n]);
+
+      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      assert.equal(balance, 1000n);
+
+      // no refill above the new cap
+      await time.increase(3600);
+      const [later] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      assert.equal(later, 1000n);
+    });
+
+    it("emits SetAllowance with the settled balance and the current timestamp", async () => {
       const { roles, storedAllowance } = await loadFixture(setup);
 
       const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
@@ -1835,13 +2015,16 @@ describe("Setup", () => {
         0n,
       ]);
       const { timestamp } = await storedAllowance(ALLOWANCE_KEY);
-      await time.increase(1000);
+
+      // two full periods accrue 200 under the old terms
+      const updatedAt = timestamp + 2n * 3600n + 1000n;
+      await time.setNextBlockTimestamp(updatedAt);
 
       await viem.assertions.emitWithArgs(
         roles.write.updateAllowance([ALLOWANCE_KEY, 0n, 200n, 7200n]),
         roles,
         "SetAllowance",
-        [ALLOWANCE_KEY, 500n, maxUint128, 200n, 7200n, timestamp],
+        [ALLOWANCE_KEY, 700n, maxUint128, 200n, 7200n, updatedAt],
       );
     });
   });
