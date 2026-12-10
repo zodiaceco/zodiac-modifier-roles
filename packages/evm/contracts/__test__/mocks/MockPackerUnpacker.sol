@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.17 <0.9.0;
 
-import {ConditionFlat} from "../../IEvaluator.sol";
+import {ConditionFlat} from "../../evaluator/types/EvaluatorTypes.sol";
 import "../../evaluator/Integrity.sol";
 import "../../evaluator/serialize/Packer.sol";
 import "../../evaluator/serialize/Unpacker.sol";
@@ -47,7 +47,7 @@ contract MockPackerUnpacker is IEvaluatorError {
         maxPluckCount = maxCount;
     }
 
-    /// @dev Integrity + pack, as `packConditions` does. Used by the Lean
+    /// @dev Integrity + pack, as `Evaluator.pack` does. Used by the Lean
     ///      differential test (formal/test/lean-model.spec.ts).
     function pack(
         ConditionFlat[] memory conditions
@@ -56,7 +56,7 @@ contract MockPackerUnpacker is IEvaluatorError {
         return Packer.pack(conditions);
     }
 
-    /// @dev Without Integrity, as the SDK packs for the `...Packed` setters.
+    /// @dev Without Integrity, as the `allow*` setters accept.
     function packUnchecked(
         ConditionFlat[] memory conditions
     ) public pure returns (bytes memory) {

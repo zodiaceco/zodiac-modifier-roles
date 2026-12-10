@@ -19,12 +19,6 @@ contract TestAlwaysAllowEvaluator is IEvaluator {
     ) external pure override returns (Result memory) {
         return Result(0, 0, 0, consumptions);
     }
-
-    function pack(
-        ConditionFlat[] calldata
-    ) external pure override returns (bytes memory) {
-        return "";
-    }
 }
 
 /// @dev Replacement evaluator that always rejects with a fixed violation.
@@ -45,12 +39,6 @@ contract TestAlwaysDenyEvaluator is IEvaluator {
                 new Consumption[](0)
             );
     }
-
-    function pack(
-        ConditionFlat[] calldata
-    ) external pure override returns (bytes memory) {
-        return "";
-    }
 }
 
 /// @dev Simulates a future Evaluator that defines new Encoding, Operator, and
@@ -67,15 +55,6 @@ contract TestFutureEvaluator is IEvaluator {
         Consumption[] calldata
     ) external pure override returns (Result memory) {
         return Result(FUTURE_STATUS, 3, 36, new Consumption[](0));
-    }
-
-    function pack(
-        ConditionFlat[] calldata conditions
-    ) external pure override returns (bytes memory) {
-        // Accepts arbitrary uint8 paramType / operator values and returns
-        // non-empty opaque bytes so Core stores them without enum checks.
-        return
-            abi.encodePacked(conditions[0].paramType, conditions[0].operator);
     }
 }
 
@@ -119,15 +98,9 @@ contract TestForgingConsumptionEvaluator is IEvaluator {
     ) external view override returns (Result memory) {
         return Result(0, 0, 0, _forged);
     }
-
-    function pack(
-        ConditionFlat[] calldata
-    ) external pure override returns (bytes memory) {
-        return "";
-    }
 }
 
-/// @dev Evaluator that reverts during evaluation and packing.
+/// @dev Evaluator that reverts during evaluation.
 contract TestRevertingEvaluator is IEvaluator {
     error IntentionalEvaluatorRevert();
 
@@ -139,12 +112,6 @@ contract TestRevertingEvaluator is IEvaluator {
         Operation,
         Consumption[] calldata
     ) external pure override returns (Result memory) {
-        revert IntentionalEvaluatorRevert();
-    }
-
-    function pack(
-        ConditionFlat[] calldata
-    ) external pure override returns (bytes memory) {
         revert IntentionalEvaluatorRevert();
     }
 }

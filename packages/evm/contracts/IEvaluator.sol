@@ -8,8 +8,7 @@ import {Operation} from "@gnosis-guild/zodiac-core/contracts/core/Operation.sol"
 
 /**
  * @title IEvaluator
- * @notice Stateless condition evaluator and serializer invoked via staticcall
- *         by Roles Core.
+ * @notice Stateless condition evaluator invoked via staticcall by Roles Core.
  */
 interface IEvaluator {
     /**
@@ -34,18 +33,6 @@ interface IEvaluator {
         Operation operation,
         Consumption[] calldata consumptions
     ) external view returns (Result memory);
-
-    /**
-     * @notice Validates a flat condition tree and packs it into the Evaluator's
-     *         binary representation.
-     *
-     * @param conditions Condition tree in flat BFS order.
-     *
-     * @return buffer    Packed condition buffer.
-     */
-    function pack(
-        ConditionFlat[] calldata conditions
-    ) external view returns (bytes memory buffer);
 }
 
 /**
@@ -70,16 +57,6 @@ struct Consumption {
     uint128 balance;
     uint128 consumed;
     uint64 timestamp;
-}
-
-/// @dev Flattened condition tree node in BFS order (ABI does not support
-///      recursive structs). `paramType` and `operator` are raw uint8 codes
-///      interpreted by the Evaluator.
-struct ConditionFlat {
-    uint16 parent;
-    uint8 paramType;
-    uint8 operator;
-    bytes compValue;
 }
 
 /// @dev Evaluation outcome returned by an Evaluator.

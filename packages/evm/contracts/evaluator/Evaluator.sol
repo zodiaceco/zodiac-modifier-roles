@@ -65,10 +65,19 @@ contract Evaluator is IEvaluator, IEvaluatorError {
             );
     }
 
-    /// @inheritdoc IEvaluator
+    /**
+     * @notice Validates a flat condition tree and packs it into this
+     *         Evaluator's binary format, for the `allow*` setters on Core.
+     *         Meant to be called off-chain (eth_call). For no payload
+     *         restrictions, pass empty bytes to the setter instead.
+     *
+     * @param conditions Condition tree in flat BFS order.
+     *
+     * @return buffer    Packed condition buffer.
+     */
     function pack(
         ConditionFlat[] memory conditions
-    ) external pure override returns (bytes memory buffer) {
+    ) external pure returns (bytes memory buffer) {
         Integrity.enforce(conditions);
         return Packer.pack(conditions);
     }

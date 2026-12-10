@@ -32,7 +32,7 @@ library ExtCode {
      * @param buffer   The bytes to store.
      * @return pointer The address whose runtime code is `0x00 ++ buffer`.
      */
-    function write(bytes memory buffer) internal returns (address pointer) {
+    function write(bytes calldata buffer) internal returns (address pointer) {
         bytes memory bytecode = _creationBytecode(buffer);
         pointer = _calculateAddress(bytecode);
 
@@ -72,7 +72,7 @@ library ExtCode {
      * ```
      */
     function _creationBytecode(
-        bytes memory data
+        bytes calldata data
     ) private pure returns (bytes memory) {
         return
             abi.encodePacked(

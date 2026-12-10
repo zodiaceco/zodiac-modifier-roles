@@ -95,8 +95,7 @@ contract MockEvaluator is IRolesCore, IEvaluatorError {
         Integrity.enforce(conditions);
     }
 
-    /// @dev Without Integrity, as for trees stored with the `...Packed`
-    ///      setters.
+    /// @dev Without Integrity, as for trees stored with the `allow*` setters.
     function evaluateUnchecked(
         bytes calldata data,
         ConditionFlat[] memory conditions
