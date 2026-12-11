@@ -26,9 +26,9 @@ using ShapeLib for Shape global;
  *      └───────┴──────────┴──────────────┴───────────┴────────────┴─────────────┘
  *
  *      Flags (within the 4-bit field):
- *        0  IS_INLINE         `Word`, or `Tuple` with only inline children
- *        1  CAPTURED          referenced by a `Calldata` or `Length` operand
- *        2  SUBTREE_CAPTURED  this shape or a descendant is captured
+ *        0  IS_INLINE                `Word`, or `Tuple` with only inline children
+ *        1  IS_CAPTURED              referenced by a rule
+ *        2  HAS_CAPTURED_DESCENDANT  a descendant is captured
  */
 library ShapeLib {
     uint256 private constant STRIDE = 9;

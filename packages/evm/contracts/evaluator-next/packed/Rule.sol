@@ -22,14 +22,10 @@ using RuleLib for Rule global;
  *      (0 when `operandCount == 0`).
  *
  *      Entry layout (bits):
- *         3        5            16            16            8             16
- *      ┌───────┬──────────┬────────────┬─────────────┬──────────────┬──────────────┐
- *      │ flags │ operator │ childCount │ childOffset │ operandCount │ operandStart │
- *      └───────┴──────────┴────────────┴─────────────┴──────────────┴──────────────┘
- *
- *      Flags (within the 3-bit field):
- *        0  SUBTREE_HAS_ALLOWANCE  subtree contains a `WithinAllowance` rule
- *        1  SUBTREE_HAS_CALL       subtree contains a `Call` rule
+ *           8             16            16            8             16
+ *      ┌──────────┬────────────┬─────────────┬──────────────┬──────────────┐
+ *      │ operator │ childCount │ childOffset │ operandCount │ operandStart │
+ *      └──────────┴────────────┴─────────────┴──────────────┴──────────────┘
  */
 library RuleLib {
     uint256 private constant STRIDE = 8;
@@ -42,7 +38,7 @@ library RuleLib {
 
     function operator(Rule self) internal pure returns (Operator op) {
         assembly {
-            op := and(shr(248, mload(self)), 0x1f)
+            op := shr(248, mload(self))
         }
     }
 
