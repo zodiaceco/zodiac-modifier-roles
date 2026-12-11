@@ -4,22 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-/**
- * @dev How a `TypeNodeFlat` is laid out in ABI-encoded data. `None` keeps the
- *      numbering callers already encode against; it is not a valid node.
- */
-enum Encoding {
-    None,
-    Static,
-    Dynamic,
-    Tuple,
-    Array
-}
+import {Encoding} from "../PeripheryTypes.sol";
 
 /**
  * @dev Flat node in a parent-ordered EIP-712 type tree:
  *      - `parent`: parent index in `types`
- *      - `encoding`: `Static`, `Dynamic`, `Tuple` or `Array`
+ *      - `encoding`: `Word`, `Buffer`, `Array` or `Tuple`
  *      - `typeHash`: EIP-712 `typeHash` for structs, `bytes32(0)` otherwise
  */
 struct TypeNodeFlat {
@@ -101,7 +91,7 @@ library EIP712Encoder {
 
     /**
      * @dev Encodes and hashes the value of `node` at byte offset `location` in `data`.
-     *      `location` points to the 32-byte word (`Static`), length word (`Dynamic`),
+     *      `location` points to the 32-byte word (`Word`), length word (`Buffer`),
      *      count word (`Array`), or head block (`Tuple`).
      */
     function _hashField(
@@ -111,11 +101,11 @@ library EIP712Encoder {
     ) private pure returns (bytes32) {
         Encoding encoding = node.encoding;
 
-        if (encoding == Encoding.Static) {
+        if (encoding == Encoding.Word) {
             return _word(data, location);
         }
 
-        if (encoding == Encoding.Dynamic) {
+        if (encoding == Encoding.Buffer) {
             uint256 left = location + 32;
             uint256 right = left + uint256(_word(data, location));
 
@@ -142,11 +132,8 @@ library EIP712Encoder {
                 );
         }
 
-        if (encoding == Encoding.Tuple) {
-            return _hashBlock(data, node, location, node.children.length);
-        }
-
-        revert InvalidEIP712Encoding();
+        // Tuple
+        return _hashBlock(data, node, location, node.children.length);
     }
 
     /**
@@ -227,15 +214,16 @@ library EIP712Encoder {
     ) private pure returns (uint256 inlineSize) {
         Encoding encoding = node.encoding;
 
-        if (encoding == Encoding.Dynamic || encoding == Encoding.Array) {
+        if (encoding == Encoding.Buffer || encoding == Encoding.Array) {
             return 0;
         }
 
-        if (encoding == Encoding.Static) {
+        if (encoding == Encoding.Word) {
             return 32;
         }
 
-        if (encoding != Encoding.Tuple || node.children.length == 0) {
+        // Tuple
+        if (node.children.length == 0) {
             revert InvalidEIP712Encoding();
         }
 
