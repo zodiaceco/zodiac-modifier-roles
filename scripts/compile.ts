@@ -28,7 +28,7 @@ const root = join(import.meta.dirname, "..");
 const buildDir = join(root, "build");
 const require = createRequire(import.meta.url);
 
-const SOLC_VERSION = "0.8.39";
+const SOLC_VERSION = "0.8.38";
 
 const settings = {
   evmVersion: "cancun",
