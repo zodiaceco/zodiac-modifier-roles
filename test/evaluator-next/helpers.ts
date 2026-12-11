@@ -140,20 +140,10 @@ export async function setup({ viem }: Connection) {
   const publicClient = await viem.getPublicClient();
 
   /**
-   * Packs `condition` with `Evaluator.pack`, stores it as Core does (the
-   * runtime code `0x00 ++ packed` of a new contract), and returns that
-   * address: the pointer part of a `scopeConfig`.
+   * Stores raw bytes as Core does (the runtime code `0x00 ++ packed` of a new
+   * contract) and returns that address: the pointer part of a `scopeConfig`.
    */
-  async function storeScopeConfig(condition: Condition): Promise<Address> {
-    return storeFlatScopeConfig(flattenCondition(condition));
-  }
-
-  /** `storeScopeConfig` for a condition already flat. */
-  async function storeFlatScopeConfig(
-    flat: ReturnType<typeof flattenCondition>,
-  ): Promise<Address> {
-    const packed = await evaluator.read.pack([flat]);
-
+  async function storeBuffer(packed: Hex): Promise<Address> {
     const hash = await wallet.sendTransaction({
       data: concatHex([
         "0x63",
@@ -168,6 +158,12 @@ export async function setup({ viem }: Connection) {
     });
     if (!contractAddress) throw new Error("Storing the condition failed");
     return contractAddress;
+  }
+
+  /** Packs `condition` with `Evaluator.pack` and stores it as Core does. */
+  async function storeScopeConfig(condition: Condition): Promise<Address> {
+    const packed = await evaluator.read.pack([flattenCondition(condition)]);
+    return storeBuffer(packed);
   }
 
   /** `IEvaluator.evaluate` called via `MockCore`: full status and consumptions. */
@@ -213,8 +209,8 @@ export async function setup({ viem }: Connection) {
   return {
     evaluator,
     core,
+    storeBuffer,
     storeScopeConfig,
-    storeFlatScopeConfig,
     evaluate,
     evaluateResult,
   };

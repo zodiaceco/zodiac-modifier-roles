@@ -26,11 +26,10 @@ import { foundry } from "viem/chains";
 import type { EIP1193Provider } from "@zodiaceco/core-contracts";
 
 import * as contracts from "../build/contracts.ts";
-import { linkBytecode } from "../scripts/link.ts";
 import { createAssertions } from "./assertions.ts";
 
 type Contracts = typeof contracts;
-export type ContractName = keyof Contracts;
+type ContractName = keyof Contracts;
 type AbiOf<N extends ContractName> = Contracts[N]["abi"];
 
 const chain = foundry;
@@ -45,20 +44,13 @@ const pollingInterval = 10;
 // silently.
 const WALLET_GAS = 15_000_000n;
 
-export type PublicClient = Awaited<ReturnType<typeof create>>["publicClient"];
-export type WalletClient = Awaited<
-  ReturnType<typeof create>
->["walletClients"][number];
+type PublicClient = Awaited<ReturnType<typeof create>>["publicClient"];
+type WalletClient = Awaited<ReturnType<typeof create>>["walletClients"][number];
 export type ContractOf<N extends ContractName> = GetContractReturnType<
   AbiOf<N>,
   { public: PublicClient; wallet: WalletClient }
 >;
 export type Connection = Awaited<ReturnType<typeof createConnection>>;
-
-type Options = {
-  client?: { wallet?: WalletClient };
-  libraries?: Record<string, Address>;
-};
 
 export const network = { create: createConnection };
 
@@ -94,26 +86,23 @@ async function createConnection() {
   function getContractAt<N extends ContractName>(
     name: N,
     address: Address,
-    { client: { wallet = walletClients[0] } = {} }: Options = {},
   ): ContractOf<N> {
     return getContract({
       abi: contracts[name].abi as Abi,
       address,
-      client: { public: publicClient, wallet },
+      client: { public: publicClient, wallet: walletClients[0] },
     }) as unknown as ContractOf<N>;
   }
 
-  /** Sends the deployment of `name`, linking `options.libraries`. */
+  /** Sends the deployment of `name`. */
   async function sendDeploymentTransaction<N extends ContractName>(
     name: N,
     args?: ContractConstructorArgs<AbiOf<N>>,
-    options: Options = {},
   ) {
-    const wallet = options.client?.wallet ?? walletClients[0];
-    const { abi, bytecode, linkReferences } = contracts[name];
-    const hash = await wallet.deployContract({
+    const { abi, bytecode } = contracts[name];
+    const hash = await walletClients[0].deployContract({
       abi: abi as Abi,
-      bytecode: linkBytecode(bytecode, linkReferences, options.libraries),
+      bytecode,
       args: (args ?? []) as unknown[],
     });
     const { contractAddress, status } =
@@ -122,7 +111,7 @@ async function createConnection() {
       throw new Error(`Deploying ${name} failed`);
     }
     return {
-      contract: getContractAt(name, getAddress(contractAddress), options),
+      contract: getContractAt(name, getAddress(contractAddress)),
       deploymentTransaction: await publicClient.getTransaction({ hash }),
     };
   }
@@ -131,9 +120,8 @@ async function createConnection() {
   async function deployContract<N extends ContractName>(
     name: N,
     args?: ContractConstructorArgs<AbiOf<N>>,
-    options: Options = {},
   ): Promise<ContractOf<N>> {
-    return (await sendDeploymentTransaction(name, args, options)).contract;
+    return (await sendDeploymentTransaction(name, args)).contract;
   }
 
   const fixtures: { fixture: Function; id: Hex; result: unknown }[] = [];
@@ -207,7 +195,6 @@ async function createConnection() {
     sendDeploymentTransaction,
     getContractAt,
     getPublicClient: async () => publicClient,
-    getTestClient: async () => testClient,
     getWalletClients: async () => walletClients,
     assertions: createAssertions(publicClient),
   };
@@ -371,8 +358,6 @@ async function spawnAnvil(): Promise<string> {
       "cancun",
       "--accounts",
       "20",
-      "--code-size-limit",
-      String(2 ** 32),
       // anvil predeploys Nick's factory, which deployFactories has to deploy.
       "--disable-default-create2-deployer",
     ],

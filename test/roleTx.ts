@@ -1,14 +1,13 @@
 /**
  * The EIP-712 `RoleTx` that `execTransactionWithRoleSigned` takes, for
- * signing and hashing in tests, and the four execution entrypoints. Depends
- * only on viem, so the integration tests import it too.
+ * signing and hashing in tests, and the four execution entrypoints.
  */
 import { randomBytes } from "node:crypto";
-import { encodeFunctionData, toHex } from "viem";
+import { encodeFunctionData, maxUint64, toHex } from "viem";
 import type { Abi, Address, Hex, WalletClient } from "viem";
 
 /** A deadline that never passes: the largest uint64. */
-export const NO_DEADLINE = 2n ** 64n - 1n;
+export const NO_DEADLINE = maxUint64;
 
 export const ROLE_TX_TYPES = {
   RoleTx: [

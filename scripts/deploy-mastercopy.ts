@@ -1,7 +1,7 @@
 /**
- * Deploys the current Roles release (the primary mastercopy plus its
- * prerequisite singleton libraries and periphery contracts), without
- * persisting metadata. Deployments that already exist are skipped.
+ * Deploys the current Roles release (the primary mastercopy plus the evaluator
+ * and periphery contracts), without persisting metadata. Deployments that
+ * already exist are skipped.
  *
  * Usage: bun run deploy:mastercopy <network | rpc url>
  */

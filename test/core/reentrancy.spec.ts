@@ -5,12 +5,13 @@ import { network } from "../network.ts";
 import {
   decodeFunctionResult,
   encodeFunctionData,
+  maxUint64,
   toFunctionSelector,
   toHex,
 } from "viem";
 import type { Hex } from "viem";
 
-import { ExecutionOptions, maxUint64 } from "../utils.ts";
+import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
 import { ENTRYPOINTS, encodeEntrypoint } from "../roleTx.ts";
 import type { Entrypoint } from "../roleTx.ts";

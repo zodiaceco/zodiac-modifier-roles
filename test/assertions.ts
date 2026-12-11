@@ -4,9 +4,8 @@
  * `contract.write.*` call, or any promise of a transaction hash; revert
  * assertions also take reads.
  *
- * Expected arguments may be predicates (see `anyValue`). Addresses compare
- * case-insensitively; everything else compares strictly, so a `uint256` is
- * expected as a bigint and a `uint8` as a number.
+ * Addresses compare case-insensitively; everything else compares strictly, so
+ * a `uint256` is expected as a bigint and a `uint8` as a number.
  */
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
@@ -14,10 +13,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   decodeErrorResult,
   isHex,
-  keccak256,
   parseEventLogs,
-  size,
-  stringToHex,
   type Abi,
   type AbiEvent,
   type Address,
@@ -28,18 +24,14 @@ import {
 
 type Contract = { abi: Abi | readonly unknown[]; address: Address };
 
-/** Matches any argument. */
-export function anyValue() {
-  return true;
-}
-
 const ERROR_STRING_SELECTOR = "0x08c379a0";
 const PANIC_SELECTOR = "0x4e487b71";
 
 export function createAssertions(
   publicClient: Pick<PublicClient, "waitForTransactionReceipt" | "getBalance">,
 ) {
-  async function parsedLogs(
+  /** The `eventName` logs that `tx` emitted from `contract`. */
+  async function eventLogs(
     tx: Promise<Hash> | Hash,
     contract: Contract,
     eventName: string,
@@ -52,11 +44,30 @@ export function createAssertions(
       eventName,
       logs: receipt.logs.filter((log) => log.address.toLowerCase() === address),
     });
+    return logs as unknown as { args?: unknown }[];
+  }
+
+  async function parsedLogs(
+    tx: Promise<Hash> | Hash,
+    contract: Contract,
+    eventName: string,
+  ) {
+    const logs = await eventLogs(tx, contract, eventName);
     assert.ok(
       logs.length > 0,
       `No events were emitted for contract with address "${contract.address}" and event name "${eventName}"`,
     );
-    return logs as unknown as { args?: unknown }[];
+    return logs;
+  }
+
+  /** Expects `tx` to emit no `eventName` from `contract`. */
+  async function notEmit(
+    tx: Promise<Hash> | Hash,
+    contract: Contract,
+    eventName: string,
+  ) {
+    const logs = await eventLogs(tx, contract, eventName);
+    assert.equal(logs.length, 0, `Expected ${eventName} not to be emitted`);
   }
 
   async function emit(
@@ -101,11 +112,10 @@ export function createAssertions(
         : event.inputs.map(
             (input) => (args as Record<string, unknown>)[input.name!],
           );
-      const expected = resolveIndexedHashArgs(event, expectedArgs, emitted);
-      if (isArgumentMatch(emitted, expected)) return;
+      if (isArgumentMatch(emitted, expectedArgs)) return;
       if (logs.length === 1) {
         assert.fail(
-          `The event arguments do not match the expected ones:\nExpected: ${stringify(expected)}\nEmitted: ${stringify(emitted)}`,
+          `The event arguments do not match the expected ones:\nExpected: ${stringify(expectedArgs)}\nEmitted: ${stringify(emitted)}`,
         );
       }
     }
@@ -122,6 +132,16 @@ export function createAssertions(
         `The function was expected to revert with a non custom error, but it reverted with ${data}`,
       );
     }
+  }
+
+  /** Expects `tx` to revert with no revert data. */
+  async function revertWithoutReason(tx: Promise<unknown>) {
+    const data = await revertData(tx);
+    assert.equal(
+      data,
+      "0x",
+      `Expected revert without reason (0x), got ${data}`,
+    );
   }
 
   /** Expects `tx` to revert with Solidity `Panic(uint256)` of `code`. */
@@ -225,7 +245,9 @@ export function createAssertions(
   return {
     emit,
     emitWithArgs,
+    notEmit,
     revert,
+    revertWithoutReason,
     revertWithPanic,
     revertWithCustomError,
     revertWithCustomErrorWithArgs,
@@ -261,7 +283,7 @@ async function revertData(tx: Promise<unknown>): Promise<Hex> {
   assert.fail("The function was expected to revert, but it did not revert");
 }
 
-export function extractRevertData(error: unknown): Hex | undefined {
+function extractRevertData(error: unknown): Hex | undefined {
   let data: Hex | undefined;
   let reverted = false;
   for (
@@ -294,7 +316,6 @@ function isArgumentMatch(
   );
   return actual.every((value, i) => {
     const want = expected[i];
-    if (typeof want === "function") return want(value) === true;
     if (isAddress(value) && isAddress(want)) {
       return value.toLowerCase() === want.toLowerCase();
     }
@@ -305,34 +326,5 @@ function isArgumentMatch(
 const isAddress = (value: unknown): value is string =>
   typeof value === "string" && /^0x[0-9a-fA-F]{40}$/.test(value);
 
-/**
- * Indexed `string` and `bytes` arguments are logged as the keccak256 of their
- * value: an expected value matches either its hash or, if it already looks
- * like one, itself.
- */
-function resolveIndexedHashArgs(
-  event: AbiEvent,
-  expected: readonly unknown[],
-  emitted: readonly unknown[],
-) {
-  return expected.map((arg, i) => {
-    const { type, indexed } = event.inputs[i];
-    if (!indexed || typeof arg !== "string") return arg;
-    let hash: Hex;
-    if (type === "string") hash = keccak256(stringToHex(arg));
-    else if (type === "bytes" && isHex(arg)) hash = keccak256(arg);
-    else return arg;
-    const topics =
-      isHex(arg) && size(arg) === 32 ? [hash, arg.toLowerCase()] : [hash];
-    return topics.find((topic) => topic === emitted[i]) ?? topics.at(-1);
-  });
-}
-
 const stringify = (value: unknown) =>
-  JSON.stringify(value, (_, v) =>
-    typeof v === "bigint"
-      ? v.toString()
-      : typeof v === "function"
-        ? "<predicate>"
-        : v,
-  );
+  JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));

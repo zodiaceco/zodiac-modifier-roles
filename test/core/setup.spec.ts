@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
-  encodeAbiParameters,
   encodeFunctionData,
   keccak256,
+  maxUint128,
+  maxUint64,
   parseAbi,
-  parseAbiParameters,
   toBytes,
   toFunctionSelector,
   zeroAddress,
@@ -14,20 +14,25 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
-import {
-  Encoding,
-  ExecutionOptions,
-  Operator,
-  packConditions,
-  maxUint64,
-  maxUint128,
-} from "../utils.ts";
+import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
+import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
+import { eq, uint } from "../evaluator-next/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployEvaluator, deployRolesMod } = createSetup(connection);
+const { deployEvaluator, deployRolesMod, packCondition } =
+  createSetup(connection);
+
+/** The first parameter, as a uint256, equals `expected`. */
+function firstParamEq(expected: bigint) {
+  const first = capture();
+  return packCondition({
+    shape: calldata(tuple(word({ as: first }))),
+    rule: eq(uint(first), expected),
+  });
+}
 
 const abi = parseAbi([
   "function doNothing()",
@@ -664,20 +669,7 @@ describe("Setup", () => {
       );
 
       // Overwrite with condition: param must equal 42
-      const conditionsEq42 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [42n]),
-        },
-      ]);
+      const conditionsEq42 = await firstParamEq(42n);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -983,20 +975,7 @@ describe("Setup", () => {
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 42
-      const conditionsEq42 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [42n]),
-        },
-      ]);
+      const conditionsEq42 = await firstParamEq(42n);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -1076,20 +1055,7 @@ describe("Setup", () => {
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 1
-      const conditionsEq1 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [1n]),
-        },
-      ]);
+      const conditionsEq1 = await firstParamEq(1n);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -1118,20 +1084,7 @@ describe("Setup", () => {
       );
 
       // Overwrite: param must equal 2
-      const conditionsEq2 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [2n]),
-        },
-      ]);
+      const conditionsEq2 = await firstParamEq(2n);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -1392,20 +1345,7 @@ describe("Setup", () => {
       ]);
       await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
 
-      const conditionsEq1 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [1n]),
-        },
-      ]);
+      const conditionsEq1 = await firstParamEq(1n);
       await roles.write.allowFunctionGlobally([
         ROLE_KEY,
         selector,
@@ -1430,20 +1370,7 @@ describe("Setup", () => {
         "ConditionViolation",
       );
 
-      const conditionsEq2 = await packConditions([
-        {
-          parent: 0,
-          paramType: Encoding.AbiEncoded,
-          operator: Operator.Matches,
-          compValue: "0x",
-        },
-        {
-          parent: 0,
-          paramType: Encoding.Static,
-          operator: Operator.EqualTo,
-          compValue: encodeAbiParameters(parseAbiParameters("uint256"), [2n]),
-        },
-      ]);
+      const conditionsEq2 = await firstParamEq(2n);
       await roles.write.allowFunctionGlobally([
         ROLE_KEY,
         selector,
@@ -2178,7 +2105,6 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       const selector1 = toFunctionSelector("doNothing()");
-      const selector2 = toFunctionSelector("other()");
 
       await roles.write.grantRole([
         member.account.address,
@@ -2213,7 +2139,7 @@ describe("Setup", () => {
         [selector1],
       );
 
-      // selector2 is NOT allowed
+      // other() is NOT allowed
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
           [
