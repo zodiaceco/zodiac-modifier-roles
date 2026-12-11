@@ -1,29 +1,48 @@
 {
-  "name": "zodiac-roles-monorepo",
-  "private": true,
-  "description": "Zodiac Roles monorepo",
-  "workspaces": [
-    "packages/*"
-  ],
-  "scripts": {
-    "pre-commit": "yarn workspaces foreach run pre-commit",
-    "test": "turbo test",
-    "build": "turbo build",
-    "build:evm": "turbo build --filter=@gnosis-guild/zodiac-core-modifier-roles",
-    "build:sdk": "turbo build --filter=zodiac-roles-sdk",
-    "build:app": "turbo build --filter=zodiac-roles-app",
-    "build:docs": "turbo build --filter=zodiac-roles-docs",
-    "coverage": "yarn workspace @gnosis-guild/zodiac-core-modifier-roles run coverage",
-    "dev": "turbo run dev"
-  },
+  "name": "@zodiaceco/roles-core",
+  "version": "3.0.0",
+  "type": "module",
+  "description": "A Zodiac modifier that allows avatars to enforce granular, role-based, permissions for attached modules.",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/gnosisguild/zodiac-modifier-roles.git"
   },
-  "author": "",
-  "license": "LGPL-3.0+",
-  "packageManager": "yarn@3.7.0",
+  "types": "./build/abis.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/abis.d.ts",
+      "import": "./build/abis.js"
+    },
+    "./contracts/*": "./contracts/*"
+  },
+  "files": [
+    "build/abis.js",
+    "build/abis.d.ts",
+    "contracts",
+    "!contracts/__test__"
+  ],
+  "scripts": {
+    "build": "bun scripts/compile.ts",
+    "clean": "rm -rf build",
+    "test": "bun scripts/compile.ts && bun test --parallel",
+    "check:types": "bun scripts/compile.ts && tsc --noEmit",
+    "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
+    "prepack": "bun run build",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
+  },
   "dependencies": {
-    "turbo": "^2.5.6"
-  }
+    "@zodiaceco/core-contracts": "5.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "prettier": "3.10.2",
+    "prettier-plugin-solidity": "2.5.0",
+    "solc": "0.8.38",
+    "typescript": "7.0.2",
+    "viem": "^2.47.6"
+  },
+  "packageManager": "bun@1.4.5"
 }
