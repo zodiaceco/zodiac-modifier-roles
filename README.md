@@ -44,28 +44,41 @@ Roles v3 is not yet deployed for production. The first release targets Ethereum,
 
 The production **Roles v2** contracts, their addresses and the chains they are deployed on are listed at [zodiaceco/zodiac-modifier-roles-v2](https://github.com/zodiaceco/zodiac-modifier-roles-v2#deployments).
 
-### Development environment setup
+### Development
 
-1. For each package where a `.env.sample` file is present (`packages/evm`), copy it to a `.env` file at the same location and fill in your keys.
-2. From the repo root run `bun install`
-3. From the repo root run `bun run build`
+Requires [Bun](https://bun.sh) and [anvil](https://getfoundry.sh) (`foundryup`).
 
-After that, you can start working on the different packages.
+```bash
+bun install
+bun run build         # Compile contracts with solc-js into build/
+bun run test          # Run tests in parallel, each file on its own anvil chain
+bun run check:types   # Typecheck scripts and tests
+```
 
-### Packages
+Contracts compile with solc-js (`scripts/compile.ts`), which writes typed
+artifacts for the tests (`build/contracts.ts`), the ABIs the package exports
+(`build/abis.js`) and the compiler input and output the mastercopy scripts use
+(`build/build-info.json`).
 
-This monorepo uses [Bun](https://bun.sh) workspaces and is comprised of:
+#### Mastercopies
 
-- **evm**: the Roles v3 smart contracts, with tests and the formal verification (`packages/evm/formal`)
+Copy `.env.sample` to `.env` and fill in your keys, then:
+
+```bash
+bun run deploy:mastercopy <network | rpc url>
+bun run verify:mastercopy <network | rpc url>
+```
+
+Networks: arbitrum, base, gnosis, mainnet, optimism, sepolia (see
+`scripts/network.ts`). The deployer is `PK`, or else the first account of
+`MNEMONIC`; mainnet and sepolia need `INFURA_KEY`, and verification needs
+`ETHERSCAN_API_KEY`. They are read from the environment or `.env`, which Bun loads.
 
 ### Docs
 
 - [Roles v3 preview](https://docs.zodiac.eco/developers/roles/v3) in the Zodiac docs
-- [Condition tree integrity](packages/evm/specs/integrity.md): the rules a condition tree must follow to be stored
-
-### Audits
-
-Roles v3 has been audited by Côme du Crest (October 2026): [report](packages/evm/docs/Audit05_Roles-V3_Oct2026_ComeDuCrest.pdf).
+- [Condition tree integrity](specs/integrity.md): the rules a condition tree must follow to be stored
+- [Security](specs/security.md)
 
 ### Security and Liability
 

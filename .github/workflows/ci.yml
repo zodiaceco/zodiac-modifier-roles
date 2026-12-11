@@ -12,5 +12,6 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - run: bun run fmt:check
+      - run: bun run check:types
       - uses: foundry-rs/foundry-toolchain@v1.9.2
       - run: bun run test

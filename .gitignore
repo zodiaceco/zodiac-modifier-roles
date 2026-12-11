@@ -1,11 +1,6 @@
-**/node_modules
-**/build
-**/.DS_Store
-**/env/
-**/.env
-**/.history
-
-# Mastercopy deployment metadata is managed outside this repository.
-**/mastercopy.json
-**/mastercopies.json
-
+/node_modules
+/build
+.DS_Store
+/env/
+.env
+.history
