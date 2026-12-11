@@ -4,7 +4,14 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding, IllFormedRule, IllFormedShape, Interpretation, Operator, Source} from "./EvaluatorTypes.sol";
+import {
+    Encoding,
+    IllFormedRule,
+    IllFormedShape,
+    Interpretation,
+    Operator,
+    Source
+} from "./EvaluatorTypes.sol";
 import {Condition, Operand, Rule, Shape} from "./PackTypes.sol";
 
 /**
@@ -44,9 +51,10 @@ library Integrity {
         for (uint256 i; i < count; ++i) {
             Encoding encoding = nodes[i].encoding;
             uint256 n = children[i];
-            bool ok = (encoding != Encoding.Word || n == 0) &&
-                (encoding != Encoding.Tuple || n > 0) &&
-                (encoding != Encoding.Array || n == 1);
+            bool ok =
+                (encoding != Encoding.Word || n == 0) &&
+                    (encoding != Encoding.Tuple || n > 0) &&
+                    (encoding != Encoding.Array || n == 1);
 
             uint256 arrays;
             if (i == 0) {
@@ -56,9 +64,11 @@ library Integrity {
                 Encoding parent = nodes[p].encoding;
                 // Inside a Buffer: its one Tuple or Word (normal), or one of
                 // its 2+ opaque/normal Buffers (variant).
-                bool fits = children[p] == 1
-                    ? encoding == Encoding.Tuple || encoding == Encoding.Word
-                    : encoding == Encoding.Buffer && n <= 1;
+                bool fits =
+                    children[p] == 1
+                        ? encoding == Encoding.Tuple ||
+                            encoding == Encoding.Word
+                        : encoding == Encoding.Buffer && n <= 1;
                 ok = ok && (parent != Encoding.Buffer || fits);
                 // `bit` is zero unless the parent is an `Array`
                 arrays = shapes[p].arrays | shapes[p].bit;
@@ -222,9 +232,10 @@ library Integrity {
         ShapeInfo memory shape = _shape(op, scope);
 
         bool isBytes = raw && scope.sliced & shape.bit == 0;
-        bool isWord = !isCalldata ||
-            shape.encoding == Encoding.Word ||
-            shape.encoding == Encoding.Buffer;
+        bool isWord =
+            !isCalldata ||
+                shape.encoding == Encoding.Word ||
+                shape.encoding == Encoding.Buffer;
 
         if (kind == "b") return isBytes;
         if (kind == "w") return isWord;

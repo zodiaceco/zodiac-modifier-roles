@@ -30,9 +30,8 @@ abstract contract Authorization is RolesStorage {
         bytes calldata data,
         Operation operation
     ) internal view returns (Consumption[] memory consumptions) {
-        address adapter = data.length >= 4
-            ? unwrappers[_key(to, bytes4(data))]
-            : address(0);
+        address adapter =
+            data.length >= 4 ? unwrappers[_key(to, bytes4(data))] : address(0);
         if (adapter == address(0)) {
             return
                 _transaction(
@@ -56,8 +55,9 @@ abstract contract Authorization is RolesStorage {
                 UnwrappedTransaction memory entry = unwrapped[i];
                 consumptions = _transaction(
                     roleKey,
-                    data[entry.dataLocation:entry.dataLocation +
-                        entry.dataSize],
+                    data[
+                        entry.dataLocation:entry.dataLocation + entry.dataSize
+                    ],
                     consumptions,
                     Transaction(entry.to, entry.value, entry.operation)
                 );
@@ -118,12 +118,13 @@ abstract contract Authorization is RolesStorage {
         uint256 scopeConfig;
         if (clearance == Clearance.Function) {
             // Requires a 4-byte selector: empty calldata must not right-pad to 0x00000000
-            scopeConfig = data.length >= 4
-                ? role.scopeConfig[
-                    bytes32(bytes20(transaction.to)) |
-                        (bytes32(bytes4(data)) >> 160)
-                ]
-                : 0;
+            scopeConfig =
+                data.length >= 4
+                    ? role.scopeConfig[
+                        bytes32(bytes20(transaction.to)) |
+                            (bytes32(bytes4(data)) >> 160)
+                    ]
+                    : 0;
         } else if (clearance == Clearance.Target) {
             scopeConfig = role.scopeConfig[
                 bytes32(bytes20(transaction.to)) | (~bytes32(0) >> 160)

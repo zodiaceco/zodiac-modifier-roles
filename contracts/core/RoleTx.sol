@@ -34,10 +34,9 @@ struct RoleTx {
 }
 
 library RoleTxLib {
-    bytes32 internal constant TYPEHASH =
-        keccak256(
-            "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)"
-        );
+    bytes32 internal constant TYPEHASH = keccak256(
+        "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)"
+    );
 
     /**
      * @dev Computes the EIP-712 struct hash for a RoleTx message.

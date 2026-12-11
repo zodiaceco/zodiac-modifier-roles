@@ -24,8 +24,9 @@ contract SignTypedMessageLib is SafeStorage {
     event SignMsg(bytes32 indexed msgHash);
 
     /// @dev The EIP-712 type hash of Safe's message wrapper.
-    bytes32 private constant safeMessageTypeHash =
-        keccak256("SafeMessage(bytes message)");
+    bytes32 private constant safeMessageTypeHash = keccak256(
+        "SafeMessage(bytes message)"
+    );
 
     /// @dev The library was called directly, not through delegatecall.
     error OnlyDelegateCall();
