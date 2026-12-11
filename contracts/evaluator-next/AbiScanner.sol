@@ -75,9 +75,10 @@ library AbiScanner {
         }
         uint256 size = arrayShape.inlineSize();
 
-        uint256 start = size > 0
-            ? elementIndex * size
-            : uint256(bytes32(body[elementIndex * 32:]));
+        uint256 start =
+            size > 0
+                ? elementIndex * size
+                : uint256(bytes32(body[elementIndex * 32:]));
         _walk(body[start:], arrayShape, arrayLocation);
     }
 

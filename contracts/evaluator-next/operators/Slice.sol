@@ -59,9 +59,10 @@ library Slice {
         );
         if (!ok) return (Status.Malformed, loc, 0);
 
-        next = isArray
-            ? LocationLib.packArray(data, startElement + start, end - start)
-            : LocationLib.pack(data[start:end]);
+        next =
+            isArray
+                ? LocationLib.packArray(data, startElement + start, end - start)
+                : LocationLib.pack(data[start:end]);
         return (Status.Ok, loc, next);
     }
 
@@ -93,9 +94,10 @@ library Slice {
         if (endIndex < 0) endIndex += int256(length);
 
         // bounds check
-        bool ok = startIndex >= 0 &&
-            endIndex <= int256(length) &&
-            startIndex <= endIndex;
+        bool ok =
+            startIndex >= 0 &&
+                endIndex <= int256(length) &&
+                startIndex <= endIndex;
         return (ok, uint256(startIndex), uint256(endIndex));
     }
 }

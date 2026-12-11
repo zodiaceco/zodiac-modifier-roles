@@ -172,7 +172,7 @@ library Packer {
         layouts = new ShapeLayout[](shapes.length);
 
         // Backwards, so children finish before their parent
-        for (uint256 i = shapes.length; i > 0; ) {
+        for (uint256 i = shapes.length; i > 0;) {
             ShapeLayout memory node = layouts[--i];
             Encoding encoding = shapes[i].encoding;
 

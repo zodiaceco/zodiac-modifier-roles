@@ -509,10 +509,7 @@ describe("Core / Evaluator split", () => {
     const REJECTIONS: {
       who: string;
       error:
-        | "NotAuthorized"
-        | "NoMembership"
-        | "NoDefaultRole"
-        | "SignatureExpired";
+        "NotAuthorized" | "NoMembership" | "NoDefaultRole" | "SignatureExpired";
       entrypoints: readonly Entrypoint[];
       arrange: (
         ctx: Ctx,

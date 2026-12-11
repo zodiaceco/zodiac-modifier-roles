@@ -63,7 +63,7 @@ contract MultiSendUnwrapper is ITransactionUnwrapper {
         uint256 offset = OFFSET_START;
         uint256 end = OFFSET_START + uint256(bytes32(data[36:]));
 
-        for (; offset < end; ) {
+        for (; offset < end;) {
             // Per transaction:
             // Operation   1  bytes
             // To          20 bytes

@@ -288,8 +288,7 @@ function extractRevertData(error: unknown): Hex | undefined {
   let reverted = false;
   for (
     let current = error as
-      | { data?: any; cause?: unknown; details?: unknown }
-      | undefined;
+      { data?: any; cause?: unknown; details?: unknown } | undefined;
     current && typeof current === "object";
     current = current.cause as typeof current
   ) {
