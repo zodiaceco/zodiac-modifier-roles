@@ -31,7 +31,7 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  * ║ │     bit 2 (0x04): HAS_VALUE                                         │ ║
  * ║ │     bit 3 (0x08): HAS_ALLOWANCE                                     │ ║
  * ║ │     bit 4 (0x10): HAS_CALL                                          │ ║
- * ║ │     bits 5–7:     0 (reserved hints)                                │ ║
+ * ║ │     bits 5–7:     0                                                 │ ║
  * ║ └─────────────────────────────────────────────────────────────────────┘ ║
  * ║ ┌─────────────────────────────────────────────────────────────────────┐ ║
  * ║ │ SHAPES (shapeCount × 9 bytes each)                                  │ ║
@@ -39,9 +39,9 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  * ║ │ Each shape (72 bits = 9 bytes), in BFS order:                       │ ║
  * ║ │   • flags                 4 bits  [71–68]                           │ ║
  * ║ │       bit 0 (0x1): IS_INLINE                                        │ ║
- * ║ │       bit 1 (0x2): CAPTURED                                         │ ║
- * ║ │       bit 2 (0x4): SUBTREE_CAPTURED                                 │ ║
- * ║ │       bit 3 (0x8): 0 (reserved hint)                                │ ║
+ * ║ │       bit 1 (0x2): IS_CAPTURED                                      │ ║
+ * ║ │       bit 2 (0x4): HAS_CAPTURED_DESCENDANT                          │ ║
+ * ║ │       bit 3 (0x8): 0                                                │ ║
  * ║ │   • encoding              4 bits  [67–64]                           │ ║
  * ║ │   • leadingBytes         16 bits  [63–48]                           │ ║
  * ║ │   • headWords            16 bits  [47–32] (derived, see `Shape`)    │ ║
@@ -52,11 +52,7 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  * ║ │ RULES (ruleCount × 8 bytes each)                                    │ ║
  * ║ ├─────────────────────────────────────────────────────────────────────┤ ║
  * ║ │ Each rule (64 bits = 8 bytes), in BFS order:                        │ ║
- * ║ │   • flags                 3 bits  [63–61]                           │ ║
- * ║ │       bit 0 (0x1): SUBTREE_HAS_ALLOWANCE                            │ ║
- * ║ │       bit 1 (0x2): SUBTREE_HAS_CALL                                 │ ║
- * ║ │       bit 2 (0x4): 0 (reserved hint)                                │ ║
- * ║ │   • operator              5 bits  [60–56]                           │ ║
+ * ║ │   • operator              8 bits  [63–56]                           │ ║
  * ║ │   • childCount           16 bits  [55–40]                           │ ║
  * ║ │   • childOffset          16 bits  [39–24] (rel; 0 if no children)   │ ║
  * ║ │   • operandCount          8 bits  [23–16]                           │ ║
@@ -84,7 +80,7 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  *
  */
 library Packer {
-    uint8 internal constant FORMAT_VERSION = 1;
+    uint8 private constant FORMAT_VERSION = 1;
 
     // Header flags (byte 7)
     uint8 private constant HAS_FROM = 0x01;
@@ -95,12 +91,8 @@ library Packer {
 
     // Shape flags (top nibble of byte 0)
     uint8 private constant SHAPE_IS_INLINE = 0x01;
-    uint8 private constant SHAPE_CAPTURED = 0x02;
-    uint8 private constant SHAPE_SUBTREE_CAPTURED = 0x04;
-
-    // Rule flags (top 3 bits of byte 0, shifted << 5)
-    uint8 private constant RULE_SUBTREE_HAS_ALLOWANCE = 0x01;
-    uint8 private constant RULE_SUBTREE_HAS_CALL = 0x02;
+    uint8 private constant SHAPE_IS_CAPTURED = 0x02;
+    uint8 private constant SHAPE_HAS_CAPTURED_DESCENDANT = 0x04;
 
     uint256 private constant OPERAND_BYTES = 3;
 
@@ -109,7 +101,7 @@ library Packer {
         uint256 childCount;
         uint256 headWords;
         bool isDynamic;
-        bool subtreeCaptured;
+        bool hasCapturedDescendant;
     }
 
     function pack(
@@ -156,8 +148,10 @@ library Packer {
 
             uint8 flags;
             if (!node.isDynamic) flags |= SHAPE_IS_INLINE;
-            if (captured[i]) flags |= SHAPE_CAPTURED;
-            if (node.subtreeCaptured) flags |= SHAPE_SUBTREE_CAPTURED;
+            if (captured[i]) flags |= SHAPE_IS_CAPTURED;
+            if (node.hasCapturedDescendant) {
+                flags |= SHAPE_HAS_CAPTURED_DESCENDANT;
+            }
 
             out = abi.encodePacked(
                 out,
@@ -188,7 +182,6 @@ library Packer {
             }
             // Tuple's head is the sum of its fields' slots; every other head is 1 word
             if (encoding != Encoding.Tuple) node.headWords = 1;
-            if (captured[i]) node.subtreeCaptured = true;
 
             if (i == 0) break;
 
@@ -197,7 +190,9 @@ library Packer {
             // Inline children sit whole in their parent's head; dynamic ones take a 1-word offset
             parent.headWords += node.isDynamic ? 1 : node.headWords;
             if (node.isDynamic) parent.isDynamic = true;
-            if (node.subtreeCaptured) parent.subtreeCaptured = true;
+            if (captured[i] || node.hasCapturedDescendant) {
+                parent.hasCapturedDescendant = true;
+            }
         }
     }
 
@@ -208,26 +203,27 @@ library Packer {
     function _packRules(
         Rule[] memory rules
     ) private pure returns (bytes memory out, uint8 headerFlags) {
-        (uint256[] memory childCounts, uint8[] memory flags) = _summarizeRules(
-            rules
-        );
-
-        if (flags[0] & RULE_SUBTREE_HAS_ALLOWANCE != 0) {
-            headerFlags |= HAS_ALLOWANCE;
-        }
-        if (flags[0] & RULE_SUBTREE_HAS_CALL != 0) {
-            headerFlags |= HAS_CALL;
+        uint256[] memory childCounts = new uint256[](rules.length);
+        for (uint256 i = 1; i < rules.length; ++i) {
+            ++childCounts[rules[i].parent];
         }
 
         uint256 nextChild = 1;
         uint256 nextOperand;
         for (uint256 i; i < rules.length; ++i) {
+            Operator operator = rules[i].operator;
+            if (operator == Operator.WithinAllowance) {
+                headerFlags |= HAS_ALLOWANCE;
+            } else if (operator == Operator.Call) {
+                headerFlags |= HAS_CALL;
+            }
+
             uint256 childCount = childCounts[i];
             uint256 operandCount = rules[i].operands.length;
 
             out = abi.encodePacked(
                 out,
-                uint8((flags[i] << 5) | uint8(rules[i].operator)),
+                uint8(operator),
                 uint16(childCount),
                 uint16(childCount > 0 ? nextChild - i : 0),
                 uint8(operandCount),
@@ -235,34 +231,6 @@ library Packer {
             );
             nextChild += childCount;
             nextOperand += operandCount;
-        }
-    }
-
-    function _summarizeRules(
-        Rule[] memory rules
-    )
-        private
-        pure
-        returns (uint256[] memory childCounts, uint8[] memory flags)
-    {
-        childCounts = new uint256[](rules.length);
-        flags = new uint8[](rules.length);
-
-        // Backwards, so children finish before their parent
-        for (uint256 i = rules.length; i > 0; ) {
-            Operator operator = rules[--i].operator;
-            if (operator == Operator.WithinAllowance) {
-                flags[i] |= RULE_SUBTREE_HAS_ALLOWANCE;
-            }
-            if (operator == Operator.Call) {
-                flags[i] |= RULE_SUBTREE_HAS_CALL;
-            }
-
-            if (i == 0) break;
-
-            uint256 parent = rules[i].parent;
-            ++childCounts[parent];
-            flags[parent] |= flags[i];
         }
     }
 
@@ -308,7 +276,7 @@ library Packer {
                     headerFlags |= HAS_FROM;
                 } else if (source == Source.To) {
                     headerFlags |= HAS_TO;
-                } else {
+                } else if (source == Source.Value) {
                     headerFlags |= HAS_VALUE;
                 }
 

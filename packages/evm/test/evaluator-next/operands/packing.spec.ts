@@ -49,6 +49,24 @@ describe("Operands - packed form", () => {
     await connection.close();
   });
 
+  // Shape flags (top nibble of byte 0)
+  const IS_INLINE = 0x1;
+  const IS_CAPTURED = 0x2;
+  const HAS_CAPTURED_DESCENDANT = 0x4;
+
+  // header (8B) | shapes (9B each: flags|encoding 1, leadingBytes 2, headWords 2, childCount 2, childOffset 2)
+  const shapeEntry = (packed: Hex, shape: number) => {
+    const start = 2 + (8 + shape * 9) * 2;
+    const byte0 = parseInt(packed.slice(start, start + 2), 16);
+    return {
+      flags: byte0 >> 4,
+      encoding: byte0 & 0x0f,
+      headWords: parseInt(packed.slice(start + 6, start + 10), 16),
+      childCount: parseInt(packed.slice(start + 10, start + 14), 16),
+      childOffset: parseInt(packed.slice(start + 14, start + 18), 16),
+    };
+  };
+
   it("a rule mixing all seven sources evaluates as written", async () => {
     const currentAvatar = await core.read.avatar();
     const dest: Address = "0x000000000000000000000000000000000000cafe";
@@ -489,19 +507,6 @@ describe("Operands - packed form", () => {
   });
 
   it("shapes pack flags, headWords, childCount and childOffset (including nested dynamic tuples)", async () => {
-    // header (8B) | shapes (9B each: flags|encoding 1, leadingBytes 2, headWords 2, childCount 2, childOffset 2)
-    const shapeEntry = (packed: Hex, shape: number) => {
-      const start = 2 + (8 + shape * 9) * 2;
-      const byte0 = parseInt(packed.slice(start, start + 2), 16);
-      return {
-        flags: byte0 >> 4,
-        encoding: byte0 & 0x0f,
-        headWords: parseInt(packed.slice(start + 6, start + 10), 16),
-        childCount: parseInt(packed.slice(start + 10, start + 14), 16),
-        childOffset: parseInt(packed.slice(start + 14, start + 18), 16),
-      };
-    };
-
     const a = capture();
     const packed = await evaluator.read.pack([
       flattenCondition({
@@ -531,10 +536,6 @@ describe("Operands - packed form", () => {
     //   14 Tuple(W,W,Buf), 15 W                   (fields of 7)
     //   16 Tuple(W,Buf)                           (element of 8)
     //   17..18 W (of 9), 19..21 W (of 11), 22..24 W,W,Buf (of 14), 25..26 W,Buf (of 16)
-    const IS_INLINE = 0x1;
-    const CAPTURED = 0x2;
-    const SUBTREE_CAPTURED = 0x4;
-
     assert.equal(parseInt(packed.slice(4, 8), 16), 27);
     const entries = Array.from({ length: 27 }, (_, i) => shapeEntry(packed, i));
 
@@ -548,9 +549,9 @@ describe("Operands - packed form", () => {
     assert.deepEqual(
       entries.map((e) => e.flags),
       [
-        SUBTREE_CAPTURED,
-        SUBTREE_CAPTURED,
-        IS_INLINE | CAPTURED | SUBTREE_CAPTURED,
+        HAS_CAPTURED_DESCENDANT,
+        HAS_CAPTURED_DESCENDANT,
+        IS_INLINE | IS_CAPTURED,
         IS_INLINE,
         0,
         0,
@@ -601,7 +602,45 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("header flags, rule flags/links, sources and literal offsets are packed", async () => {
+  it("HAS_CAPTURED_DESCENDANT reflects strict descendants only", async () => {
+    // Captured tuple whose children are uncaptured, alongside a captured tuple
+    // that also has a captured descendant.
+    const leafTuple = capture();
+    const outerTuple = capture();
+    const innerWord = capture();
+    const packed = await evaluator.read.pack([
+      flattenCondition({
+        shape: calldata(
+          tuple(
+            tuple({ as: leafTuple }, word(), word()),
+            tuple({ as: outerTuple }, word({ as: innerWord }), word()),
+          ),
+        ),
+        rule: and(
+          eq(leafTuple, concatHex([w32(1), w32(2)])),
+          eq(outerTuple, concatHex([w32(3), w32(4)])),
+          eq(innerWord, w32(3)),
+        ),
+      }),
+    ]);
+
+    // BFS: 0 Buffer, 1 Tuple, 2 leafTuple, 3 outerTuple, 4..5 of leafTuple, 6 innerWord, 7 word
+    assert.deepEqual(
+      Array.from({ length: 8 }, (_, i) => shapeEntry(packed, i).flags),
+      [
+        HAS_CAPTURED_DESCENDANT,
+        IS_INLINE | HAS_CAPTURED_DESCENDANT,
+        IS_INLINE | IS_CAPTURED,
+        IS_INLINE | IS_CAPTURED | HAS_CAPTURED_DESCENDANT,
+        IS_INLINE,
+        IS_INLINE,
+        IS_INLINE | IS_CAPTURED,
+        IS_INLINE,
+      ],
+    );
+  });
+
+  it("header flags, rule links, sources and literal offsets are packed", async () => {
     const x = capture();
     const y = capture();
     const packed = await evaluator.read.pack([
@@ -621,19 +660,17 @@ describe("Operands - packed form", () => {
     assert.equal(packed.slice(2, 18), "0100040007000c1f");
 
     // Rules (8 bytes each, starting at byte 8 + 4*9 = 44):
-    //   0: And (5 children @ +1, 0 ops, flags=ALLOWANCE|CALL = 3)
-    //   1: Equal(x, from) (0 children, 2 ops @ 0, flags=0)
-    //   2: Equal(y, to) (0 children, 2 ops @ 2, flags=0)
-    //   3: GreaterThan(x, value) (0 children, 2 ops @ 4, flags=0)
-    //   4: WithinAllowance(w32(7), x) (0 children, 2 ops @ 6, flags=ALLOWANCE = 1)
-    //   5: Call(target, sel) (1 child @ +1, 2 ops @ 8, flags=CALL = 2)
-    //   6: Equal(ret(0), w32(42)) (0 children, 2 ops @ 10, flags=0)
+    //   0: And (5 children @ +1, 0 ops)
+    //   1: Equal(x, from) (0 children, 2 ops @ 0)
+    //   2: Equal(y, to) (0 children, 2 ops @ 2)
+    //   3: GreaterThan(x, value) (0 children, 2 ops @ 4)
+    //   4: WithinAllowance(w32(7), x) (0 children, 2 ops @ 6)
+    //   5: Call(target, sel) (1 child @ +1, 2 ops @ 8)
+    //   6: Equal(ret(0), w32(42)) (0 children, 2 ops @ 10)
     const ruleEntry = (n: number) => {
       const start = 2 + (8 + 4 * 9 + n * 8) * 2;
-      const byte0 = parseInt(packed.slice(start, start + 2), 16);
       return {
-        flags: byte0 >> 5,
-        operator: byte0 & 0x1f,
+        operator: parseInt(packed.slice(start, start + 2), 16),
         childCount: parseInt(packed.slice(start + 2, start + 6), 16),
         childOffset: parseInt(packed.slice(start + 6, start + 10), 16),
         operandCount: parseInt(packed.slice(start + 10, start + 12), 16),
@@ -644,7 +681,6 @@ describe("Operands - packed form", () => {
       Array.from({ length: 7 }, (_, i) => ruleEntry(i)),
       [
         {
-          flags: 3,
           operator: Operator.And,
           childCount: 5,
           childOffset: 1,
@@ -652,7 +688,6 @@ describe("Operands - packed form", () => {
           operandStart: 0,
         },
         {
-          flags: 0,
           operator: Operator.Equal,
           childCount: 0,
           childOffset: 0,
@@ -660,7 +695,6 @@ describe("Operands - packed form", () => {
           operandStart: 0,
         },
         {
-          flags: 0,
           operator: Operator.Equal,
           childCount: 0,
           childOffset: 0,
@@ -668,7 +702,6 @@ describe("Operands - packed form", () => {
           operandStart: 2,
         },
         {
-          flags: 0,
           operator: Operator.GreaterThan,
           childCount: 0,
           childOffset: 0,
@@ -676,7 +709,6 @@ describe("Operands - packed form", () => {
           operandStart: 4,
         },
         {
-          flags: 1,
           operator: Operator.WithinAllowance,
           childCount: 0,
           childOffset: 0,
@@ -684,7 +716,6 @@ describe("Operands - packed form", () => {
           operandStart: 6,
         },
         {
-          flags: 2,
           operator: Operator.Call,
           childCount: 1,
           childOffset: 1,
@@ -692,7 +723,6 @@ describe("Operands - packed form", () => {
           operandStart: 8,
         },
         {
-          flags: 0,
           operator: Operator.Equal,
           childCount: 0,
           childOffset: 0,
