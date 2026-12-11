@@ -17,26 +17,26 @@ import {
 import type { Address, Hex } from "viem";
 
 import {
-  ConditionViolationStatus,
   encodeMultisendPayload,
-  Encoding,
   ExecutionOptions,
   type MetaTransaction,
-  Operator,
-  packConditions,
   type RolesContract,
 } from "../utils.ts";
 import { createSetup } from "../setup.ts";
+import { Status } from "../evaluator-next/helpers.ts";
+import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
+import { eq, uint, withinAllowance } from "../evaluator-next/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { deployRolesMod, deployMultiSend } = createSetup(connection);
+const { deployRolesMod, deployMultiSend, packCondition } =
+  createSetup(connection);
 
 const abi = parseAbi([
   "function doNothing()",
   "function oneParamStatic(uint256)",
-  "function twoParamsStatic(uint256, uint256)",
+  "function otherParamStatic(uint256)",
 ]);
 
 const DO_NOTHING = toFunctionSelector("doNothing()");
@@ -64,39 +64,19 @@ describe("Authorization", () => {
   });
 
   async function eqFirstParam(expected: bigint | number) {
-    return packConditions([
-      {
-        parent: 0,
-        paramType: Encoding.AbiEncoded,
-        operator: Operator.Matches,
-        compValue: "0x",
-      },
-      {
-        parent: 0,
-        paramType: Encoding.Static,
-        operator: Operator.EqualTo,
-        compValue: encodeAbiParameters(parseAbiParameters("uint256"), [
-          BigInt(expected),
-        ]),
-      },
-    ]);
+    const first = capture();
+    return packCondition({
+      shape: calldata(tuple(word({ as: first }))),
+      rule: eq(uint(first), expected),
+    });
   }
 
   async function withinAllowanceFirstParam(allowanceKey: Hex) {
-    return packConditions([
-      {
-        parent: 0,
-        paramType: Encoding.AbiEncoded,
-        operator: Operator.Matches,
-        compValue: "0x",
-      },
-      {
-        parent: 0,
-        paramType: Encoding.Static,
-        operator: Operator.WithinAllowance,
-        compValue: allowanceKey,
-      },
-    ]);
+    const first = capture();
+    return packCondition({
+      shape: calldata(tuple(word({ as: first }))),
+      rule: withinAllowance(allowanceKey, first),
+    });
   }
 
   async function setup() {
@@ -446,7 +426,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed],
+          [Status.NotEqual],
         );
       });
     });
@@ -533,7 +513,7 @@ describe("Authorization", () => {
           ),
           roles,
           "ConditionViolation",
-          [ConditionViolationStatus.ParameterNotAllowed],
+          [Status.NotEqual],
         );
       });
 
@@ -1291,15 +1271,15 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
 
       await exec(
         targetAddressA,
         encodeFunctionData({
           abi,
-          functionName: "twoParamsStatic",
-          args: [100n, 999n],
+          functionName: "otherParamStatic",
+          args: [100n],
         }),
       );
 
@@ -1308,13 +1288,13 @@ describe("Authorization", () => {
           targetAddressA,
           encodeFunctionData({
             abi,
-            functionName: "twoParamsStatic",
-            args: [200n, 999n],
+            functionName: "otherParamStatic",
+            args: [200n],
           }),
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
     });
 
@@ -1356,7 +1336,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
     });
 
@@ -1395,7 +1375,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
     });
 
@@ -1754,7 +1734,7 @@ describe("Authorization", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
 
       // Inner short calldata (1-3 bytes)
@@ -1851,7 +1831,7 @@ describe("Authorization", () => {
         exec(multisendAddress, overflowBatch, { operation: 1 }),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.AllowanceExceeded],
+        [Status.AllowanceExceeded],
       );
 
       assert.equal(

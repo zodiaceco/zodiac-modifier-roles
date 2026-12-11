@@ -48,7 +48,6 @@ const hasher = await viem.deployContract("MockCalldataHasher");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
 const SEL_ECHO_INT = toFunctionSelector("function echoInt(int256)");
-const SEL_ECHO_ADDRESS = toFunctionSelector("function echoAddress(address)");
 const SEL_ECHO_BYTES = toFunctionSelector("function echoBytes(bytes)");
 const SEL_ECHO_TWO_BYTES = toFunctionSelector(
   "function echoTwoBytes(bytes,bytes)",

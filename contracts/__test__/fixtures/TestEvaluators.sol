@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import "../../IEvaluator.sol";
-import {Status} from "../../evaluator/types/EvaluatorTypes.sol";
+import {Status} from "../../evaluator-next/EvaluatorTypes.sol";
 
 /// @dev Malicious/permissive evaluator that always approves every call.
 contract TestAlwaysAllowEvaluator is IEvaluator {
@@ -31,7 +31,7 @@ contract TestAlwaysDenyEvaluator is IEvaluator {
         Operation,
         Consumption[] calldata
     ) external pure override returns (uint8, Consumption[] memory) {
-        return (uint8(Status.ParameterNotAllowed), new Consumption[](0));
+        return (uint8(Status.NotEqual), new Consumption[](0));
     }
 }
 

@@ -12,20 +12,16 @@ import {
   parseAbi,
   toBytes,
   toFunctionSelector,
+  maxUint64,
   toHex,
   zeroHash,
 } from "viem";
 import type { Hex } from "viem";
 
-import {
-  Encoding,
-  ExecutionOptions,
-  Operator,
-  packConditions,
-  maxUint64,
-  assertNotEmitted,
-} from "../utils.ts";
+import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
+import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
+import { withinAllowance } from "../evaluator-next/rule.ts";
 import {
   ENTRYPOINTS,
   NO_DEADLINE,
@@ -37,7 +33,7 @@ import type { Entrypoint, RoleTx } from "../roleTx.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployRolesMod } = createSetup(connection);
+const { deployRolesMod, packCondition } = createSetup(connection);
 
 const abi = parseAbi([
   "function fnThatMaybeReverts(uint256, bool) returns (uint256)",
@@ -104,26 +100,11 @@ describe("Execution Mechanics", () => {
 
     // Allow the test function: fnThatMaybeReverts(uint256, bool)
     // We attach a WithinAllowance condition to track consumption.
-    const packed = await packConditions([
-      {
-        parent: 0,
-        paramType: Encoding.AbiEncoded,
-        operator: Operator.Matches,
-        compValue: "0x",
-      },
-      {
-        parent: 0,
-        paramType: Encoding.Static,
-        operator: Operator.WithinAllowance,
-        compValue: ALLOWANCE_KEY,
-      },
-      {
-        parent: 0,
-        paramType: Encoding.Static,
-        operator: Operator.Pass,
-        compValue: "0x",
-      },
-    ]);
+    const amount = capture();
+    const packed = await packCondition({
+      shape: calldata(tuple(word({ as: amount }), word())),
+      rule: withinAllowance(ALLOWANCE_KEY, amount),
+    });
     await roles.write.allowFunction([
       ROLE_KEY,
       testContractAddress,
@@ -1081,7 +1062,7 @@ describe("Execution Mechanics", () => {
           avatarAddress,
         );
         await viem.assertions.emit(hash, avatarTestContract, "Invoked");
-        await assertNotEmitted(viem, hash, testContract, "Invoked");
+        await viem.assertions.notEmit(hash, testContract, "Invoked");
       });
 
       it(`${entrypoint} keeps a membership's last use when the call fails`, async () => {
@@ -1103,8 +1084,8 @@ describe("Execution Mechanics", () => {
         if (entrypoint.startsWith("execTransactionFromModule")) {
           // returns false: nothing to roll back, nothing settled
           const hash = await send(fixture, entrypoint, failing);
-          await assertNotEmitted(viem, hash, roles, "RevokeRole");
-          await assertNotEmitted(viem, hash, roles, "UpdateRole");
+          await viem.assertions.notEmit(hash, roles, "RevokeRole");
+          await viem.assertions.notEmit(hash, roles, "UpdateRole");
         } else {
           await viem.assertions.revertWithCustomError(
             send(fixture, entrypoint, failing),

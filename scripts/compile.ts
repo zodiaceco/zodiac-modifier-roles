@@ -1,12 +1,12 @@
 /**
  * Compiles every contract under `contracts/` with solc-js and writes:
- *  - `build/contracts.ts`: one `{ abi, bytecode, linkReferences }` export per
- *    contract, with the ABI `as const` so viem infers typed helpers from it.
- *    Used by the tests.
+ *  - `build/contracts.ts`: one `{ abi, bytecode }` export per contract, with
+ *    the ABI `as const` so viem infers typed helpers from it. Used by the
+ *    tests.
  *  - `build/abis.js` and `build/abis.d.ts`: the ABIs this package exports.
- *  - `build/build-info.json`: the compiler input, plus bytecode, link
- *    references and source dependencies of the non-test contracts. Used to
- *    deploy and verify the mastercopies.
+ *  - `build/build-info.json`: the compiler input, plus bytecode and source
+ *    dependencies of the non-test contracts. Used to deploy and verify the
+ *    mastercopies.
  *
  * The outputs record a hash of the sources and compiler settings. When neither
  * changed, compilation is skipped.
@@ -28,7 +28,7 @@ const root = join(import.meta.dirname, "..");
 const buildDir = join(root, "build");
 const require = createRequire(import.meta.url);
 
-export const SOLC_VERSION = "0.8.38";
+const SOLC_VERSION = "0.8.39";
 
 const settings = {
   evmVersion: "cancun",
@@ -53,12 +53,7 @@ const extraSources = [
 // ABIs exported by the package, from `build/abis.js`.
 const exportedAbis: [string, string][] = [
   ["rolesAbi", "contracts/Roles.sol:Roles"],
-  ["evaluatorAbi", "contracts/evaluator/Evaluator.sol:Evaluator"],
-  ["integrityAbi", "contracts/evaluator/Integrity.sol:Integrity"],
-  [
-    "avatarIsOwnerOfERC721Abi",
-    "contracts/periphery/AvatarIsOwnerOfERC721.sol:AvatarIsOwnerOfERC721",
-  ],
+  ["evaluatorAbi", "contracts/evaluator-next/Evaluator.sol:Evaluator"],
   [
     "multiSendUnwrapperAbi",
     "contracts/periphery/unwrappers/MultiSendUnwrapper.sol:MultiSendUnwrapper",
@@ -148,16 +143,19 @@ if (diagnostics.some(({ severity }) => severity === "error")) process.exit(1);
 type Compiled = {
   abi: unknown[];
   bytecode: string;
-  linkReferences: Record<string, Record<string, unknown>>;
   metadata: string;
 };
 const compiled = new Map<string, Compiled>();
 for (const [file, contracts] of Object.entries<any>(output.contracts)) {
   for (const [name, { abi, evm, metadata }] of Object.entries<any>(contracts)) {
+    if (Object.keys(evm.bytecode.linkReferences).length > 0) {
+      throw new Error(
+        `${file}:${name} links a library, which is not supported`,
+      );
+    }
     compiled.set(`${file}:${name}`, {
       abi,
       bytecode: `0x${evm.bytecode.object}`,
-      linkReferences: evm.bytecode.linkReferences,
       metadata,
     });
   }
@@ -166,7 +164,7 @@ for (const [file, contracts] of Object.entries<any>(output.contracts)) {
 // build/contracts.ts
 const exported = new Map<string, string>();
 const tsExports: string[] = [];
-for (const [id, { abi, bytecode, linkReferences }] of compiled) {
+for (const [id, { abi, bytecode }] of compiled) {
   const suffix = exportSuffixes.find(([folder]) => id.startsWith(folder))?.[1];
   const name = id.split(":")[1] + (suffix ?? "");
   if (exported.has(name)) {
@@ -180,7 +178,6 @@ for (const [id, { abi, bytecode, linkReferences }] of compiled) {
       `export const ${name} = {\n` +
       `  abi: ${JSON.stringify(abi)} as const,\n` +
       `  bytecode: "${bytecode}" as const,\n` +
-      `  linkReferences: ${JSON.stringify(linkReferences)},\n` +
       `};`,
   );
 }
@@ -209,11 +206,10 @@ const buildInfo = {
   contracts: Object.fromEntries(
     [...compiled]
       .filter(([id]) => id.startsWith("contracts/") && !id.includes("__test__"))
-      .map(([id, { bytecode, linkReferences, metadata }]) => [
+      .map(([id, { bytecode, metadata }]) => [
         id,
         {
           bytecode,
-          linkReferences,
           sources: Object.keys(JSON.parse(metadata).sources),
         },
       ]),

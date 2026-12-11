@@ -6,6 +6,8 @@ import {
   encodeFunctionData,
   getAddress,
   isAddressEqual,
+  maxUint128,
+  maxUint64,
   parseAbi,
   parseEventLogs,
   toHex,
@@ -14,13 +16,7 @@ import {
 import type { Address, Hex } from "viem";
 
 import { createSetup } from "../setup.ts";
-import {
-  encodeMultisendPayload,
-  maxUint64,
-  maxUint128,
-  type RolesContract,
-  assertNotEmitted,
-} from "../utils.ts";
+import { encodeMultisendPayload, type RolesContract } from "../utils.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
@@ -384,8 +380,8 @@ describe("Membership", () => {
             [testContractAddress, 0n, "0x", 0],
             { account: member.account },
           );
-          await assertNotEmitted(viem, hash, roles, "UpdateRole");
-          await assertNotEmitted(viem, hash, roles, "RevokeRole");
+          await viem.assertions.notEmit(hash, roles, "UpdateRole");
+          await viem.assertions.notEmit(hash, roles, "RevokeRole");
         }
         assert.equal(
           (
@@ -435,7 +431,7 @@ describe("Membership", () => {
           ROLE_KEY,
           member.account.address,
         ]);
-        await assertNotEmitted(viem, revokeHash, roles, "UpdateRole");
+        await viem.assertions.notEmit(revokeHash, roles, "UpdateRole");
 
         assert.deepEqual(
           await roles.read.membershipOf([member.account.address, ROLE_KEY]),
@@ -749,7 +745,7 @@ describe("Membership", () => {
             ROLE_KEY,
             avatarAddress,
           ]);
-          await assertNotEmitted(viem, hash, roles, "UpdateRole");
+          await viem.assertions.notEmit(hash, roles, "UpdateRole");
 
           assert.deepEqual(
             await roles.read.membershipOf([avatarAddress, ROLE_KEY]),

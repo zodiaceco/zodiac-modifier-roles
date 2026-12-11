@@ -17,23 +17,48 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
-import {
-  assertNotEmitted,
-  ConditionViolationStatus,
-  Encoding,
-  ExecutionOptions,
-  flattenCondition,
-  Operator,
-  packConditions,
-} from "../utils.ts";
+import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
+import { Status } from "../evaluator-next/helpers.ts";
+import {
+  calldata,
+  capture,
+  Encoding,
+  tuple,
+  word,
+} from "../evaluator-next/shape.ts";
+import {
+  avatar,
+  eq,
+  Operator,
+  withinAllowance,
+} from "../evaluator-next/rule.ts";
 import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "../roleTx.ts";
 import type { Entrypoint } from "../roleTx.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployEvaluator, deployRolesMod } = createSetup(connection);
+const { deployEvaluator, deployRolesMod, packCondition } =
+  createSetup(connection);
+
+/** The first parameter fits within the allowance at `allowanceKey`. */
+function firstParamWithinAllowance(allowanceKey: Hex) {
+  const first = capture();
+  return {
+    shape: calldata(tuple(word({ as: first }))),
+    rule: withinAllowance(allowanceKey, first),
+  };
+}
+
+/** The first parameter is the avatar's address. */
+function firstParamIsAvatar() {
+  const first = capture();
+  return {
+    shape: calldata(tuple(word({ as: first }))),
+    rule: eq(first, avatar),
+  };
+}
 
 const abi = parseAbi([
   "function doNothing()",
@@ -123,8 +148,7 @@ describe("Core / Evaluator split", () => {
           await roles.read.VERSION(),
         ],
       );
-      await assertNotEmitted(
-        viem,
+      await viem.assertions.notEmit(
         deploymentTransaction.hash,
         roles,
         "SetEvaluator",
@@ -223,19 +247,7 @@ describe("Core / Evaluator split", () => {
         roleKey,
         testContractAddress,
         selector,
-        await packConditions(
-          flattenCondition({
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            children: [
-              {
-                paramType: Encoding.Static,
-                operator: Operator.WithinAllowance,
-                compValue: allowanceKey,
-              },
-            ],
-          }),
-        ),
+        await packCondition(firstParamWithinAllowance(allowanceKey)),
         ExecutionOptions.None,
       ]);
 
@@ -277,7 +289,7 @@ describe("Core / Evaluator split", () => {
         ),
         roles,
         "ConditionViolation",
-        [ConditionViolationStatus.ParameterNotAllowed],
+        [Status.NotEqual],
       );
 
       // Swap back to a freshly deployed real Evaluator: membership, permission, and allowance balance (60) remain intact
@@ -882,37 +894,23 @@ describe("Core / Evaluator split", () => {
       const { roles, evaluator, owner, member, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      // Current Evaluator bounds-checks raw uint8 values cleanly (not Panic 0x21)
-      await viem.assertions.revertWithCustomErrorWithArgs(
+      // Solidity's ABI decoder rejects raw uint8 values outside Evaluator's
+      // enums cleanly with an empty revert (not Panic 0x21)
+      await viem.assertions.revertWithoutReason(
         evaluator.read.pack([
-          [
-            {
-              parent: 0,
-              paramType: 99,
-              operator: Operator.Pass,
-              compValue: "0x",
-            },
-          ],
+          {
+            shapes: [{ parent: 0, encoding: 99, leadingBytes: 0 }],
+            rule: [{ parent: 0, operator: Operator.Equal, operands: [] }],
+          },
         ]),
-        evaluator,
-        "UnsuitableParameterType",
-        [0n],
       );
-
-      await viem.assertions.revertWithCustomErrorWithArgs(
+      await viem.assertions.revertWithoutReason(
         evaluator.read.pack([
-          [
-            {
-              parent: 0,
-              paramType: Encoding.None,
-              operator: 99,
-              compValue: "0x",
-            },
-          ],
+          {
+            shapes: [{ parent: 0, encoding: Encoding.Word, leadingBytes: 0 }],
+            rule: [{ parent: 0, operator: 99, operands: [] }],
+          },
         ]),
-        evaluator,
-        "UnsupportedOperator",
-        [0n],
       );
 
       // Install a future Evaluator that returns a new Status code (200)
@@ -991,18 +989,7 @@ describe("Core / Evaluator split", () => {
             roleKey,
             testContractAddress,
             fnAddrSelector,
-            await packConditions(
-              flattenCondition({
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.EqualToAvatar,
-                  },
-                ],
-              }),
-            ),
+            await packCondition(firstParamIsAvatar()),
             ExecutionOptions.None,
           ],
           { account: owner.account },
@@ -1012,19 +999,7 @@ describe("Core / Evaluator split", () => {
             roleKey,
             testContractAddress,
             fnUintSelector,
-            await packConditions(
-              flattenCondition({
-                paramType: Encoding.AbiEncoded,
-                operator: Operator.Matches,
-                children: [
-                  {
-                    paramType: Encoding.Static,
-                    operator: Operator.WithinAllowance,
-                    compValue: allowanceKey,
-                  },
-                ],
-              }),
-            ),
+            await packCondition(firstParamWithinAllowance(allowanceKey)),
             ExecutionOptions.None,
           ],
           { account: owner.account },

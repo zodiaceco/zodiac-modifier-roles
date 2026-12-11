@@ -5,6 +5,8 @@ import {
   encodeFunctionData,
   isAddressEqual,
   keccak256,
+  maxUint128,
+  maxUint64,
   parseAbi,
   parseEventLogs,
   toBytes,
@@ -12,22 +14,16 @@ import {
 } from "viem";
 import type { Address, Hex } from "viem";
 
-import {
-  Encoding,
-  ExecutionOptions,
-  Operator,
-  encodeMultisendPayload,
-  packConditions,
-  maxUint64,
-  maxUint128,
-  assertNotEmitted,
-} from "../utils.ts";
+import { ExecutionOptions, encodeMultisendPayload } from "../utils.ts";
 import { createSetup } from "../setup.ts";
+import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
+import { and, withinAllowance } from "../evaluator-next/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployRolesMod, deployMultiSend } = createSetup(connection);
+const { deployRolesMod, deployMultiSend, packCondition } =
+  createSetup(connection);
 
 const abi = parseAbi([
   "function oneParamStatic(uint256)",
@@ -88,27 +84,23 @@ describe("AllowanceTracking", () => {
 
     /** Lets the role call `fn` on the test contract with each parameter
      *  within the allowance at the same position (`null`: unconstrained). */
-    const allowWithin = async (fn: FnName, keys: (Hex | null)[]) =>
-      roles.write.allowFunction([
+    const allowWithin = async (fn: FnName, keys: (Hex | null)[]) => {
+      const params = keys.map((key) => (key ? capture() : undefined));
+      const [first, ...rest] = params.map((as) => (as ? word({ as }) : word()));
+      const rules = keys.flatMap((key, i) =>
+        key ? [withinAllowance(key, params[i]!)] : [],
+      );
+      return roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
         selectors[fn],
-        await packConditions([
-          {
-            parent: 0,
-            paramType: Encoding.AbiEncoded,
-            operator: Operator.Matches,
-            compValue: "0x",
-          },
-          ...keys.map((key) => ({
-            parent: 0,
-            paramType: Encoding.Static,
-            operator: key ? Operator.WithinAllowance : Operator.Pass,
-            compValue: key ?? ("0x" as Hex),
-          })),
-        ]),
+        await packCondition({
+          shape: calldata(tuple(first, ...rest)),
+          rule: rules.length === 1 ? rules[0] : and(...rules),
+        }),
         ExecutionOptions.None,
       ]);
+    };
 
     /** The member calls the test contract. */
     const exec = (fn: FnName, args: readonly (bigint | boolean)[]) =>
@@ -621,8 +613,7 @@ describe("AllowanceTracking", () => {
         ExecutionOptions.None,
       ]);
 
-      await assertNotEmitted(
-        viem,
+      await viem.assertions.notEmit(
         exec("oneParamStatic", [100n]),
         roles,
         "ConsumeAllowance",
@@ -645,8 +636,7 @@ describe("AllowanceTracking", () => {
       await allowWithin("fnThatMaybeReverts", [ALLOWANCE_KEY, null]);
 
       await time.setNextBlockTimestamp(before.timestamp + 2100n);
-      await assertNotEmitted(
-        viem,
+      await viem.assertions.notEmit(
         exec("fnThatMaybeReverts", [100n, true]),
         roles,
         "ConsumeAllowance",

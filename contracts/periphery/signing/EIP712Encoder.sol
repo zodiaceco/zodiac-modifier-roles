@@ -4,7 +4,17 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding} from "../../evaluator/types/EvaluatorTypes.sol";
+/**
+ * @dev How a `TypeNodeFlat` is laid out in ABI-encoded data. `None` keeps the
+ *      numbering callers already encode against; it is not a valid node.
+ */
+enum Encoding {
+    None,
+    Static,
+    Dynamic,
+    Tuple,
+    Array
+}
 
 /**
  * @dev Flat node in a parent-ordered EIP-712 type tree:

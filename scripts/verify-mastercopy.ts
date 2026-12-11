@@ -1,7 +1,7 @@
 /**
- * Verifies the current Roles release (the primary mastercopy plus its
- * prerequisite singleton libraries and periphery contracts) on the network's
- * explorer, from the solc build in `build/build-info.json`.
+ * Verifies the current Roles release (the primary mastercopy plus the evaluator
+ * and periphery contracts) on the network's explorer, from the solc build in
+ * `build/build-info.json`.
  *
  * Usage: ETHERSCAN_API_KEY=… bun run verify:mastercopy <network | rpc url>
  */

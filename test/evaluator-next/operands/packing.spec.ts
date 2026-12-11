@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import {
-  concatHex,
-  numberToHex,
-  size,
-  toFunctionSelector,
-  type Address,
-  type Hex,
-} from "viem";
+import { concatHex, toFunctionSelector, type Address, type Hex } from "viem";
 
 import { network } from "../../network.ts";
 import { Status, call, flattenCondition, setup, w32 } from "../helpers.ts";
@@ -35,7 +28,8 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storeScopeConfig, evaluate } = await setup(connection);
+const { evaluator, core, storeBuffer, storeScopeConfig, evaluate } =
+  await setup(connection);
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
@@ -806,32 +800,14 @@ describe("Operands - packed form", () => {
         rule: eq(a, w32(1)),
       }),
     ]);
-    const [wallet] = await viem.getWalletClients();
-    const publicClient = await viem.getPublicClient();
-    const deployRaw = async (buf: Hex) => {
-      const hash = await wallet.sendTransaction({
-        data: concatHex([
-          "0x63",
-          numberToHex(size(buf) + 1, { size: 4 }),
-          "0x80600e6000396000f3",
-          "0x00",
-          buf,
-        ]),
-      });
-      const { contractAddress } = await publicClient.waitForTransactionReceipt({
-        hash,
-      });
-      return contractAddress!;
-    };
-
-    const badVersion = await deployRaw(`0x02${packed.slice(4)}` as Hex);
+    const badVersion = await storeBuffer(`0x02${packed.slice(4)}` as Hex);
     await viem.assertions.revertWithCustomError(
       evaluate(badVersion, call("function fn(uint256)", [1n])),
       evaluator,
       "UnsupportedVersion",
     );
 
-    const truncatedHeader = await deployRaw("0x01000100010002");
+    const truncatedHeader = await storeBuffer("0x01000100010002");
     await viem.assertions.revertWithCustomError(
       evaluate(truncatedHeader, call("function fn(uint256)", [1n])),
       evaluator,

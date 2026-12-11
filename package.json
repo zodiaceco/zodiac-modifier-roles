@@ -40,7 +40,7 @@
     "@types/bun": "^1.4.5",
     "prettier": "3.7.4",
     "prettier-plugin-solidity": "1.4.3",
-    "solc": "0.8.38",
+    "solc": "0.8.39",
     "typescript": "7.0.2",
     "viem": "^2.47.6"
   },
