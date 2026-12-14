@@ -283,7 +283,7 @@ async function revertData(tx: Promise<unknown>): Promise<Hex> {
   assert.fail("The function was expected to revert, but it did not revert");
 }
 
-function extractRevertData(error: unknown): Hex | undefined {
+export function extractRevertData(error: unknown): Hex | undefined {
   let data: Hex | undefined;
   let reverted = false;
   for (

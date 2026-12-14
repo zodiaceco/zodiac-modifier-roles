@@ -131,3 +131,11 @@ when the operand is a `Literal`. `pack` accepts them and evaluation reports
   length.
 - **Return index.** A `ReturnData` index is below the number of words the
   `Call` returned.
+- **Variant branches.** A `Calldata` or `Length` operand on a shape inside a
+  variant `Buffer`'s branch reads nothing when that branch does not fit the
+  bytes (the scan clears it).
+- **`Slice` bounds.** `start` and `end` (counting back from the length when
+  negative) satisfy `0 <= start <= end <= length`, where `length` is the
+  target's byte length or element count, which come from the calldata.
+
+That these are all the cases is proven: `formal/Typing` (`malformed_cause`).

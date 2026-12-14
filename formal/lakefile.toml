@@ -1,0 +1,76 @@
+name = "roles_formal"
+defaultTargets = ["DecoderFaithfulness", "ConditionPacking", "CheckAndPack", "Evaluate", "Typing", "Semantics", "Access", "EIP712", "SafeSigning", "MultiSend", "EndToEnd", "Allowance", "roles-model", "sdk-model", "eip712-model", "multisend-model", "allowance-model", "evaluate-model", "typing-model", "semantics-model", "access-model"]
+
+[[lean_lib]]
+name = "DecoderFaithfulness"
+
+[[lean_lib]]
+name = "ConditionPacking"
+
+[[lean_lib]]
+name = "CheckAndPack"
+
+[[lean_lib]]
+name = "Evaluate"
+
+[[lean_lib]]
+name = "Typing"
+
+[[lean_lib]]
+name = "Semantics"
+
+[[lean_lib]]
+name = "Access"
+
+[[lean_lib]]
+name = "EIP712"
+
+[[lean_lib]]
+name = "SafeSigning"
+
+[[lean_lib]]
+name = "MultiSend"
+
+[[lean_lib]]
+name = "EndToEnd"
+
+[[lean_lib]]
+name = "Allowance"
+
+# Differential-testing drivers: each runs Lean transcriptions on queries from
+# stdin, for the specs under test/formal/.
+[[lean_exe]]
+name = "roles-model"
+root = "Diff"
+
+[[lean_exe]]
+name = "sdk-model"
+root = "DiffSdk"
+
+[[lean_exe]]
+name = "eip712-model"
+root = "DiffEIP712"
+
+[[lean_exe]]
+name = "multisend-model"
+root = "DiffMultiSend"
+
+[[lean_exe]]
+name = "allowance-model"
+root = "DiffAllowance"
+
+[[lean_exe]]
+name = "evaluate-model"
+root = "DiffEvaluate"
+
+[[lean_exe]]
+name = "typing-model"
+root = "DiffTyping"
+
+[[lean_exe]]
+name = "semantics-model"
+root = "DiffSemantics"
+
+[[lean_exe]]
+name = "access-model"
+root = "DiffAccess"

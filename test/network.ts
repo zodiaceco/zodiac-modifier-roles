@@ -195,6 +195,7 @@ async function createConnection() {
     sendDeploymentTransaction,
     getContractAt,
     getPublicClient: async () => publicClient,
+    getTestClient: async () => testClient,
     getWalletClients: async () => walletClients,
     assertions: createAssertions(publicClient),
   };
@@ -360,6 +361,10 @@ async function spawnAnvil(): Promise<string> {
       "20",
       // anvil predeploys Nick's factory, which deployFactories has to deploy.
       "--disable-default-create2-deployer",
+      // Keep past states in memory: by default anvil spills them into
+      // ~/.foundry/anvil/tmp and never removes them.
+      "--max-persisted-states",
+      "0",
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
