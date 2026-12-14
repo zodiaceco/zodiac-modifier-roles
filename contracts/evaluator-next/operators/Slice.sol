@@ -6,30 +6,30 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Captures, Status} from "../EvaluatorTypes.sol";
 import {OperandValue} from "../OperandValue.sol";
-import {Location, LocationLib} from "../packed/Location.sol";
+import {Location} from "../packed/Location.sol";
 import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Slice
- * @notice Narrows a shape's location to `[start, end)` for the child rule.
+ * @notice Computes a narrowed `Location` word for a target shape over
+ *         [start, end).
  *
- * @dev Operand layout:
+ * @dev Does not mutate `captures`; returns the target slot and next word.
+ *
+ *      Operand layout:
  *      [ shape, start ]  or  [ shape, start, end ]
  *        └──── 2 ───┘          └────── 3 ──────┘
+ *
+ *      The target shape is a `Word`, `Buffer`, or `Array`. Bounds are
+ *      inclusive start and optional exclusive end (defaults to the current
+ *      length):
+ *        - `Buffer`: start byte, end byte
+ *        - `Array` : start element, end element
+ *
+ *      Negative `Int` indices count back from the length (-1 is the last
+ *      item). Out-of-bounds or inverted ranges return `Malformed`, never clamp.
  */
 library Slice {
-    /**
-     * @dev Resolves the target shape's `Location` slot and packs the next
-     *      narrowed location word without mutating `captures`.
-     *
-     *      Bounds are byte indices for `Word`/`Buffer` and element indices
-     *      for `Array`. `start` is inclusive and `end` is exclusive
-     *      (defaults to current length when omitted).
-     *
-     *      Negative `Int` indices count backward from the end (`-1` is the
-     *      last item). Out-of-bounds or inverted ranges fail with `Malformed`
-     *      rather than clamping.
-     */
     function narrow(
         Operand operands,
         uint256 operandCount,
@@ -37,19 +37,8 @@ library Slice {
     ) internal pure returns (Status, Location loc, bytes32 next) {
         loc = captures.locations.atIndex(operands.indexOrOffset());
 
-        (
-            bool isArray,
-            bytes calldata data,
-            uint256 startElement,
-            uint256 length
-        ) = loc.asArray();
-
-        if (!isArray) {
-            bool found;
-            (found, data) = loc.asCalldata();
-            if (!found) return (Status.Malformed, loc, 0);
-            length = data.length;
-        }
+        (bool found, uint256 length) = loc.asLength();
+        if (!found) return (Status.Malformed, loc, 0);
 
         (bool ok, uint256 start, uint256 end) = _bounds(
             operands.next(),
@@ -59,11 +48,7 @@ library Slice {
         );
         if (!ok) return (Status.Malformed, loc, 0);
 
-        next =
-            isArray
-                ? LocationLib.packArray(data, startElement + start, end - start)
-                : LocationLib.pack(data[start:end]);
-        return (Status.Ok, loc, next);
+        return (Status.Ok, loc, loc.slice(start, end));
     }
 
     /// @dev Resolves `[start, end)` against `length` (counting negative `Int`

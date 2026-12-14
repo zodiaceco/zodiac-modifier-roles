@@ -225,6 +225,30 @@ describe("AbiScanner - element captures", () => {
   });
 
   describe("Nested arrays", () => {
+    it("keeps each inner array's exact encoding when the outer array is sliced", async () => {
+      const outer = capture();
+      const inner = capture();
+      const rows = [["0xaa", "0x"], [], ["0xbbcc"]] as const;
+      const scopeConfig = await storeScopeConfig({
+        shape: calldata(
+          tuple(array({ as: outer }, array({ as: inner }, buffer())), buffer()),
+        ),
+        rule: and(
+          ...rows.map((row, i) =>
+            slice(
+              outer,
+              i,
+              i + 1,
+              every(outer, eq(inner, encode("bytes[]", row))),
+            ),
+          ),
+        ),
+      });
+
+      const data = call("function fn(bytes[][],bytes)", [rows, "0xff"]);
+      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+    });
+
     it("maps the elements of an array of dynamic arrays of dynamic tuples", async () => {
       const fn = "function fn((uint256,bytes)[][])";
       const outer = capture();
