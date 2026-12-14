@@ -65,13 +65,13 @@ const footer = (
         />
       </a>
       <a
-        href="https://twitter.com/gnosisguild"
+        href="https://x.com/zodiaceco"
         target="_blank"
         rel="noopener noreferrer"
       >
         <Image
           src="/twittericon.svg"
-          alt="Gnosis Guild Twitter"
+          alt="Zodiac on X"
           width="16"
           height="16"
         />
