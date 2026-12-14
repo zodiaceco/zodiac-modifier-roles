@@ -53,7 +53,7 @@ const footer = (
   <Footer className="flex-col items-center md:items-start">
     <div className={styles.footer}>
       <a
-        href="https://discord.gg/2jnnJx3Y"
+        href="https://discord.gg/gnosisguild"
         target="_blank"
         rel="noopener noreferrer"
       >
