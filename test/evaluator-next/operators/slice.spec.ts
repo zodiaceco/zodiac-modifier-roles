@@ -18,6 +18,7 @@ import {
   every,
   gt,
   int,
+  len,
   lt,
   or,
   ret,
@@ -1241,7 +1242,8 @@ describe("Operator - Slice", () => {
           1,
           7,
           and(
-            slice(buf, 1, -1, eq(buf, "0x33445566")),
+            slice(buf, 1, -1, and(eq(len(buf), 4), eq(buf, "0x33445566"))),
+            eq(len(buf), 6),
             eq(buf, "0x223344556677"),
           ),
         ),
@@ -1264,7 +1266,13 @@ describe("Operator - Slice", () => {
           1,
           5,
           and(
-            slice(xs, 1, -1, every(xs, and(gt(x, 25n), lt(x, 45n)))),
+            slice(
+              xs,
+              1,
+              -1,
+              and(eq(len(xs), 2), every(xs, and(gt(x, 25n), lt(x, 45n)))),
+            ),
+            eq(len(xs), 4),
             some(xs, eq(x, w32(20))),
             some(xs, eq(x, w32(50))),
           ),

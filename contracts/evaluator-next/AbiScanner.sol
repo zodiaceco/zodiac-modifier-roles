@@ -65,7 +65,7 @@ library AbiScanner {
         Shape shape,
         Location location
     ) private pure {
-        if (shape.hasSelfCapture()) location.mstore(data);
+        if (shape.hasSelfCapture()) location.mstore(data, data.length);
         if (!shape.hasInnerCapture()) return;
 
         (Shape field, Location fieldLoc, uint256 count) = shape.children(
@@ -127,7 +127,7 @@ library AbiScanner {
             }
         }
 
-        if (shape.hasSelfCapture()) location.mstore(data);
+        if (shape.hasSelfCapture()) location.mstore(data, data.length);
         return true;
     }
 
@@ -193,7 +193,9 @@ library AbiScanner {
             fieldLoc = fieldLoc.next();
         }
 
-        if (shape.hasSelfCapture()) location.mstore(region.slice(0, tail));
+        if (shape.hasSelfCapture()) {
+            location.mstore(region.slice(0, tail), tail);
+        }
         return tail;
     }
 
@@ -234,7 +236,7 @@ library AbiScanner {
         tail += 32;
         if (shape.hasSelfCapture()) {
             region = region.slice(0, tail);
-            location.mstoreAsArray(region, count);
+            location.mstore(region, count);
         }
         return tail;
     }
