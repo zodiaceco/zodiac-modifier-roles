@@ -28,7 +28,7 @@ const root = join(import.meta.dirname, "..");
 const buildDir = join(root, "build");
 const require = createRequire(import.meta.url);
 
-const SOLC_VERSION = "0.8.38";
+const SOLC_VERSION = "0.8.39";
 
 const settings = {
   evmVersion: "cancun",
@@ -98,10 +98,29 @@ function readPackageFile(sourceName: string) {
   return readFileSync(join(pkg, ...rest), "utf8");
 }
 
-const zodiacCore = require("@zodiaceco/core-contracts/package.json").version;
+/**
+ * Every Solidity source of an installed package. Imports are resolved while
+ * compiling, so they are not in `sources` yet: hashing the whole package is
+ * what lets a change in it, with or without a version bump, recompile.
+ */
+function readPackageSources(name: string) {
+  const dir = join(
+    dirname(require.resolve(`${name}/package.json`)),
+    "contracts",
+  );
+  return readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((entry) => entry.endsWith(".sol"))
+    .sort()
+    .map((entry) => [
+      entry.replaceAll("\\", "/"),
+      readFileSync(join(dir, entry), "utf8"),
+    ]);
+}
+
 const hash = createHash("sha256")
   .update(solc.version())
-  .update(zodiacCore)
+  .update(JSON.stringify(readPackageSources("@zodiaceco/core-contracts")))
   .update(readFileSync(import.meta.filename))
   .update(JSON.stringify({ settings, sources }))
   .digest("hex");

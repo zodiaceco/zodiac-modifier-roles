@@ -13,7 +13,7 @@ cannot read the same calldata differently.
 
 ## 2. Structure and logic cannot interact
 
-The shape tree (`Word`, `Buffer`, `Array`, `Tuple`) is separate from the rule
+The shape tree (`Word`, `Buffer`, `Tuple`, `Array`) is separate from the rule
 tree. A node is either structure or logic, never both. Shapes say where
 values sit in calldata; rules say what must hold of them. `Integrity` checks
 each tree on its own terms (see `integrity.md`).

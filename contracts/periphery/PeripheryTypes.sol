@@ -11,6 +11,6 @@ pragma solidity >=0.8.28 <0.9.0;
 enum Encoding {
     Word,
     Buffer,
-    Array,
-    Tuple
+    Tuple,
+    Array
 }

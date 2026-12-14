@@ -4,8 +4,8 @@
 export enum Encoding {
   Word = 0,
   Buffer,
-  Array,
   Tuple,
+  Array,
 }
 
 export type Capture = { readonly __capture: true };

@@ -13,8 +13,8 @@ import {Shape} from "./packed/Shape.sol";
 enum Encoding {
     Word,
     Buffer,
-    Array,
-    Tuple
+    Tuple,
+    Array
 }
 
 enum Operator {
