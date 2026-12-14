@@ -11,20 +11,17 @@ import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Slice
- * @notice Computes a narrowed `Location` word for a target shape over
- *         [start, end).
+ * @notice Computes a narrowed [start, end) `Location` for a target shape.
  *
- * @dev Does not mutate `captures`; returns the target slot and next word.
+ * @dev Returns the location and its next value without mutating `captures`.
  *
  *      Operand layout:
  *      [ shape, start ]  or  [ shape, start, end ]
  *        └──── 2 ───┘          └────── 3 ──────┘
  *
- *      The target shape is a `Word`, `Buffer`, or `Array`. Bounds are
- *      inclusive start and optional exclusive end (defaults to the current
- *      length):
- *        - `Buffer`: start byte, end byte
- *        - `Array` : start element, end element
+ *      Start is inclusive. End is exclusive and defaults to the current length.
+ *        - `Word`, `Buffer`: byte indices
+ *        - `Array`         : element indices
  *
  *      Negative `Int` indices count back from the length (-1 is the last
  *      item). Out-of-bounds or inverted ranges return `Malformed`, never clamp.
@@ -34,55 +31,37 @@ library Slice {
         Operand operands,
         uint256 operandCount,
         Captures memory captures
-    ) internal pure returns (Status, Location loc, bytes32 next) {
-        loc = captures.locations.atIndex(operands.indexOrOffset());
+    ) internal pure returns (Status, Location location, bytes32 next) {
+        location = captures.locations.atIndex(operands.indexOrOffset());
 
-        (bool found, uint256 length) = loc.asLength();
-        if (!found) return (Status.Malformed, loc, 0);
+        (bool found, uint256 length) = location.asLength();
+        if (!found) return (Status.Malformed, location, 0);
 
-        (bool ok, uint256 start, uint256 end) = _bounds(
-            operands.next(),
-            operandCount == 3,
-            length,
+        // Start
+        (bool ok, int256 start) = OperandValue.asInt(
+            operands.atIndex(1),
             captures
         );
-        if (!ok) return (Status.Malformed, loc, 0);
+        if (!ok) return (Status.Malformed, location, 0);
+        if (start < 0) start += int256(length);
 
-        return (Status.Ok, loc, loc.slice(start, end));
-    }
+        // End (optional)
+        int256 end = int256(length);
+        if (operandCount == 3) {
+            (ok, end) = OperandValue.asInt(operands.atIndex(2), captures);
+            if (!ok) return (Status.Malformed, location, 0);
+            if (end < 0) end += int256(length);
+        }
 
-    /// @dev Resolves `[start, end)` against `length` (counting negative `Int`
-    ///      indices from the end) and checks `0 <= start <= end <= length`.
-    function _bounds(
-        Operand bounds,
-        bool hasEnd,
-        uint256 length,
-        Captures memory captures
-    ) private pure returns (bool, uint256, uint256) {
-        (Operand startOperand, Operand endOperand) = bounds.pair();
+        // Bounds
+        if (start < 0 || start > end || end > int256(length)) {
+            return (Status.Malformed, location, 0);
+        }
 
-        // Start index (inclusive)
-        (bool startOk, int256 startIndex) = OperandValue.asInt(
-            startOperand,
-            captures
+        return (
+            Status.Ok,
+            location,
+            location.slice(uint256(start), uint256(end))
         );
-        if (!startOk) return (false, 0, 0);
-        // negative counts back from `length`
-        if (startIndex < 0) startIndex += int256(length);
-
-        // End index (exclusive)
-        (bool endOk, int256 endIndex) = hasEnd
-            ? OperandValue.asInt(endOperand, captures)
-            : (true, int256(length));
-        if (!endOk) return (false, 0, 0);
-        // negative counts back from `length`
-        if (endIndex < 0) endIndex += int256(length);
-
-        // bounds check
-        bool ok =
-            startIndex >= 0 &&
-                endIndex <= int256(length) &&
-                startIndex <= endIndex;
-        return (ok, uint256(startIndex), uint256(endIndex));
     }
 }
