@@ -9,9 +9,9 @@ import {Operand} from "./packed/Operand.sol";
 
 /**
  * @title OperandValue
- * @notice Resolves an `Operand` into raw bytes (`bytes`, `bytes4`) or an
- *         interpreted 32-byte word (`bytes32`, `uint256`, `int256`,
- *         `address`).
+ * @notice Reads an `Operand` from `Captures` (calldata locations, literals,
+ *         or call context) as raw bytes or an interpreted word, returning
+ *         `false` when unavailable or out of range.
  */
 library OperandValue {
     /**
@@ -86,23 +86,15 @@ library OperandValue {
     }
 
     /**
-     * @dev Resolves the operand to a single 32-byte word according to its
-     *      `Interpretation`:
+     * @dev Resolves the operand to a 32-byte word according to its
+     *      interpretation.
      *
      *      Raw   Exactly 32 bytes, unchanged.
      *      Uint  1..32 bytes, right-aligned and zero-extended.
      *      Int   1..32 bytes, right-aligned and sign-extended.
      *
-     *      This matches how the EVM works: there is only one 32-byte word size
-     *      for comparison operations, so values are equally aligned and sized.
-     *
-     *      In our condition system, the two sides of a comparison need not
-     *      have the same length: a short sliced integer and a longer padded
-     *      literal (or vice versa) resolve to the same number.
-     *
-     *      Returns `false` if the shape has no location, the `ReturnData`
-     *      index is out of bounds, or the byte length is invalid for the
-     *      interpretation.
+     *      Returns `false` if the operand is unavailable or its byte length
+     *     is invalid for the interpretation.
      */
     function asWord(
         Operand operand,
@@ -147,10 +139,12 @@ library OperandValue {
             (head, length) = (captures.value, 32);
         }
 
-        Interpretation interp = operand.interpretation();
-        if (interp == Interpretation.Raw) return (length == 32, head);
-
+        // A full word has the same bits under every interpretation.
+        if (length == 32) return (true, head);
         if (length == 0 || length > 32) return (false, bytes32(0));
+
+        Interpretation interp = operand.interpretation();
+        if (interp == Interpretation.Raw) return (false, bytes32(0));
 
         uint256 shift = (32 - length) * 8;
         if (interp == Interpretation.Uint) return (true, head >> shift);

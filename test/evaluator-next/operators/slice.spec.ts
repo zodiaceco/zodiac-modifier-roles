@@ -1279,6 +1279,28 @@ describe("Operator - Slice", () => {
       );
     });
 
+    it("keeps array indices and byte offsets independent across nested slices", async () => {
+      const items = capture();
+      const item = capture();
+      const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
+      const middleByte = slice(item, 1, 2, eq(item, "0xbb"));
+      const rule = slice(
+        items,
+        1,
+        4,
+        slice(items, 1, -1, some(items, middleByte)),
+      );
+      const scopeConfig = await storeScopeConfig({ shape, rule });
+
+      const data = (third: Hex) =>
+        call("function fn(bytes[])", [["0x", "0x1122", third, "0x3344"]]);
+      assert.equal(await evaluate(scopeConfig, data("0xaabbcc")), Status.Ok);
+      assert.equal(
+        await evaluate(scopeConfig, data("0xbbccdd")),
+        Status.SomeViolation,
+      );
+    });
+
     it("compares two independently sliced captures against each other", async () => {
       const a = capture();
       const b = capture();

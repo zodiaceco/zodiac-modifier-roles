@@ -18,12 +18,21 @@ import {Unpacker} from "./serialize/Unpacker.sol";
 
 /**
  * @title Evaluator
- * @notice Stateless condition evaluator and serializer for the Zodiac Roles
- *         Mod, built on an ABI shape and a rule per condition.
+ * @notice Stateless condition evaluator and serializer for Zodiac Roles.
  *
- * @dev Invoked via staticcall by a Roles Core contract. Owns its packed
- *      condition format, and reads packed conditions from the pointer
- *      encoded in `scopeConfig`.
+ * @dev Each condition has two trees. The shape tree describes the ABI layout
+ *      of the calldata. The rule tree defines the constraints on the call.
+ *
+ *      Conditions are validated and packed ahead of time. Roles Core invokes
+ *      the evaluator via `staticcall` to check whether a transaction satisfies
+ *      the condition. The evaluator assumes the condition is well formed.
+ *
+ *      The packed condition is copied into memory once. The evaluator
+ *      reads shapes, rules, operands and literals through pointers into
+ *      that packed buffer. Neither tree is reconstructed in memory.
+ *
+ *      A separate `Location` table, one word per shape, maps the shape tree
+ *      to calldata. Rules read captured values from these locations.
  *
  *      Allowance consumptions are tracked copy-on-write and returned on pass.
  */
@@ -39,12 +48,14 @@ contract Evaluator is IEvaluator {
     ) external view override returns (uint8, Consumption[] memory) {
         bytes memory buffer = _extcodecopy(address(uint160(scopeConfig)));
 
-        // Empty buffer: no payload restrictions (pass-through)
+        /*
+         *  Empty buffer means unrestricted condition.
+         */
         if (buffer.length == 0) {
             return (0, consumptions);
         }
 
-        (Rule rootRule, Context memory ctx) = Unpacker.unpack(
+        (Rule rule, Context memory ctx) = Unpacker.unpack(
             buffer,
             msg.sender,
             to,
@@ -53,7 +64,7 @@ contract Evaluator is IEvaluator {
         );
         (Status status, Consumption[] memory next) = Engine.evaluate(
             data,
-            rootRule,
+            rule,
             ctx
         );
         if (status != Status.Ok) {
@@ -63,14 +74,13 @@ contract Evaluator is IEvaluator {
     }
 
     /**
-     * @notice Validates a flat condition and packs it into this Evaluator's
-     *         binary format, for the `allow*` setters on Core. Meant to be
-     *         called off-chain (eth_call). For no payload restrictions, pass
-     *         empty bytes to the setter instead.
+     * @notice Validates and packs a condition for Core's `allow*` setters.
      *
-     * @param condition Shape and rule, each in flat breadth-first order.
+     * @dev Intended for off-chain use via `eth_call`. For an unrestricted
+     *      condition, pass empty bytes directly to the setter.
      *
-     * @return buffer   Packed condition buffer.
+     * @param condition Shape and rule trees, each in breadth-first order.
+     * @return buffer   Condition in the evaluator's packed format.
      */
     function pack(
         Condition memory condition
@@ -79,25 +89,31 @@ contract Evaluator is IEvaluator {
         return Packer.pack(condition);
     }
 
-    /// @dev Reads the packed condition buffer stored as runtime code at
-    ///      `pointer` (SSTORE2, written by Core's `ExtCode`). Reverts with
-    ///      `PointerWithoutCode` if `pointer` has no code; returns empty bytes
-    ///      for an unrestricted scope. Does not validate the stored bytes.
+    /**
+     * @dev Reads the packed condition from the runtime code at `pointer`.
+     *
+     *      Skips the leading `0x00` (STOP) that Core prepends to prevent
+     *      execution of the stored bytes.
+     *
+     *      An empty buffer represents an unrestricted condition.
+     */
     function _extcodecopy(
         address pointer
     ) private view returns (bytes memory buffer) {
-        uint256 codeSize = pointer.code.length;
-        if (codeSize == 0) revert PointerWithoutCode();
+        uint256 size = pointer.code.length;
+        if (size == 0) revert PointerWithoutCode();
 
         assembly {
-            let size := sub(codeSize, 1)
+            size := sub(size, 1)
 
+            // Allocate the buffer and store its length
             buffer := mload(0x40)
             mstore(buffer, size)
-            // keep the free memory pointer word-aligned
+
+            // Advance the free memory pointer to the next word boundary
             mstore(0x40, add(add(buffer, 0x20), and(add(size, 31), not(31))))
 
-            // skip the 0x00 prefix
+            // Copy the condition, skipping the 0x00 prefix
             extcodecopy(pointer, add(buffer, 0x20), 0x01, size)
         }
     }

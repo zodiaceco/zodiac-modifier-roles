@@ -84,6 +84,27 @@ describe("AbiScanner - captures", () => {
   });
 
   describe("Tuple", () => {
+    it("keeps the full width of an uncaptured static subtree", async () => {
+      const group = capture();
+      const last = capture();
+      const memo = capture();
+      const shape = calldata(
+        tuple(
+          tuple({ as: group }, tuple(word(), word()), word({ as: last })),
+          buffer({ as: memo }),
+        ),
+      );
+      const encoded = encode("((uint256,uint256),uint256)", [[1n, 2n], 3n]);
+      const rule = and(eq(group, encoded), eq(last, w32(3)), eq(memo, "0xaa"));
+      const scopeConfig = await storeScopeConfig({ shape, rule });
+
+      const data = call("function fn(((uint256,uint256),uint256),bytes)", [
+        [[1n, 2n], 3n],
+        "0xaa",
+      ]);
+      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+    });
+
     it("captures a static tuple in place", async () => {
       const pair = capture();
       const shape = calldata(

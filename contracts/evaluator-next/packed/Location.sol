@@ -13,23 +13,14 @@ type Location is uint256;
  * @title LocationLib
  * @notice Stores packed calldata locations in memory by shape index.
  *
- * @dev Each 32-byte slot packs a calldata offset and length, from which a
- *      `bytes calldata` view can be reconstructed. A zero word means the slot
- *      is unset (never mapped from a Shape or failed mapping).
+ * @dev One 32-byte word per shape; a zero word means unset.
  *
- *      Array shapes have a slot that additionally stores the start element
- *      index and element count of the active range.
- *
- *      Slot layout:
+ *      Entry layout (bits):
  *            94         1         1             40                    40                  40              40
  *      ┌────────────┬────────┬──────────┬────────────────────┬───────────────────────┬───────────────┬──────────────┐
  *      │   unused   │ IS_SET │ IS_ARRAY │    startElement    │     elementCount      │  dataOffset   │  dataLength  │
  *      └────────────┴────────┴──────────┴────────────────────┴───────────────────────┴───────────────┴──────────────┘
  *                                       ◄──────────────── only Array ────────────────►◄───── calldata location ─────►
- *
- *      During `Slice`, the evaluator temporarily stores the narrowed byte
- *      location or element span in the slot. The child reads it transparently,
- *      and the evaluator restores the slot afterward.
  */
 library LocationLib {
     uint256 private constant IS_ARRAY = 1 << 160;
@@ -58,44 +49,9 @@ library LocationLib {
         }
     }
 
-    function advance(
-        Location self,
-        uint256 delta
-    ) internal pure returns (Location loc) {
-        assembly {
-            loc := add(self, shl(5, delta))
-        }
-    }
-
     function next(Location self) internal pure returns (Location loc) {
         assembly {
             loc := add(self, 0x20)
-        }
-    }
-
-    /*//////////////////////////////////////////////////////////////
-                                  PACK
-    //////////////////////////////////////////////////////////////*/
-
-    function pack(bytes calldata data) internal pure returns (bytes32 word) {
-        assembly {
-            word := or(IS_SET, or(shl(40, data.offset), data.length))
-        }
-    }
-
-    function packArray(
-        bytes calldata data,
-        uint256 startElement,
-        uint256 elementCount
-    ) internal pure returns (bytes32 word) {
-        assembly {
-            word := or(
-                or(IS_SET, IS_ARRAY),
-                or(
-                    or(shl(40, data.offset), data.length),
-                    or(shl(120, startElement), shl(80, elementCount))
-                )
-            )
         }
     }
 
@@ -110,21 +66,23 @@ library LocationLib {
     }
 
     function mstore(Location self, bytes calldata data) internal pure {
-        bytes32 word = pack(data);
         assembly {
-            mstore(self, word)
+            mstore(self, or(IS_SET, or(shl(40, data.offset), data.length)))
         }
     }
 
+    /// @dev Stores `data` as an unsliced array (`startElement == 0`).
     function mstoreAsArray(
         Location self,
         bytes calldata data,
-        uint256 startElement,
         uint256 elementCount
     ) internal pure {
-        bytes32 word = packArray(data, startElement, elementCount);
         assembly {
-            mstore(self, word)
+            let region := or(shl(40, data.offset), data.length)
+            mstore(
+                self,
+                or(or(IS_SET, IS_ARRAY), or(shl(80, elementCount), region))
+            )
         }
     }
 
@@ -149,25 +107,24 @@ library LocationLib {
         }
     }
 
+    /**
+     * @notice Returns the full encoded array and the absolute index of an
+     *         element in the active slice.
+     *
+     * @dev `Slice` changes the stored start and count but keeps the original
+     *      array bytes. `relativeIndex` is the element's zero-based position
+     *      within the active slice. The caller must ensure the array location
+     *      is valid and the index is in bounds. Neither is checked here.
+     */
     function asArray(
-        Location self
-    )
-        internal
-        pure
-        returns (
-            bool found,
-            bytes calldata data,
-            uint256 startElement,
-            uint256 elementCount
-        )
-    {
+        Location self,
+        uint256 relativeIndex
+    ) internal pure returns (bytes calldata data, uint256 index) {
         assembly {
             let word := mload(self)
-            found := iszero(iszero(and(word, IS_ARRAY)))
             data.length := and(word, MASK_40)
             data.offset := and(shr(40, word), MASK_40)
-            elementCount := and(shr(80, word), MASK_40)
-            startElement := and(shr(120, word), MASK_40)
+            index := add(and(shr(120, word), MASK_40), relativeIndex)
         }
     }
 
@@ -187,6 +144,34 @@ library LocationLib {
             }
             default {
                 length := and(word, MASK_40)
+            }
+        }
+    }
+
+    /**
+     * @notice Returns the packed location of `self[start:end]`.
+     * @dev Indices count elements for arrays and bytes otherwise.
+     *      Assumes `self` is set and `start <= end <= current length`.
+     */
+    function slice(
+        Location self,
+        uint256 start,
+        uint256 end
+    ) internal pure returns (bytes32 sliced) {
+        assembly {
+            let word := mload(self)
+            switch iszero(and(word, IS_ARRAY))
+            case 0 {
+                // Advance startElement and replace elementCount.
+                let shifted := add(word, shl(120, start))
+                let cleared := and(shifted, not(shl(80, MASK_40)))
+                sliced := or(cleared, shl(80, sub(end, start)))
+            }
+            default {
+                // Advance dataOffset and replace dataLength.
+                let shifted := add(word, shl(40, start))
+                let cleared := and(shifted, not(MASK_40))
+                sliced := or(cleared, sub(end, start))
             }
         }
     }
