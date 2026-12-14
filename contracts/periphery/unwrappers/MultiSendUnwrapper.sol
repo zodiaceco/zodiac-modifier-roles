@@ -16,6 +16,7 @@ contract MultiSendUnwrapper is ITransactionUnwrapper {
     error UnsupportedMode();
     error MalformedHeader();
     error MalformedBody();
+    error ZeroDestination();
 
     function unwrap(
         address,
@@ -73,6 +74,12 @@ contract MultiSendUnwrapper is ITransactionUnwrapper {
             uint8 operation = uint8(bytes1(data[offset:]));
             if (operation > 1) {
                 revert MalformedBody();
+            }
+
+            // MultiSend v1.5.0 maps a zero destination to the executing
+            // account (address(this)). Preventively reject it always
+            if (address(bytes20(data[offset + 1:])) == address(0)) {
+                revert ZeroDestination();
             }
 
             uint256 length = uint256(bytes32(data[offset + 53:]));

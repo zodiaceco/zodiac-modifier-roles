@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
-import { encodeFunctionData, encodePacked, getAddress, parseAbi } from "viem";
+import {
+  encodeFunctionData,
+  encodePacked,
+  getAddress,
+  parseAbi,
+  zeroAddress,
+} from "viem";
 import type { Hex } from "viem";
 
 import { encodeMultisendPayload, type MetaTransaction } from "../utils.ts";
@@ -434,6 +440,56 @@ describe("MultiSendUnwrapper", () => {
       ],
     });
     await unwrapper.read.unwrap([AddressOne, 0n, data, Operation.DelegateCall]);
+  });
+
+  it("reverts if an entry's destination is the zero address", async () => {
+    const { unwrapper, multisend } = await loadFixture(setup);
+
+    const txData = encodeFunctionData({
+      abi: testAbi,
+      functionName: "simple",
+      args: [1n],
+    });
+
+    const encode = (destinations: Hex[]) =>
+      encodeFunctionData({
+        abi: multisend.abi,
+        functionName: "multiSend",
+        args: [
+          encodeMultisendPayload(
+            destinations.map((to) => ({
+              to,
+              value: 0,
+              operation: Operation.Call,
+              data: txData,
+            })),
+          ),
+        ],
+      });
+
+    // as the only entry, and after a valid one
+    const refused: Hex[][] = [[zeroAddress], [AddressOne, zeroAddress]];
+    for (const destinations of refused) {
+      await viem.assertions.revertWithCustomError(
+        unwrapper.read.unwrap([
+          AddressOne,
+          0n,
+          encode(destinations),
+          Operation.DelegateCall,
+        ]),
+        unwrapper,
+        "ZeroDestination",
+      );
+    }
+
+    // the same entries with a non-zero destination unwrap
+    const result = await unwrapper.read.unwrap([
+      AddressOne,
+      0n,
+      encode([AddressOne, AddressOne]),
+      Operation.DelegateCall,
+    ]);
+    assert.equal(result.length, 2);
   });
 });
 
