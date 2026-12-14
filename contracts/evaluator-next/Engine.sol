@@ -238,8 +238,33 @@ library Engine {
         if (v.length == 0 || m.length != v.length || e.length != v.length) {
             return Status.Malformed;
         }
-        for (uint256 i; i < v.length; ++i) {
-            if (v[i] & m[i] != e[i]) return Status.BitmaskViolation;
+
+        /*
+         * A bytes pointer starts at the 32-byte length prefix, so mload(p + end)
+         * reads the word ending at payload offset `end`. Clamp the last read to
+         * the payload length, even if it overlaps the previous word.
+         *
+         * For payloads shorter than 32 bytes, the read includes part of the
+         * length prefix. All three lengths are equal (checked above), so these
+         * extra bytes always satisfy (x & x) == x.
+         */
+        uint256 length = v.length;
+        for (uint256 end = 32; ; end += 32) {
+            if (end > length) end = length;
+
+            bytes32 valueWord;
+            bytes32 maskWord;
+            bytes32 expectedWord;
+            assembly {
+                valueWord := mload(add(v, end))
+                maskWord := mload(add(m, end))
+                expectedWord := mload(add(e, end))
+            }
+
+            if ((valueWord & maskWord) != expectedWord) {
+                return Status.BitmaskViolation;
+            }
+            if (end == length) break;
         }
         return Status.Ok;
     }

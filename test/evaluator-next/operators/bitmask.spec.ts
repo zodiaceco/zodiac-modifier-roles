@@ -155,6 +155,57 @@ describe("Operator - Bitmask", () => {
     });
   });
 
+  describe("slice boundaries", () => {
+    async function checkSlice(length: number) {
+      const value = capture();
+      const mask = capture();
+      const expected = capture();
+      const scopeConfig = await storeScopeConfig({
+        shape: calldata(
+          tuple(
+            buffer({ as: value }),
+            buffer({ as: mask }),
+            buffer({ as: expected }),
+          ),
+        ),
+        rule: slice(
+          value,
+          32,
+          -32,
+          slice(
+            mask,
+            32,
+            -32,
+            slice(expected, 32, -32, bitmask(value, mask, expected)),
+          ),
+        ),
+      });
+
+      // Every byte before and after the slices fails the mask check:
+      // (0xcc & 0x0f) != 0xff and (0xbb & 0x33) != 0xee.
+      const check = (payload: string) =>
+        evaluate(
+          scopeConfig,
+          call("function fn(bytes,bytes,bytes)", [
+            `0x${"cc".repeat(32)}${payload}${"bb".repeat(32)}`,
+            `0x${"0f".repeat(32)}${"f0".repeat(length)}${"33".repeat(32)}`,
+            `0x${"ff".repeat(32)}${"a0".repeat(length)}${"ee".repeat(32)}`,
+          ]),
+        );
+
+      assert.equal(await check("ab".repeat(length)), Status.Ok);
+      const rest = "ab".repeat(length - 1);
+      assert.equal(await check(`ff${rest}`), Status.BitmaskViolation);
+      assert.equal(await check(`${rest}ff`), Status.BitmaskViolation);
+    }
+
+    it("ignores surrounding bytes for a 10-byte slice shorter than one word", () =>
+      checkSlice(10));
+
+    it("ignores surrounding bytes for a 40-byte slice with overlapping reads", () =>
+      checkSlice(40));
+  });
+
   describe("multi-word", () => {
     it("checks 33-byte payload crossing a word boundary", async () => {
       const buf = capture();
