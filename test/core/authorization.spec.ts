@@ -5,10 +5,12 @@ import { network } from "../network.ts";
 import {
   encodeAbiParameters,
   encodeFunctionData,
+  isAddressEqual,
   keccak256,
   parseAbi,
   parseAbiParameters,
   parseEther,
+  parseEventLogs,
   toBytes,
   toFunctionSelector,
   toHex,
@@ -1592,6 +1594,59 @@ describe("Authorization", () => {
         roles,
         "MalformedMultiEntrypoint",
       );
+    });
+
+    it("refuses a bundle entry to the zero address, even where a global function entry covers it", async () => {
+      const {
+        roles,
+        targetA,
+        targetAddressA,
+        roleKey,
+        exec,
+        multisendAddress,
+        encodeBatch,
+      } = await loadFixture(setupMultiSend);
+
+      // A global function entry authorizes the selector on any destination,
+      // the zero address included.
+      await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
+      const doNothing = encodeFunctionData({ abi, functionName: "doNothing" });
+      await exec(zeroAddress, doNothing);
+
+      // In a bundle, MultiSend implementations disagree on where a zero
+      // destination executes, so the entry is refused.
+      const entry = (to: Address) => ({
+        to,
+        value: 0n,
+        operation: 0,
+        data: doNothing,
+      });
+      await viem.assertions.revertWithCustomError(
+        exec(
+          multisendAddress,
+          encodeBatch([entry(targetAddressA), entry(zeroAddress)]),
+          { operation: 1 },
+        ),
+        roles,
+        "MalformedMultiEntrypoint",
+      );
+
+      // Both calls execute when the second destination is also valid.
+      const hash = await exec(
+        multisendAddress,
+        encodeBatch([entry(targetAddressA), entry(targetAddressA)]),
+        { operation: 1 },
+      );
+      const publicClient = await viem.getPublicClient();
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const selectors = parseEventLogs({
+        abi: targetA.abi,
+        eventName: "Invoked",
+        logs: receipt.logs.filter((log) =>
+          isAddressEqual(log.address, targetAddressA),
+        ),
+      }).map((log) => log.args.selector);
+      assert.deepEqual(selectors, [DO_NOTHING, DO_NOTHING]);
     });
 
     it("reverts MalformedMultiEntrypoint when a custom unwrapper returns an empty array", async () => {
