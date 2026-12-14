@@ -15,7 +15,7 @@ const OPERAND_BYTES = 3;
 
 /**
  * The condition in bytes `checkAndPack` returned. Throws an
- * `InvalidConditionError` for all other bytes: Core stores conditions
+ * `InvalidConditionError` with reason `packed` for all other bytes: Core stores conditions
  * unchecked, and what the evaluator makes of such bytes is undefined.
  *
  * Takes what was passed to Core's setter, without the zero byte Core puts in
@@ -28,10 +28,23 @@ const OPERAND_BYTES = 3;
  */
 export function unpack(packed: Hex): Condition {
   const condition = decode(packed);
-  if (checkAndPack(condition) !== packed.toLowerCase()) {
+  if (repack(condition) !== packed.toLowerCase()) {
     throw new InvalidConditionError("packed", "not the packing of a condition");
   }
   return condition;
+}
+
+/** `checkAndPack`, reporting an invalid condition as invalid packed bytes. */
+function repack(condition: Condition): Hex {
+  try {
+    return checkAndPack(condition);
+  } catch (error) {
+    if (!(error instanceof InvalidConditionError)) throw error;
+    throw new InvalidConditionError(
+      "packed",
+      `holds an invalid condition: ${error.message}`,
+    );
+  }
 }
 
 /** Whether `packed` is the result of `checkAndPack` for some condition. */

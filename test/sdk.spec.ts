@@ -107,7 +107,14 @@ describe("SDK", () => {
 
   it("rejects bytes that are not packed conditions", () => {
     const packed = checkAndPack(condition());
+    const setByte = (offset: number, byte: string): Hex =>
+      `0x${packed.slice(2, 2 + 2 * offset)}${byte}${packed.slice(4 + 2 * offset)}`;
     const others: Hex[] = [
+      // Readable, but the condition is invalid: no such encoding, an Array
+      // without a child, no such operator
+      setByte(8, "0f"),
+      setByte(17, "03"),
+      setByte(26, "ff"),
       "0x",
       "0x00",
       `0x00${packed.slice(2)}`,
