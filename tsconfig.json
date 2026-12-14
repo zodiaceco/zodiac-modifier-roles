@@ -10,5 +10,5 @@
     "types": ["bun"],
     "noEmit": true
   },
-  "include": ["scripts", "test"]
+  "include": ["scripts", "src", "test"]
 }

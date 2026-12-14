@@ -5,7 +5,7 @@
     "": {
       "name": "@zodiaceco/roles-core",
       "dependencies": {
-        "@zodiaceco/core-contracts": "file:../core-contracts",
+        "@zodiaceco/core-contracts": "5.0.0",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -102,7 +102,7 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
-    "@zodiaceco/core-contracts": ["@zodiaceco/core-contracts@file:../core-contracts", { "dependencies": { "viem": "^2.58.13" }, "devDependencies": { "@types/bun": "1.4.5", "prettier": "3.10.3", "prettier-plugin-solidity": "2.5.0", "solc": "0.8.39", "typescript": "7.0.2" } }],
+    "@zodiaceco/core-contracts": ["@zodiaceco/core-contracts@5.0.0", "", { "dependencies": { "viem": "^2.58.8" } }, "sha512-VsNh9XRPukmfSJhwmuxB6jwVP6h7tVy++HmYCoaf9wzF138XxY+mMwNgXf6ffE2+KdIjUX1fmcvStVzEo1Od6w=="],
 
     "abitype": ["abitype@1.2.3", "", { "peerDependencies": { "typescript": ">=5.0.4", "zod": "^3.22.0 || ^4.0.0" }, "optionalPeers": ["typescript", "zod"] }, "sha512-Ofer5QUnuUdTFsBRwARMoWKOH1ND5ehwYhJ3OJ/BQO+StkwQjHw0XyVh4vDttzHB7QOFhPHa/o413PJ82gU/Tg=="],
 

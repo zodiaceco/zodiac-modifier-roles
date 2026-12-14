@@ -44,13 +44,35 @@ Roles v3 is not yet deployed for production. The first release targets Ethereum,
 
 The production **Roles v2** contracts, their addresses and the chains they are deployed on are listed at [zodiaceco/zodiac-modifier-roles-v2](https://github.com/zodiaceco/zodiac-modifier-roles-v2#deployments).
 
+### SDK
+
+`@zodiaceco/roles-core` exports the contract ABIs, and the functions that
+check and pack conditions on the client. Packing on the client is the
+cheapest way to apply a permission: the contract stores the bytes as they
+are, without checking them.
+
+```ts
+import { checkAndPack, isValidPacked, unpack } from "@zodiaceco/roles-core";
+
+const packed = checkAndPack(condition); // throws InvalidConditionError
+isValidPacked(packed); // true for exactly the bytes checkAndPack can return
+unpack(packed); // the condition again
+```
+
+`checkAndPack` enforces the rules of [Condition tree
+integrity](specs/integrity.md) and returns the same bytes as
+`Evaluator.pack`. A condition is the flat, breadth-first form the contract
+takes (`Condition` in `src/types.ts`). When reading stored permissions, use
+`isValidPacked` to report conditions that did not come from `checkAndPack`;
+empty bytes mean no condition.
+
 ### Development
 
 Requires [Bun](https://bun.sh) and [anvil](https://getfoundry.sh) (`foundryup`).
 
 ```bash
 bun install
-bun run build         # Compile contracts with solc-js into build/
+bun run build         # Compile contracts with solc-js into build/, the SDK into dist/
 bun run test          # Run tests in parallel, each file on its own anvil chain
 bun run check:types   # Typecheck scripts and tests
 ```
@@ -59,6 +81,15 @@ Contracts compile with solc-js (`scripts/compile.ts`), which writes typed
 artifacts for the tests (`build/contracts.ts`), the ABIs the package exports
 (`build/abis.js`) and the compiler input and output the mastercopy scripts use
 (`build/build-info.json`).
+
+#### Formal verification
+
+`formal/` holds machine-checked proofs (Lean 4) of the evaluator, the Core,
+the SDK's packing and the signing library: what is proven, what is tested and what is not
+covered is in [formal/README.md](formal/README.md). The differential tests in
+`test/formal/` compare the Lean models with the contracts and the SDK; they skip unless
+the Lean drivers are built (`cd formal && lake build`, Lean via
+[elan](https://github.com/leanprover/elan)).
 
 #### Mastercopies
 
@@ -97,10 +128,15 @@ All smart contracts in this repository are licensed under the **Business Source 
 
 See `LICENSE.md` for full terms.
 
+#### SDK
+
+The TypeScript SDK in `src/` is licensed under **LGPL-3.0-only**.
+
 ---
 
 #### Summary
 
-| Component Type | License Now | License After 2030-03-01 |
-| -------------- | ----------- | ------------------------ |
-| Contracts      | BUSL-1.1    | LGPL-3.0-or-later        |
+| Component Type | License Now   | License After 2030-03-01 |
+| -------------- | ------------- | ------------------------ |
+| Contracts      | BUSL-1.1      | LGPL-3.0-or-later        |
+| SDK (`src/`)   | LGPL-3.0-only | LGPL-3.0-only            |
