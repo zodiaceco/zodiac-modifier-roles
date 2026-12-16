@@ -4,28 +4,28 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding} from "../EvaluatorTypes.sol";
 import {Location} from "./Location.sol";
 
-/// @dev Memory pointer to a packed shape entry.
+import {Encoding} from "../EvaluatorTypes.sol";
+
+// Memory pointer to a shape entry in the packed condition.
 type Shape is uint256;
 
 using ShapeLib for Shape global;
 
 /**
- * @title ShapeLib
- * @notice Reads shapes from a packed condition.
+ * @title ShapeLib - Reads shapes from a packed condition.
  *
- * @dev `Packer` stores shapes as 9-byte entries in breadth-first order.
- *      Children are contiguous at relative offset `childOffset` (0 for leaves).
+ * @dev   Entry layout (bits)
+ *            4        4            16            16          16            16
+ *        ┌───────┬──────────┬──────────────┬───────────┬────────────┬─────────────┐
+ *        │ flags │ encoding │ leadingBytes │ headWords │ childCount │ childOffset │
+ *        └───────┴──────────┴──────────────┴───────────┴────────────┴─────────────┘
  *
- *      Entry layout (bits):
- *          4        4            16           16           16           16
- *      ┌───────┬──────────┬──────────────┬───────────┬────────────┬─────────────┐
- *      │ flags │ encoding │ leadingBytes │ headWords │ childCount │ childOffset │
- *      └───────┴──────────┴──────────────┴───────────┴────────────┴─────────────┘
- *
- *      Flags: 0 IS_INLINE, 1 IS_CAPTURED, 2 HAS_CAPTURED_DESCENDANT
+ *        Flag bits
+ *          - 0  `IS_INLINE`
+ *          - 1  `IS_CAPTURED`
+ *          - 2  `HAS_CAPTURED_DESCENDANT`
  */
 library ShapeLib {
     uint256 private constant STRIDE = 9;
@@ -102,8 +102,8 @@ library ShapeLib {
         }
     }
 
-    /// @dev `IS_INLINE * headWords * 32`: the bytes `self` takes in place, as
-    ///      a tuple field or an array element. 0 if dynamic.
+    /// @dev Bytes occupied inline as a tuple field or array element.
+    ///      Returns zero for dynamic shapes.
     function inlineSize(Shape self) internal pure returns (uint256 size) {
         assembly {
             let w := mload(self)
@@ -112,7 +112,7 @@ library ShapeLib {
         }
     }
 
-    /// @dev `headWords * 32`: the bytes of `self`'s head.
+    /// @dev Size of the shape's ABI head in bytes.
     function headSize(Shape self) internal pure returns (uint256 size) {
         assembly {
             size := shl(5, and(shr(216, mload(self)), 0xffff))

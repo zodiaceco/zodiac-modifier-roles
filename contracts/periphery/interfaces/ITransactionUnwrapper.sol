@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "@zodiaceco/core-contracts/contracts/core/Operation.sol";
+import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
 struct UnwrappedTransaction {
     Operation operation;
@@ -15,6 +15,10 @@ struct UnwrappedTransaction {
     uint256 dataSize;
 }
 
+/**
+ * @title ITransactionUnwrapper - Splits a batched transaction into its
+ *        individual transactions.
+ */
 interface ITransactionUnwrapper {
     function unwrap(
         address to,

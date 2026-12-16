@@ -36,17 +36,18 @@ struct Role {
 /**
  * @notice Represents an allowance with periodic refilling capability.
  *
- * @dev The struct layout is storage-optimized: fields updated together during
- * accrual (`balance` and `timestamp`) share word2, minimizing SSTORE
+ * @dev    The struct layout is storage-optimized: fields updated together
+ *         during accrual (`balance` and `timestamp`) share word2, minimizing
+ *         SSTORE
  *
- * Storage Layout (2 words, 64 bytes, 512 bits):
- * ┌────────────────────────────────┬────────────────────────────────┐
- * │           maxRefill            │             refill             │
- * │            128 bits            │            128 bits            │
- * ├────────────────┬───────────────┴───────────────┬────────────────┤
- * │   timestamp    │            balance            │     period     │
- * │    64 bits     │           128 bits            │    64 bits     │
- * └────────────────┴───────────────────────────────┴────────────────┘
+ *         Storage Layout (2 words, 64 bytes, 512 bits):
+ *         ┌────────────────────────────────┬────────────────────────────────┐
+ *         │           maxRefill            │             refill             │
+ *         │            128 bits            │            128 bits            │
+ *         ├────────────────┬───────────────┴───────────────┬────────────────┤
+ *         │   timestamp    │            balance            │     period     │
+ *         │    64 bits     │           128 bits            │    64 bits     │
+ *         └────────────────┴───────────────────────────────┴────────────────┘
  *
  * @custom:member refill Amount added to balance each period.
  * @custom:member maxRefill Cap at which refilling stops.

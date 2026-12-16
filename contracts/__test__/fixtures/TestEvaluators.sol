@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import "../../IEvaluator.sol";
-import {Status} from "../../evaluator-next/EvaluatorTypes.sol";
+import {Status} from "../../evaluator/EvaluatorTypes.sol";
 
 /// @dev Malicious/permissive evaluator that always approves every call.
 contract TestAlwaysAllowEvaluator is IEvaluator {

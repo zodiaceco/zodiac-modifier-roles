@@ -4,7 +4,7 @@ import type { Hex } from "viem";
 
 import type { Capture } from "./shape.ts";
 
-// Mirrors `contracts/evaluator-next/EvaluatorTypes.sol`
+// Mirrors `contracts/evaluator/EvaluatorTypes.sol`
 export enum Operator {
   // Leaves Pure
   Equal = 0,

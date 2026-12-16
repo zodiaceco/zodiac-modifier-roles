@@ -4,17 +4,16 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./EIP712Encoder.sol";
-
-import "../interfaces/SafeStorage.sol";
+import {SafeStorage} from "../interfaces/SafeStorage.sol";
+import {EIP712Encoder, TypeNodeFlat} from "./EIP712Encoder.sol";
 
 /**
  * @title SignTypedMessageLib - Marks (typed) messages as signed in SafeStorage
  *
- * @dev Execution context:
- *        Signing calls must be executed via `delegatecall`, reverting with
- *        `OnlyDelegateCall` otherwise. Callers are responsible for executing
- *        in a Safe context.
+ * @dev   Execution context:
+ *          Signing calls must be executed via `delegatecall`, reverting with
+ *          `OnlyDelegateCall` otherwise. Callers are responsible for executing
+ *          in a Safe context.
  */
 contract SignTypedMessageLib is SafeStorage {
     /// @dev Deployment address of the contract.
@@ -41,19 +40,20 @@ contract SignTypedMessageLib is SafeStorage {
     /**
      * @notice Marks raw bytes as signed, matching Safe's SignMessageLib
      *
-     * @dev Wraps `message` directly in `SafeMessage`, without first applying a
-     *      personal-sign prefix or computing a typed-data digest.
+     * @dev    Wraps `message` directly in `SafeMessage`, without first applying
+     *         a personal-sign prefix or computing a typed-data digest.
      *
-     * @dev Storage write:
-     *        `signedMessages[keccak256(safeMessagePreimage(message))] = 1`
+     * @dev    Storage write:
+     *           `signedMessages[keccak256(safeMessagePreimage(message))] = 1`
      *
-     * @dev Verification:
-     *        - `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
-     *          when `message = abi.encode(digest)`.
-     *        - `isValidSignature(bytes message, "") == 0x20c13b0b`
-     *          for arbitrary-length `message` (legacy; Safe 1.3.0 and 1.4.1 only).
+     * @dev    Verification:
+     *           - `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
+     *             when `message = abi.encode(digest)`.
+     *           - `isValidSignature(bytes message, "") == 0x20c13b0b`
+     *             for arbitrary-length `message` (legacy; Safe 1.3.0 and
+     *             1.4.1 only).
      *
-     * @param message Raw bytes to approve, typically a 32-byte digest
+     * @param  message Raw bytes to approve, typically a 32-byte digest
      */
     function signMessage(bytes calldata message) external {
         if (address(this) == deployedAt) revert OnlyDelegateCall();
@@ -66,17 +66,18 @@ contract SignTypedMessageLib is SafeStorage {
     /**
      * @notice Marks an EIP-191 (`personal_sign`) message as signed
      *
-     * @dev Computes `digest` using the EIP-191 personal-sign prefix and decimal
-     *      byte length, then wraps `abi.encode(digest)` in `SafeMessage`.
+     * @dev    Computes `digest` using the EIP-191 personal-sign prefix and
+     *         decimal byte length, then wraps `abi.encode(digest)` in
+     *         `SafeMessage`.
      *
-     * @dev Storage write:
-     *        `signedMessages[keccak256(safeMessagePreimage(abi.encode(digest)))] = 1`
+     * @dev    Storage write:
+     *           `signedMessages[keccak256(safeMessagePreimage(abi.encode(digest)))] = 1`
      *
-     * @dev Verification:
-     *        `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
-     *        where `digest` is the EIP-191 personal-sign hash.
+     * @dev    Verification:
+     *           `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
+     *           where `digest` is the EIP-191 personal-sign hash.
      *
-     * @param message Raw message bytes before EIP-191 prefixing
+     * @param  message Raw message bytes before EIP-191 prefixing
      */
     function personalSign(bytes calldata message) external {
         if (address(this) == deployedAt) revert OnlyDelegateCall();
@@ -96,20 +97,20 @@ contract SignTypedMessageLib is SafeStorage {
     /**
      * @notice Marks an EIP-712 typed structured message as signed
      *
-     * @dev Computes `digest` with `EIP712Encoder`, then wraps `abi.encode(digest)`
-     *      in `SafeMessage`. Also reachable under unrecognized selectors via
-     *      `fallback`.
+     * @dev    Computes `digest` with `EIP712Encoder`, then wraps
+     *         `abi.encode(digest)` in `SafeMessage`. Also reachable under
+     *         unrecognized selectors via `fallback`.
      *
-     * @dev Storage write:
-     *        `signedMessages[keccak256(safeMessagePreimage(abi.encode(digest)))] = 1`
+     * @dev    Storage write:
+     *           `signedMessages[keccak256(safeMessagePreimage(abi.encode(digest)))] = 1`
      *
-     * @dev Verification:
-     *        `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
-     *        where `digest` is the EIP-712 typed-data hash.
+     * @dev    Verification:
+     *           `isValidSignature(bytes32 digest, "") == 0x1626ba7e`
+     *           where `digest` is the EIP-712 typed-data hash.
      *
-     * @param domain ABI-encoded fields of the EIP-712 domain struct
-     * @param message ABI-encoded fields of the EIP-712 primary message struct
-     * @param types Flattened EIP-712 type layout for `domain` and `message`
+     * @param  domain ABI-encoded fields of the EIP-712 domain struct
+     * @param  message ABI-encoded fields of the EIP-712 primary message struct
+     * @param  types Flattened EIP-712 type layout for `domain` and `message`
      */
     function signTypedMessage(
         bytes calldata domain,
@@ -127,8 +128,9 @@ contract SignTypedMessageLib is SafeStorage {
 
     /**
      * @notice Builds the EIP-712 `SafeMessage` approval preimage
-     * @dev Reads the domain separator from `ISafe(address(this)).domainSeparator()`.
-     * @param message Bytes to wrap in `SafeMessage(bytes message)`
+     * @dev    Reads the domain separator from
+     *         `ISafe(address(this)).domainSeparator()`.
+     * @param  message Bytes to wrap in `SafeMessage(bytes message)`
      * @return The preimage whose `keccak256` hash is the SafeMessage approval key
      */
     function safeMessagePreimage(
@@ -144,11 +146,11 @@ contract SignTypedMessageLib is SafeStorage {
 
     /**
      * @notice Builds a SafeMessage approval preimage for EIP-712 typed data
-     * @dev Computes the EIP-712 `digest` with `EIP712Encoder` and wraps
-     *      `abi.encode(digest)` using `safeMessagePreimage`.
-     * @param domain ABI-encoded fields of the EIP-712 domain struct
-     * @param message ABI-encoded fields of the EIP-712 primary message struct
-     * @param types Flattened EIP-712 type layout for `domain` and `message`
+     * @dev    Computes the EIP-712 `digest` with `EIP712Encoder` and wraps
+     *         `abi.encode(digest)` using `safeMessagePreimage`.
+     * @param  domain ABI-encoded fields of the EIP-712 domain struct
+     * @param  message ABI-encoded fields of the EIP-712 primary message struct
+     * @param  types Flattened EIP-712 type layout for `domain` and `message`
      * @return The preimage whose `keccak256` hash is the SafeMessage approval key
      */
     function safeTypedMessagePreimage(
@@ -166,10 +168,11 @@ contract SignTypedMessageLib is SafeStorage {
 
     /**
      * @notice Dispatches unrecognized selectors to `signTypedMessage`
-     * @dev Decodes the same arguments as `signTypedMessage`, allowing Roles
-     *      permissions to use selector aliases for different type layouts.
-     *      Permissions must also constrain `types` to enforce the intended layout.
-     *      Reverts with `InvalidCalldata` if arguments lie outside calldata.
+     * @dev    Decodes the same arguments as `signTypedMessage`, allowing Roles
+     *         permissions to use selector aliases for different type layouts.
+     *         Permissions must also constrain `types` to enforce the intended
+     *         layout. Reverts with `InvalidCalldata` if arguments lie outside
+     *         calldata.
      */
     fallback() external {
         // selector and three head words

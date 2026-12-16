@@ -5,25 +5,27 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Module} from "@zodiaceco/core-contracts/contracts/core/Module.sol";
+
+import {Literal} from "../pointers/Literal.sol";
+import {LocationLib} from "../pointers/Location.sol";
+import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
+import {Shape} from "../pointers/Shape.sol";
+
 import {Consumption} from "../../IEvaluator.sol";
 import {Captures, Context, UnsupportedVersion} from "../EvaluatorTypes.sol";
-import {Literal} from "../packed/Literal.sol";
-import {Operand} from "../packed/Operand.sol";
-import {LocationLib} from "../packed/Location.sol";
-import {Rule} from "../packed/Rule.sol";
-import {Shape} from "../packed/Shape.sol";
 
 /**
- * @title Unpacker
- * @notice Unpacks a condition buffer into the `Context` used by `Engine`.
+ * @title Unpacker - Unpacks a condition buffer into the `Context` used by
+ *        `Engine`.
  *
- * @dev Reads the extcodecopied `buffer` in place, resolving section pointers
- *      in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`;
- *      `Engine` runs directly on these pointers with no further allocations
- *      for traversal.
+ * @dev   Reads the extcodecopied `buffer` in place, resolving section pointers
+ *        in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`;
+ *        `Engine` runs directly on these pointers with no further allocations
+ *        for traversal.
  *
- *      Assumes a well-formed buffer (`Integrity`, `Packer`); makes no
- *      guarantees on malformed input.
+ *        Assumes a well-formed buffer (`Integrity`, `Packer`); makes no
+ *        guarantees on malformed input.
  */
 library Unpacker {
     uint256 private constant FORMAT_VERSION = 1;

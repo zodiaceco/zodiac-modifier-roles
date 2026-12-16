@@ -11,11 +11,8 @@ import "./types/CoreEvent.sol";
 import "./types/CoreTypes.sol";
 
 /**
- * @title RolesStorage
- * @notice Base contract defining shared storage for Zodiac Roles Mod
- *
- * @author gnosisguild
- *
+ * @title RolesStorage - Base contract defining shared storage for Zodiac Roles
+ *        Mod
  */
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     string public constant VERSION = "3.0.0";

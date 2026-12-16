@@ -5,17 +5,13 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Encoding, Operator, Source} from "../EvaluatorTypes.sol";
-import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
+import {Condition, Operand, Rule, Shape} from "../ExternalTypes.sol";
 
 /**
- * @title Packer
- * @notice Serializes a `Condition` into the buffer `Unpacker` reads.
+ * @title Packer - Serializes a `Condition` into the buffer `Unpacker` reads.
  *
- * @dev Byte-aligned, fixed-stride sections followed by a literal pool.
- *      Integers are big-endian. Shapes and rules keep the breadth-first
- *      order of the input: the children of an entry sit contiguously at
- *      relative offset `childOffset` (`0` when `childCount == 0`). Assumes
- *      input accepted by `Integrity`.
+ * @dev   Integers are big-endian. Assumes a well-formed `Condition`
+ *        (`Integrity`).
  *
  * ╔════════════════════════════════ BUFFER ═════════════════════════════════╗
  * ║ ┌─────────────────────────────────────────────────────────────────────┐ ║
@@ -77,7 +73,6 @@ import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
  * ║ │   • data                  N bytes                                   │ ║
  * ║ └─────────────────────────────────────────────────────────────────────┘ ║
  * ╚═════════════════════════════════════════════════════════════════════════╝
- *
  */
 library Packer {
     uint8 private constant FORMAT_VERSION = 1;

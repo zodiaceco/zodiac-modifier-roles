@@ -26,15 +26,15 @@ struct TypeNode {
 }
 
 /**
- * @title EIP712Encoder
- * @notice Hashes EIP-712 structured data directly over ABI-encoded calldata.
+ * @title EIP712Encoder - Hashes EIP-712 structured data directly over
+ *        ABI-encoded calldata.
  */
 library EIP712Encoder {
     error InvalidEIP712Encoding();
 
     /**
-     * @dev Computes the hash of an EIP-712 message:
-     *      `keccak256("\x19\x01" || domainSeparator || messageHash)`.
+     * @dev   Computes the hash of an EIP-712 message:
+     *        `keccak256("\x19\x01" || domainSeparator || messageHash)`.
      * @param domain  ABI-encoded `EIP712Domain` tuple body.
      * @param message ABI-encoded primary message tuple body.
      * @param types   Flattened type tree (`types[0]` = domain, `types[1]` = message).
@@ -57,7 +57,7 @@ library EIP712Encoder {
     }
 
     /**
-     * @dev Computes the EIP-712 domain separator `hashStruct(EIP712Domain)`.
+     * @dev   Computes the EIP-712 domain separator `hashStruct(EIP712Domain)`.
      * @param data  ABI-encoded `EIP712Domain` tuple body.
      * @param types Flattened type tree (`types[0]` = domain).
      */

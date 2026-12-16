@@ -15,7 +15,7 @@ import {
 } from "viem";
 
 import { network } from "../network.ts";
-import { Encoding } from "../evaluator-next/shape.ts";
+import { Encoding } from "../evaluator/shape.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

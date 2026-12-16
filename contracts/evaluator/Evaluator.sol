@@ -9,32 +9,34 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
 import {Consumption, IEvaluator} from "../IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
-import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
 import {Integrity} from "./Integrity.sol";
-import {Condition} from "./PackTypes.sol";
-import {Rule} from "./packed/Rule.sol";
+import {Rule} from "./pointers/Rule.sol";
 import {Packer} from "./serialize/Packer.sol";
 import {Unpacker} from "./serialize/Unpacker.sol";
 
+import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
+import {Condition} from "./ExternalTypes.sol";
+
 /**
- * @title Evaluator
- * @notice Stateless condition evaluator and serializer for Zodiac Roles.
+ * @title Evaluator - Stateless condition evaluator and serializer for Zodiac
+ *        Roles.
  *
- * @dev Each condition has two trees. The shape tree describes the ABI layout
- *      of the calldata. The rule tree defines the constraints on the call.
+ * @dev   Each condition has two trees. The shape tree describes the ABI layout
+ *        of the calldata. The rule tree defines the constraints on the call.
  *
- *      Conditions are validated and packed ahead of time. Roles Core invokes
- *      the evaluator via `staticcall` to check whether a transaction satisfies
- *      the condition. The evaluator assumes the condition is well formed.
+ *        Conditions are validated and packed ahead of time. Roles Core invokes
+ *        the evaluator via `staticcall` to check whether a transaction
+ *        satisfies the condition. The evaluator assumes the condition is well
+ *        formed.
  *
- *      The packed condition is copied into memory once. The evaluator
- *      reads shapes, rules, operands and literals through pointers into
- *      that packed buffer. Neither tree is reconstructed in memory.
+ *        The packed condition is copied into memory once. The evaluator
+ *        reads shapes, rules, operands and literals through pointers into
+ *        that packed buffer. Neither tree is reconstructed in memory.
  *
- *      A separate `Location` table, one word per shape, maps the shape tree
- *      to calldata. Rules read captured values from these locations.
+ *        A separate `Location` table, one word per shape, maps the shape tree
+ *        to calldata. Rules read captured values from these locations.
  *
- *      Allowance consumptions are tracked copy-on-write and returned on pass.
+ *        Allowance consumptions are tracked copy-on-write.
  */
 contract Evaluator is IEvaluator {
     /// @inheritdoc IEvaluator
@@ -76,10 +78,10 @@ contract Evaluator is IEvaluator {
     /**
      * @notice Validates and packs a condition for Core's `allow*` setters.
      *
-     * @dev Intended for off-chain use via `eth_call`. For an unrestricted
-     *      condition, pass empty bytes directly to the setter.
+     * @dev    Intended for off-chain use via `eth_call`. For an unrestricted
+     *         condition, pass empty bytes directly to the setter.
      *
-     * @param condition Shape and rule trees, each in breadth-first order.
+     * @param  condition Shape and rule trees, each in breadth-first order.
      * @return buffer   Condition in the evaluator's packed format.
      */
     function pack(

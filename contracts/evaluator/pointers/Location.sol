@@ -4,27 +4,23 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-using LocationLib for Location global;
-
-/// @dev Memory pointer to a packed calldata location.
+// Memory pointer to a slot in the calldata location table.
 type Location is uint256;
 
+using LocationLib for Location global;
+
 /**
- * @title LocationLib
- * @notice Stores packed calldata locations in memory by shape index.
+ * @title LocationLib - Stores calldata locations by shape index.
  *
- * @dev One 32-byte word per shape. A zero word means unset.
+ * @dev   Entry layout (bits)
+ *            94       1          1         40      40        40           40
+ *        ┌────────┬────────┬───────────┬───────┬───────┬────────────┬────────────┐
+ *        │ unused │ IS_SET │ IS_SLICED │ start │  end  │ dataOffset │ dataLength │
+ *        └────────┴────────┴───────────┴───────┴───────┴────────────┴────────────┘
  *
- *      Entry layout (bits):
- *           94        1          1         40        40          40           40
- *      ┌──────────┬────────┬───────────┬─────────┬─────────┬────────────┬────────────┐
- *      │  unused  │ IS_SET │ IS_SLICED │  start  │   end   │ dataOffset │ dataLength │
- *      └──────────┴────────┴───────────┴─────────┴─────────┴────────────┴────────────┘
- *
- *      dataOffset and dataLength describe the original calldata in bytes.
- *
- *      The bounds of [start, end) are element indices for arrays and byte
- *      offsets relative to dataOffset for all other shapes.
+ *        `dataOffset` and `dataLength` describe the original calldata in
+ *        bytes. The active range `[start, end)` uses element indices for
+ *        arrays and byte offsets from `dataOffset` for all other shapes.
  */
 library LocationLib {
     uint256 private constant IS_SLICED = 1 << 160;
@@ -70,7 +66,7 @@ library LocationLib {
         }
     }
 
-    /// @dev Stores `data` with range [0, end). Pass the element count for
+    /// @dev Stores `data` with range `[0, end)`. Pass the element count for
     ///      arrays and `data.length` for all other shapes.
     function mstore(
         Location self,
@@ -93,8 +89,8 @@ library LocationLib {
         }
     }
 
-    /// @dev For unsliced arrays, `end` counts elements and `dataLength` counts
-    ///      bytes. `Integrity` ensures only buffers can be sliced here.
+    /// @dev Returns the active bytes, or `false` if unset. For arrays,
+    ///      `Integrity` ensures this reads the full, unsliced encoding.
     function asCalldata(
         Location self
     ) internal pure returns (bool found, bytes calldata data) {
@@ -113,12 +109,10 @@ library LocationLib {
     }
 
     /**
-     * @notice Returns the full encoded array and the absolute index of an
-     *         element in the active slice.
+     * @dev Returns the full encoded array and the absolute element index.
      *
-     * @dev `relativeIndex` is the element's zero-based position
-     *      within the active slice. The caller must ensure the array location
-     *      is valid and the index is in bounds. Neither is checked here.
+     *      `relativeIndex` is zero-based within the active slice. Assumes
+     *      the array location is set and the index is in bounds.
      */
     function asArray(
         Location self,
@@ -133,9 +127,8 @@ library LocationLib {
     }
 
     /**
-     * @dev `AbiScanner` stores the initial range as `[0, elementCount)` for
-     *      arrays and `[0, byteLength)` for all other shapes. Slicing preserves
-     *      these units, so `end - start` gives the active length for any shape.
+     * @dev Returns the active length in elements for arrays and bytes for
+     *      all other shapes.
      *
      *      Returns `(true, 0)` for an empty range and `(false, 0)` if unset.
      */
@@ -151,11 +144,9 @@ library LocationLib {
         }
     }
 
-    /**
-     * @notice Returns the packed location of `self[start:end]`.
-     * @dev Both bounds are relative to the current start.
-     *      Assumes `self` is set and `start <= end <= current length`.
-     */
+    /// @dev Returns the packed word for `self[start:end]` without writing it.
+    ///      Both bounds are relative to the current start. Assumes `self` is
+    ///      set and `start <= end <= current length`.
     function slice(
         Location self,
         uint256 start,

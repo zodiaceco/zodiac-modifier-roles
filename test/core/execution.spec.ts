@@ -20,8 +20,8 @@ import type { Hex } from "viem";
 
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
-import { withinAllowance } from "../evaluator-next/rule.ts";
+import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
+import { withinAllowance } from "../evaluator/rule.ts";
 import {
   ENTRYPOINTS,
   NO_DEADLINE,

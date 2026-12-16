@@ -12,9 +12,6 @@ import "./core/Setup.sol";
 /**
  * @title Zodiac Roles Mod - granular, role-based access control and policy
  *        engine for onchain accounts
- *
- * @author gnosisguild
- *
  */
 contract Roles is RolesStorage, Setup, Authorization, Settlement {
     /// @param _owner Address of the owner
@@ -40,13 +37,13 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
                       STANDARD EXECUTION (IAvatar)
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Passes a transaction to the modifier using the caller's default
-    ///      role. Returns false, without reverting, if the inner execution
-    ///      fails.
-    /// @param to Destination address of module transaction
-    /// @param value Ether value of module transaction
-    /// @param data Data payload of module transaction
-    /// @param operation Operation type of module transaction
+    /// @dev    Passes a transaction to the modifier using the caller's default
+    ///         role. Returns false, without reverting, if the inner execution
+    ///         fails.
+    /// @param  to Destination address of module transaction
+    /// @param  value Ether value of module transaction
+    /// @param  data Data payload of module transaction
+    /// @param  operation Operation type of module transaction
     /// @notice Can only be called by enabled modules
     function execTransactionFromModule(
         address to,
@@ -57,13 +54,13 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
         (success, ) = _exec(to, value, data, operation, _defaultRole());
     }
 
-    /// @dev Passes a transaction to the modifier using the caller's default
-    ///      role. Returns false and the revert data, without reverting, if
-    ///      the inner execution fails.
-    /// @param to Destination address of module transaction
-    /// @param value Ether value of module transaction
-    /// @param data Data payload of module transaction
-    /// @param operation Operation type of module transaction
+    /// @dev    Passes a transaction to the modifier using the caller's default
+    ///         role. Returns false and the revert data, without reverting, if
+    ///         the inner execution fails.
+    /// @param  to Destination address of module transaction
+    /// @param  value Ether value of module transaction
+    /// @param  data Data payload of module transaction
+    /// @param  operation Operation type of module transaction
     /// @notice Can only be called by enabled modules
     function execTransactionFromModuleReturnData(
         address to,
@@ -84,14 +81,14 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
                            ROLE EXECUTION
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Passes a transaction to the modifier assuming the specified role.
-    ///      Reverts with ModuleTransactionFailed(returnData) if the inner
-    ///      execution fails.
-    /// @param to Destination address of module transaction
-    /// @param value Ether value of module transaction
-    /// @param data Data payload of module transaction
-    /// @param operation Operation type of module transaction
-    /// @param roleKey Identifier of the role to assume for this transaction
+    /// @dev    Passes a transaction to the modifier assuming the specified
+    ///         role. Reverts with ModuleTransactionFailed(returnData) if the
+    ///         inner execution fails.
+    /// @param  to Destination address of module transaction
+    /// @param  value Ether value of module transaction
+    /// @param  data Data payload of module transaction
+    /// @param  operation Operation type of module transaction
+    /// @param  roleKey Identifier of the role to assume for this transaction
     /// @return returnData Data returned by the inner execution
     /// @notice Can only be called by enabled modules
     function execTransactionWithRole(
@@ -104,14 +101,15 @@ contract Roles is RolesStorage, Setup, Authorization, Settlement {
         return _execStrict(to, value, data, operation, roleKey);
     }
 
-    /// @dev Relayed variant of execTransactionWithRole. The caller does not
-    ///      need to be an enabled module; instead, an enabled module must sign
-    ///      the transaction (EIP-712 over RoleTx, EOA or ERC-1271).
-    ///      Reverts with ModuleTransactionFailed(returnData) if the inner
-    ///      execution fails; the revert leaves the signature unconsumed, so
-    ///      it stays valid until it executes, is invalidated or expires.
-    /// @param roleTx The signed transaction
-    /// @param signature Signature by the module over the EIP-712 digest of roleTx
+    /// @dev    Relayed variant of execTransactionWithRole. The caller does not
+    ///         need to be an enabled module; instead, an enabled module must
+    ///         sign the transaction (EIP-712 over RoleTx, EOA or ERC-1271).
+    ///         Reverts with ModuleTransactionFailed(returnData) if the inner
+    ///         execution fails; the revert leaves the signature unconsumed, so
+    ///         it stays valid until it executes, is invalidated or expires.
+    /// @param  roleTx The signed transaction
+    /// @param  signature Signature by the module over the EIP-712 digest of
+    ///         roleTx
     /// @return returnData Data returned by the inner execution
     function execTransactionWithRoleSigned(
         RoleTx calldata roleTx,

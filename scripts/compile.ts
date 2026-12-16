@@ -53,7 +53,7 @@ const extraSources = [
 // ABIs exported by the package, from `build/abis.js`.
 const exportedAbis: [string, string][] = [
   ["rolesAbi", "contracts/Roles.sol:Roles"],
-  ["evaluatorAbi", "contracts/evaluator-next/Evaluator.sol:Evaluator"],
+  ["evaluatorAbi", "contracts/evaluator/Evaluator.sol:Evaluator"],
   [
     "multiSendUnwrapperAbi",
     "contracts/periphery/unwrappers/MultiSendUnwrapper.sol:MultiSendUnwrapper",
@@ -62,12 +62,6 @@ const exportedAbis: [string, string][] = [
     "signTypedMessageLibAbi",
     "contracts/periphery/signing/SignTypedMessageLib.sol:SignTypedMessageLib",
   ],
-];
-
-// Contracts under these folders are exported from `build/contracts.ts` with a
-// suffix, so that they can share names with the rest.
-const exportSuffixes: [string, string][] = [
-  ["contracts/evaluator-next/", "Next"],
 ];
 
 if (solc.version().split("+")[0] !== SOLC_VERSION) {
@@ -184,8 +178,7 @@ for (const [file, contracts] of Object.entries<any>(output.contracts)) {
 const exported = new Map<string, string>();
 const tsExports: string[] = [];
 for (const [id, { abi, bytecode }] of compiled) {
-  const suffix = exportSuffixes.find(([folder]) => id.startsWith(folder))?.[1];
-  const name = id.split(":")[1] + (suffix ?? "");
+  const name = id.split(":")[1];
   if (exported.has(name)) {
     throw new Error(
       `Contract name ${name} is used by ${exported.get(name)} and ${id}`,

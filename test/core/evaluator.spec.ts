@@ -19,20 +19,15 @@ import type { Hex } from "viem";
 
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { Status } from "../evaluator-next/helpers.ts";
+import { Status } from "../evaluator/helpers.ts";
 import {
   calldata,
   capture,
   Encoding,
   tuple,
   word,
-} from "../evaluator-next/shape.ts";
-import {
-  avatar,
-  eq,
-  Operator,
-  withinAllowance,
-} from "../evaluator-next/rule.ts";
+} from "../evaluator/shape.ts";
+import { avatar, eq, Operator, withinAllowance } from "../evaluator/rule.ts";
 import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "../roleTx.ts";
 import type { Entrypoint } from "../roleTx.ts";
 

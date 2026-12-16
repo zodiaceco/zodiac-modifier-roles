@@ -5,30 +5,30 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption, IRolesCore} from "../../IEvaluator.sol";
+import {Units} from "../Units.sol";
+import {Operand} from "../pointers/Operand.sol";
+
 import {Captures, Context, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Operand} from "../packed/Operand.sol";
-import {Units} from "./Units.sol";
 
 /**
- * @title WithinAllowance
- * @notice Checks whether an amount fits within the remaining allowance and
- *         consumes it.
+ * @title WithinAllowance - Checks an amount against an allowance's balance and
+ *        records the spend.
  *
- * @dev The amount can be scaled to the balance's decimal precision and then
- *      optionally priced using an `IPricing` adapter.
+ * @dev   The amount can be converted to the balance's unit: scaled to the
+ *        balance's decimals, then optionally priced using an `IPricing`
+ *        adapter.
  *
- *      Operand layout:
- *                                  (optional)               (optional)
- *      [ key, amount | inputDecimals, balanceDecimals | adapter, params ]
- *        └─── 2 ───┘
- *        └─────────────────── 4 ────────────────────┘
- *        └──────────────────────────── 6 ─────────────────────────────┘
+ *        Operand layout:
+ *                                  (optional)                (optional)
+ *        [ key, amount | inputDecimals, balanceDecimals | adapter, params ]
+ *          └─── 2 ───┘
+ *          └─────────────────── 4 ────────────────────┘
+ *          └──────────────────────────── 6 ─────────────────────────────┘
  *
- *      Consumptions are tracked copy-on-write so failed `Or` / `Some`
- *      branches roll back without leaking spends.
+ *        Consumptions are tracked copy-on-write so failed `Or` / `Some`
+ *        branches roll back without leaking spends.
  *
- *      Scaling and pricing round up so dust cannot bypass an allowance.
+ *        Scaling and pricing round up so dust cannot bypass an allowance.
  */
 library WithinAllowance {
     function evaluate(
@@ -38,14 +38,11 @@ library WithinAllowance {
     ) internal view returns (Status status) {
         Captures memory captures = ctx.captures;
 
-        (bool ok, bytes32 allowanceKey) = OperandValue.asWord(
-            operands, // .atIndex(0)
-            captures
-        );
+        (bool ok, bytes32 allowanceKey) = operands.asWord(captures);
         if (!ok) return Status.Malformed;
 
         uint256 amount;
-        (ok, amount) = OperandValue.asUint(operands.atIndex(1), captures);
+        (ok, amount) = operands.atIndex(1).asUint(captures);
         if (!ok) return Status.Malformed;
 
         uint256 denominator;

@@ -8,8 +8,6 @@ import {ExecutionOptions} from "./CoreTypes.sol";
 
 /**
  * @title ICoreEvent - All events emitted by the Roles Mod.
- *
- * @author gnosisguild
  */
 interface ICoreEvent {
     /*//////////////////////////////////////////////////////////////

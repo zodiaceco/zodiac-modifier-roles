@@ -5,10 +5,10 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 /**
- * @notice Interface for pricing contracts
- * @dev Returns a price with 18 decimals precision
+ * @title IPricing - External price source for converting amounts between units.
  */
 interface IPricing {
+    /// @return price Price with 18 decimals precision.
     function getPrice(
         bytes calldata params
     ) external view returns (uint256 price);

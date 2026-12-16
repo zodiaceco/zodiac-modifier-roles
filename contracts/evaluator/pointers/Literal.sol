@@ -4,20 +4,19 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-using LiteralLib for Literal global;
-
-/// @dev Memory pointer to the literals section of a packed condition buffer.
+// Memory pointer to the literals section of the packed condition.
 type Literal is uint256;
 
+using LiteralLib for Literal global;
+
 /**
- * @title LiteralLib
- * @notice Reads literals from a packed condition.
+ * @title LiteralLib - Reads literals from a packed condition.
  *
- * @dev Entry layout (widths in bits):
- *           16            N × 8
- *      ┌──────────┬───────────────────┐
- *      │  length  │       data        │
- *      └──────────┴───────────────────┘
+ * @dev   Entry layout (bits)
+ *            16     N × 8
+ *        ┌────────┬───────┐
+ *        │ length │  data │
+ *        └────────┴───────┘
  */
 library LiteralLib {
     function mload(
@@ -38,9 +37,8 @@ library LiteralLib {
         }
     }
 
-    /// @dev Reads the literal at `offset` in place, without copying: its
-    ///      first 32 bytes (left-aligned, zeroed past `length`) and its byte
-    ///      length.
+    /// @dev Reads the byte length and first 32 bytes in place. Shorter
+    ///      literals are left-aligned and padded with zeros on the right.
     function peek(
         Literal self,
         uint256 offset

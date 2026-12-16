@@ -10,6 +10,10 @@ interface IMultiSend {
     function multiSend(bytes memory transactions) external payable;
 }
 
+/**
+ * @title MultiSendUnwrapper - Unwraps a `multiSend` payload into its individual
+ *        transactions.
+ */
 contract MultiSendUnwrapper is ITransactionUnwrapper {
     uint256 private constant OFFSET_START = 68;
 

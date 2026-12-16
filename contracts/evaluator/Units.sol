@@ -4,42 +4,41 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IPricing} from "../../periphery/interfaces/IPricing.sol";
-import {Captures, Source, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Operand} from "../packed/Operand.sol";
+import {IPricing} from "../periphery/interfaces/IPricing.sol";
+import {Operand} from "./pointers/Operand.sol";
+
+import {Captures, Source, Status} from "./EvaluatorTypes.sol";
 
 /**
- * @title Units
- * @notice Expresses two amounts in one common unit, given their decimals and
- *         an optional price adapter for each.
+ * @title Units - Converts two amounts to a common unit so they can be compared.
  */
 library Units {
     uint256 private constant PRICE_DECIMALS = 18;
     uint256 private constant ONE = 10 ** PRICE_DECIMALS;
 
     /**
-     * @notice Converts `a` and `b` to a common unit, so that one can be
-     *         measured against the other.
+     * @dev    `a` and `b` are converted in up to two steps. Both are optional;
+     *         `operandCount` selects which run (see the layout below):
+     *         1. Scale up: the amount with fewer decimals is scaled to the
+     *            other.
+     *         2. Price: each amount is multiplied by its adapter's 18-decimal
+     *            price (or `1e18` when omitted or `address(0)`).
      *
-     * @dev `a` and `b` are converted in two steps:
-     *      1. Scale up: the amount with fewer decimals is scaled to the other.
-     *      2. Price: each amount is multiplied by its adapter's 18-decimal
-     *         price (or `1e18` when omitted or `address(0)`).
+     *         With no operands, `a` and `b` are returned unchanged. Amounts
+     *         only ever grow, so nothing is truncated. An overflow reverts.
      *
-     *      Amounts only ever grow, so nothing is truncated. An overflow reverts.
+     *         Operand layout:
+     *                (optional)            (optional)          (optional)
+     *         [ aDecimals, bDecimals | aAdapter, aParams | bAdapter, bParams ]
+     *           └──────── 2 ───────┘
+     *           └────────────────── 4 ─────────────────┘
+     *           └──────────────────────────── 6 ───────────────────────────┘
      *
-     *      Operand layout starting at `operands`:
-     *        [ aDecimals, bDecimals | aAdapter, aParams | bAdapter, bParams ]
-     *          └──────── 2 ───────┘
-     *          └────────────────── 4 ─────────────────┘
-     *          └──────────────────────────── 6 ───────────────────────────┘
-     *
-     * @param a            First amount.
-     * @param b            Second amount.
-     * @param operands     First unit operand.
-     * @param operandCount Number of unit operands (`0`, `2`, `4`, or `6`).
-     * @param captures     Values in scope, for operands read from calldata.
+     * @param  a            First amount.
+     * @param  b            Second amount.
+     * @param  operands     First unit operand.
+     * @param  operandCount Number of unit operands (`0`, `2`, `4`, or `6`).
+     * @param  captures     Values in scope, for operands read from calldata.
      *
      * @return status `Ok`, `Malformed`, or a `PricingAdapter*` failure.
      * @return Aligned first amount.
@@ -58,12 +57,8 @@ library Units {
          * 1. Decimals
          */
         {
-            (bool aOk, uint256 aDecimals) = OperandValue.asUint(
-                operands,
-                captures
-            );
-            (bool bOk, uint256 bDecimals) = OperandValue.asUint(
-                operands.atIndex(1),
+            (bool aOk, uint256 aDecimals) = operands.asUint(captures);
+            (bool bOk, uint256 bDecimals) = operands.atIndex(1).asUint(
                 captures
             );
             if (!aOk || !bOk) return (Status.Malformed, 0, 0);
@@ -106,14 +101,8 @@ library Units {
         Operand paramsOp,
         Captures memory captures
     ) private view returns (Status, uint256) {
-        (bool adapterOk, address adapter) = OperandValue.asAddress(
-            adapterOp,
-            captures
-        );
-        (bool paramsOk, bytes memory params) = OperandValue.asBytes(
-            paramsOp,
-            captures
-        );
+        (bool adapterOk, address adapter) = adapterOp.asAddress(captures);
+        (bool paramsOk, bytes memory params) = paramsOp.asBytes(captures);
         if (!adapterOk || !paramsOk) return (Status.Malformed, 0);
 
         // A `Literal` `address(0)` means unpriced and returns `ONE`. From any

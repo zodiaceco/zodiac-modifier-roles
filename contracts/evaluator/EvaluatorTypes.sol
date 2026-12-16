@@ -5,10 +5,11 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption} from "../IEvaluator.sol";
-import {Literal} from "./packed/Literal.sol";
-import {Operand} from "./packed/Operand.sol";
-import {Location} from "./packed/Location.sol";
-import {Shape} from "./packed/Shape.sol";
+
+import {Literal} from "./pointers/Literal.sol";
+import {Location} from "./pointers/Location.sol";
+import {Operand} from "./pointers/Operand.sol";
+import {Shape} from "./pointers/Shape.sol";
 
 enum Encoding {
     Word,
@@ -80,7 +81,7 @@ enum Source {
 }
 
 /**
- * @dev How an operand's bytes are read (`OperandValue`):
+ * @dev How an operand's bytes are read (`OperandLib.asWord`):
  *
  *      Raw   bytes as-is (exact 32 bytes when read as a word)
  *      Uint  1..32 bytes, right-aligned & zero-extended to uint256

@@ -6,35 +6,33 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption} from "../IEvaluator.sol";
 import {AbiScanner} from "./AbiScanner.sol";
-import {OperandValue} from "./OperandValue.sol";
 import {Call} from "./operators/Call.sol";
 import {Slice} from "./operators/Slice.sol";
 import {WithinAllowance} from "./operators/WithinAllowance.sol";
 import {WithinRatio} from "./operators/WithinRatio.sol";
-import {Location} from "./packed/Location.sol";
-import {Operand} from "./packed/Operand.sol";
-import {Rule} from "./packed/Rule.sol";
+import {Location} from "./pointers/Location.sol";
+import {Operand} from "./pointers/Operand.sol";
+import {Rule} from "./pointers/Rule.sol";
 
 import "./EvaluatorTypes.sol";
 
 /**
- * @title Engine
- * @notice Evaluates a `Condition` against calldata.
+ * @title Engine - Evaluates a `Condition` against calldata.
  *
- * @dev Runs in two stages:
- *        1. `AbiScanner.scan` validates canonical ABI encoding and maps each
- *           shape's calldata location.
- *        2. Walks the rule tree recursively against those locations and the
- *           running allowance consumptions.
+ * @dev   Runs in two stages:
+ *          1. `AbiScanner.scan` validates canonical ABI encoding and maps each
+ *             shape's calldata location.
+ *          2. Walks the rule tree recursively against those locations and the
+ *             running allowance consumptions.
  *
- *      Assumes a well-formed `Condition` (`Integrity`, `Packer`).
+ *        Assumes a well-formed `Condition` (`Integrity`, `Packer`).
  */
 library Engine {
     /**
      * @notice Evaluates `rootRule` against `data` under `ctx`.
-     * @param data     Calldata to inspect.
-     * @param rootRule Root of the packed rule tree prepared by `Unpacker`.
-     * @param ctx      Evaluation context prepared by `Unpacker`.
+     * @param  data     Calldata to inspect.
+     * @param  rootRule Root of the packed rule tree prepared by `Unpacker`.
+     * @param  ctx      Evaluation context prepared by `Unpacker`.
      * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
      * @return next    Updated consumptions on pass, unspecified on failure.
      */
@@ -230,9 +228,9 @@ library Engine {
         Captures memory captures
     ) private pure returns (Status) {
         (Operand value, Operand mask, Operand expected) = operands.triple();
-        (bool vOk, bytes memory v) = OperandValue.asBytes(value, captures);
-        (bool mOk, bytes memory m) = OperandValue.asBytes(mask, captures);
-        (bool eOk, bytes memory e) = OperandValue.asBytes(expected, captures);
+        (bool vOk, bytes memory v) = value.asBytes(captures);
+        (bool mOk, bytes memory m) = mask.asBytes(captures);
+        (bool eOk, bytes memory e) = expected.asBytes(captures);
         if (!vOk || !mOk || !eOk) return Status.Malformed;
 
         if (v.length == 0 || m.length != v.length || e.length != v.length) {
@@ -240,13 +238,10 @@ library Engine {
         }
 
         /*
-         * A bytes pointer starts at the 32-byte length prefix, so mload(p + end)
-         * reads the word ending at payload offset `end`. Clamp the last read to
-         * the payload length, even if it overlaps the previous word.
-         *
-         * For payloads shorter than 32 bytes, the read includes part of the
-         * length prefix. All three lengths are equal (checked above), so these
-         * extra bytes always satisfy (x & x) == x.
+         * Compare 32 bytes at a time. The last read starts 32 bytes before
+         * the payload ends, so any overlap has already passed the check.
+         * For payloads shorter than 32 bytes, the read extends into the
+         * length prefix. All three lengths match, so (x & x) == x.
          */
         uint256 length = v.length;
         for (uint256 end = 32; ; end += 32) {
@@ -273,8 +268,7 @@ library Engine {
      * @dev Evaluates `Equal`, `GreaterThan`, or `LessThan` over
      *      `[left, right]`.
      *
-     *      Fails as `Malformed` if either operand cannot be read
-     *      (`OperandValue`).
+     *      Fails as `Malformed` if either operand cannot be read.
      *
      *      Assumes both operands share one `Interpretation`, and `Raw` only
      *      under `Equal` (`Integrity`).
@@ -300,15 +294,15 @@ library Engine {
          */
         Interpretation i = left.interpretation();
         if (i == Interpretation.Raw) {
-            (bool xOk, bytes memory x) = OperandValue.asBytes(left, captures);
-            (bool yOk, bytes memory y) = OperandValue.asBytes(right, captures);
+            (bool xOk, bytes memory x) = left.asBytes(captures);
+            (bool yOk, bytes memory y) = right.asBytes(captures);
             if (!xOk || !yOk) return Status.Malformed;
 
             return keccak256(x) == keccak256(y) ? Status.Ok : Status.NotEqual;
         }
 
-        (bool aOk, bytes32 a) = OperandValue.asWord(left, captures);
-        (bool bOk, bytes32 b) = OperandValue.asWord(right, captures);
+        (bool aOk, bytes32 a) = left.asWord(captures);
+        (bool bOk, bytes32 b) = right.asWord(captures);
         if (!aOk || !bOk) return Status.Malformed;
 
         if (operator == Operator.Equal) {
