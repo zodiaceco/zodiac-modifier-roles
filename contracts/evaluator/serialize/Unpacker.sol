@@ -4,8 +4,6 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Module} from "@zodiaceco/core-contracts/contracts/core/Module.sol";
-
 import {Literal} from "../pointers/Literal.sol";
 import {LocationLib} from "../pointers/Location.sol";
 import {Operand} from "../pointers/Operand.sol";
@@ -95,10 +93,9 @@ library Unpacker {
     }
 
     function _avatar(address core) private view returns (bytes32 word) {
-        bytes4 selector = Module(core).avatar.selector;
         assembly {
-            mstore(0x00, selector)
-            let success := staticcall(gas(), core, 0x00, 0x04, 0x00, 0x20)
+            mstore(0x00, 0x5aef7de6) // bytes4(keccak256("avatar()"))
+            let success := staticcall(gas(), core, 0x1c, 0x04, 0x00, 0x20)
             if iszero(and(success, gt(returndatasize(), 0x1f))) {
                 revert(0, 0)
             }
