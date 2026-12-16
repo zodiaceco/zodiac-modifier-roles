@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "../../periphery/interfaces/SafeStorage.sol";
+import {SafeStorage} from "../../periphery/interfaces/SafeStorage.sol";
 
 /// @dev Minimal Safe-compatible host for testing `SignTypedMessageLib`.
 contract MockSafe is SafeStorage {

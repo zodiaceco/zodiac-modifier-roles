@@ -4,9 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./EIP712Encoder.sol";
-
-import "../interfaces/SafeStorage.sol";
+import {SafeStorage} from "../interfaces/SafeStorage.sol";
+import {EIP712Encoder, TypeNodeFlat} from "./EIP712Encoder.sol";
 
 /**
  * @title SignTypedMessageLib - Marks (typed) messages as signed in SafeStorage
