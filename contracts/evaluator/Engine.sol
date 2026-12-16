@@ -181,7 +181,7 @@ library Engine {
     ) private view returns (Status) {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
-        (Status status, bytes32[] memory next) = Call.execute(
+        (Status status, bytes32[] memory next) = Call.evaluate(
             operands,
             operandCount,
             captures

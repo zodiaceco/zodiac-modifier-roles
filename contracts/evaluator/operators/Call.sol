@@ -25,16 +25,21 @@ import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
  *        reads word `n` through a `ReturnData` operand.
  */
 library Call {
-    function execute(
+    function evaluate(
         Operand operands,
         uint256 operandCount,
         Captures memory captures
     ) internal view returns (Status, bytes32[] memory result) {
-        (bool ok, address to, bytes memory data) = _encode(
-            operands,
-            operandCount,
-            captures
-        );
+        (bool ok, address to) = operands.asAddress(captures);
+        if (!ok) return (Status.Malformed, result);
+
+        Operand input = operands.next();
+        bytes memory data;
+        if (operandCount == 2) {
+            (ok, data) = input.asBytes(captures);
+        } else {
+            (ok, data) = _encode(input, operandCount - 2, captures);
+        }
         if (!ok) return (Status.Malformed, result);
         if (to.code.length == 0) return (Status.CallNotAContract, result);
 
@@ -46,7 +51,7 @@ library Call {
             return (Status.CallInvalidResult, result);
         }
 
-        // Reuse as `bytes32[]`: length in words, not bytes (shr 5 = / 32)
+        // Reuse as `bytes32[]`: length in words, not bytes
         assembly {
             result := returnData
             mstore(result, shr(5, mload(returnData)))
@@ -55,62 +60,43 @@ library Call {
     }
 
     /**
-     * @dev Resolves `to` and `data` from `operands`.
+     * @dev Encodes a four-byte selector followed by one or more arguments.
      *
-     *      2 operands   `data` is `callData`, as it is.
-     *      3+ operands  `data` is `selector` followed by the ABI-encoded args
-     *
-     *      Returns `ok = false` if any operand fails to resolve, or if
-     *      `selector` is not exactly 4 bytes.
+     *      Returns `ok = false` if any operand fails to resolve or the
+     *      selector is not exactly four bytes.
      */
     function _encode(
-        Operand operands,
-        uint256 operandCount,
+        Operand operand,
+        uint256 argCount,
         Captures memory captures
-    ) private pure returns (bool ok, address to, bytes memory data) {
-        (Operand target, Operand second) = operands.pair();
-        (ok, to) = target.asAddress(captures);
-        if (!ok) return (false, to, data);
-
-        if (operandCount == 2) {
-            (ok, data) = second.asBytes(captures);
-            return (ok, to, data);
-        }
-
+    ) private pure returns (bool ok, bytes memory data) {
         bytes4 selector;
-        (ok, selector) = second.asBytes4(captures);
-        if (!ok) return (false, to, data);
+        (ok, selector) = operand.asBytes4(captures);
+        if (!ok) return (false, data);
 
-        uint256 count = operandCount - 2;
-        bytes32[] memory head = new bytes32[](count);
+        bytes32[] memory head = new bytes32[](argCount);
         bytes memory tail;
 
-        Operand arg = operands.advance(2);
-        for (uint256 i; i < count; ++i) {
-            if (arg.interpretation() == Interpretation.Raw) {
-                bytes memory buf;
-                (ok, buf) = arg.asBytes(captures);
-                head[i] = bytes32(count * 32 + tail.length);
-                tail = _concat(tail, buf);
-            } else {
-                (ok, head[i]) = arg.asWord(captures);
+        for (uint256 i; i < argCount; ++i) {
+            operand = operand.next();
+            if (operand.interpretation() != Interpretation.Raw) {
+                (ok, head[i]) = operand.asWord(captures);
+                if (!ok) return (false, data);
+                continue;
             }
-            if (!ok) return (false, to, data);
-            arg = arg.next();
+
+            bytes memory raw;
+            (ok, raw) = operand.asBytes(captures);
+            if (!ok) return (false, data);
+
+            head[i] = bytes32(argCount * 32 + tail.length);
+            tail = bytes.concat(
+                tail,
+                bytes32(raw.length),
+                raw,
+                new bytes((32 - (raw.length % 32)) % 32) // padding
+            );
         }
         data = abi.encodePacked(selector, head, tail);
-    }
-
-    function _concat(
-        bytes memory tail,
-        bytes memory data
-    ) private pure returns (bytes memory) {
-        return
-            bytes.concat(
-                tail,
-                bytes32(data.length),
-                data,
-                new bytes((32 - (data.length % 32)) % 32)
-            );
     }
 }
