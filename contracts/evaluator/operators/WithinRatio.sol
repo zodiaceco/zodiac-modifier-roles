@@ -4,10 +4,10 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Units} from "../Units.sol";
+import {Operand} from "../pointers/Operand.sol";
+
 import {Captures, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Operand} from "../packed/Operand.sol";
-import {Units} from "./Units.sol";
 
 /**
  * @title WithinRatio - Checks whether the relative amount divided by the
@@ -35,25 +35,19 @@ library WithinRatio {
         uint256 operandCount,
         Captures memory captures
     ) internal view returns (Status status) {
-        (bool ok, uint256 referenceAmount) = OperandValue.asUint(
-            operands, // .atIndex(0)
-            captures
-        );
+        (bool ok, uint256 referenceAmount) = operands.asUint(captures);
         if (!ok) return Status.Malformed;
 
         uint256 relativeAmount;
-        (ok, relativeAmount) = OperandValue.asUint(
-            operands.atIndex(1),
-            captures
-        );
+        (ok, relativeAmount) = operands.atIndex(1).asUint(captures);
         if (!ok) return Status.Malformed;
 
         uint256 minRatio;
-        (ok, minRatio) = OperandValue.asUint(operands.atIndex(2), captures);
+        (ok, minRatio) = operands.atIndex(2).asUint(captures);
         if (!ok) return Status.Malformed;
 
         uint256 maxRatio;
-        (ok, maxRatio) = OperandValue.asUint(operands.atIndex(3), captures);
+        (ok, maxRatio) = operands.atIndex(3).asUint(captures);
         if (!ok) return Status.Malformed;
 
         (status, referenceAmount, relativeAmount) = Units.align(

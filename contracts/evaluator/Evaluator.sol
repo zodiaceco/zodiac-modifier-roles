@@ -9,12 +9,13 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
 import {Consumption, IEvaluator} from "../IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
-import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
 import {Integrity} from "./Integrity.sol";
-import {Condition} from "./PackTypes.sol";
-import {Rule} from "./packed/Rule.sol";
+import {Rule} from "./pointers/Rule.sol";
 import {Packer} from "./serialize/Packer.sol";
 import {Unpacker} from "./serialize/Unpacker.sol";
+
+import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
+import {Condition} from "./ExternalTypes.sol";
 
 /**
  * @title Evaluator - Stateless condition evaluator and serializer for Zodiac
@@ -35,7 +36,7 @@ import {Unpacker} from "./serialize/Unpacker.sol";
  *        A separate `Location` table, one word per shape, maps the shape tree
  *        to calldata. Rules read captured values from these locations.
  *
- *        Allowance consumptions are tracked copy-on-write and returned on pass.
+ *        Allowance consumptions are tracked copy-on-write.
  */
 contract Evaluator is IEvaluator {
     /// @inheritdoc IEvaluator

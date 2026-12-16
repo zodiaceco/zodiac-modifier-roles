@@ -4,10 +4,10 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IPricing} from "../../periphery/interfaces/IPricing.sol";
-import {Captures, Source, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Operand} from "../packed/Operand.sol";
+import {IPricing} from "../periphery/interfaces/IPricing.sol";
+import {Operand} from "./pointers/Operand.sol";
+
+import {Captures, Source, Status} from "./EvaluatorTypes.sol";
 
 /**
  * @title Units - Converts two amounts to a common unit so they can be compared.
@@ -27,7 +27,8 @@ library Units {
      *         With no operands, `a` and `b` are returned unchanged. Amounts
      *         only ever grow, so nothing is truncated. An overflow reverts.
      *
-     *         Operand layout starting at `operands`:
+     *         Operand layout:
+     *                (optional)            (optional)          (optional)
      *         [ aDecimals, bDecimals | aAdapter, aParams | bAdapter, bParams ]
      *           └──────── 2 ───────┘
      *           └────────────────── 4 ─────────────────┘
@@ -56,12 +57,8 @@ library Units {
          * 1. Decimals
          */
         {
-            (bool aOk, uint256 aDecimals) = OperandValue.asUint(
-                operands,
-                captures
-            );
-            (bool bOk, uint256 bDecimals) = OperandValue.asUint(
-                operands.atIndex(1),
+            (bool aOk, uint256 aDecimals) = operands.asUint(captures);
+            (bool bOk, uint256 bDecimals) = operands.atIndex(1).asUint(
                 captures
             );
             if (!aOk || !bOk) return (Status.Malformed, 0, 0);
@@ -104,14 +101,8 @@ library Units {
         Operand paramsOp,
         Captures memory captures
     ) private view returns (Status, uint256) {
-        (bool adapterOk, address adapter) = OperandValue.asAddress(
-            adapterOp,
-            captures
-        );
-        (bool paramsOk, bytes memory params) = OperandValue.asBytes(
-            paramsOp,
-            captures
-        );
+        (bool adapterOk, address adapter) = adapterOp.asAddress(captures);
+        (bool paramsOk, bytes memory params) = paramsOp.asBytes(captures);
         if (!adapterOk || !paramsOk) return (Status.Malformed, 0);
 
         // A `Literal` `address(0)` means unpriced and returns `ONE`. From any

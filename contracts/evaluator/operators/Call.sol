@@ -4,9 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Operand} from "../pointers/Operand.sol";
+
 import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Call - Staticcalls a contract and exposes its return data to the child
@@ -69,16 +69,16 @@ library Call {
         Captures memory captures
     ) private pure returns (bool ok, address to, bytes memory data) {
         (Operand target, Operand second) = operands.pair();
-        (ok, to) = OperandValue.asAddress(target, captures);
+        (ok, to) = target.asAddress(captures);
         if (!ok) return (false, to, data);
 
         if (operandCount == 2) {
-            (ok, data) = OperandValue.asBytes(second, captures);
+            (ok, data) = second.asBytes(captures);
             return (ok, to, data);
         }
 
         bytes4 selector;
-        (ok, selector) = OperandValue.asBytes4(second, captures);
+        (ok, selector) = second.asBytes4(captures);
         if (!ok) return (false, to, data);
 
         uint256 count = operandCount - 2;
@@ -89,11 +89,11 @@ library Call {
         for (uint256 i; i < count; ++i) {
             if (arg.interpretation() == Interpretation.Raw) {
                 bytes memory buf;
-                (ok, buf) = OperandValue.asBytes(arg, captures);
+                (ok, buf) = arg.asBytes(captures);
                 head[i] = bytes32(count * 32 + tail.length);
                 tail = _concat(tail, buf);
             } else {
-                (ok, head[i]) = OperandValue.asWord(arg, captures);
+                (ok, head[i]) = arg.asWord(captures);
             }
             if (!ok) return (false, to, data);
             arg = arg.next();

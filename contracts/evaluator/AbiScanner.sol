@@ -4,9 +4,10 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Location} from "./pointers/Location.sol";
+import {Shape} from "./pointers/Shape.sol";
+
 import {Encoding} from "./EvaluatorTypes.sol";
-import {Location} from "./packed/Location.sol";
-import {Shape} from "./packed/Shape.sol";
 
 /**
  * @title AbiScanner - Validates canonical ABI encoding against a shape tree and

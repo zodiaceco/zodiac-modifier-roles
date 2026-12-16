@@ -4,10 +4,10 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Location} from "../pointers/Location.sol";
+import {Operand} from "../pointers/Operand.sol";
+
 import {Captures, Status} from "../EvaluatorTypes.sol";
-import {OperandValue} from "../OperandValue.sol";
-import {Location} from "../packed/Location.sol";
-import {Operand} from "../packed/Operand.sol";
 
 /**
  * @title Slice - Computes a narrowed [start, end) `Location` for a target
@@ -40,17 +40,14 @@ library Slice {
         if (!found) return (Status.Malformed, location, 0);
 
         // Start
-        (bool ok, int256 start) = OperandValue.asInt(
-            operands.atIndex(1),
-            captures
-        );
+        (bool ok, int256 start) = operands.atIndex(1).asInt(captures);
         if (!ok) return (Status.Malformed, location, 0);
         if (start < 0) start += int256(length);
 
         // End (optional)
         int256 end = int256(length);
         if (operandCount == 3) {
-            (ok, end) = OperandValue.asInt(operands.atIndex(2), captures);
+            (ok, end) = operands.atIndex(2).asInt(captures);
             if (!ok) return (Status.Malformed, location, 0);
             if (end < 0) end += int256(length);
         }

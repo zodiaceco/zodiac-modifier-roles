@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Encoding, Operator, Source} from "../EvaluatorTypes.sol";
-import {Condition, Operand, Rule, Shape} from "../PackTypes.sol";
+import {Condition, Operand, Rule, Shape} from "../ExternalTypes.sol";
 
 /**
  * @title Packer - Serializes a `Condition` into the buffer `Unpacker` reads.

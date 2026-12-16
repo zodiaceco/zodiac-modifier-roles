@@ -5,13 +5,15 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Module} from "@zodiaceco/core-contracts/contracts/core/Module.sol";
+
+import {Literal} from "../pointers/Literal.sol";
+import {LocationLib} from "../pointers/Location.sol";
+import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
+import {Shape} from "../pointers/Shape.sol";
+
 import {Consumption} from "../../IEvaluator.sol";
 import {Captures, Context, UnsupportedVersion} from "../EvaluatorTypes.sol";
-import {Literal} from "../packed/Literal.sol";
-import {Operand} from "../packed/Operand.sol";
-import {LocationLib} from "../packed/Location.sol";
-import {Rule} from "../packed/Rule.sol";
-import {Shape} from "../packed/Shape.sol";
 
 /**
  * @title Unpacker - Unpacks a condition buffer into the `Context` used by

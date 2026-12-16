@@ -12,7 +12,7 @@ import {
     Operator,
     Source
 } from "./EvaluatorTypes.sol";
-import {Condition, Operand, Rule, Shape} from "./PackTypes.sol";
+import {Condition, Operand, Rule, Shape} from "./ExternalTypes.sol";
 
 /**
  * @title Integrity - Validates a `Condition` before `Packer` serializes it,
