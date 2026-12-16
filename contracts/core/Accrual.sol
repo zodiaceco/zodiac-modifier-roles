@@ -7,14 +7,9 @@ pragma solidity >=0.8.28 <0.9.0;
 import {Allowance} from "./types/CoreTypes.sol";
 
 /**
- * @title  Accrual
- * @notice Calculates how much an allowance has refilled over time.
- *
+ * @title Accrual - Calculates how much an allowance has refilled over time.
  */
 library Accrual {
-    /// @dev  Calculates the accrued balance and timestamp of allowance `a`
-    ///       at `blockTimestamp`.
-    /// @dev  Pure: operates on an `Allowance` value and reads no storage.
     function accrue(
         Allowance memory a,
         uint64 blockTimestamp

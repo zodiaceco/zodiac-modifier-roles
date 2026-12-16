@@ -15,14 +15,8 @@ import {
 import {Condition, Operand, Rule, Shape} from "./PackTypes.sol";
 
 /**
- * @title Integrity
- * @notice Validates a `Condition` before `Packer` serializes it,
- *         enforcing `specs/integrity.md`.
- *
- * @dev Violations in `shapes` revert with `IllFormedShape()`; violations in
- *      `rule` revert with `IllFormedRule()`. `Unpacker`, `AbiScanner`,
- *      `OperandValue`, `Engine`, and all operators assume conditions accepted
- *      here.
+ * @title Integrity - Validates a `Condition` before `Packer` serializes it,
+ *        enforcing `specs/integrity.md`.
  */
 library Integrity {
     function enforce(Condition memory condition) internal pure {

@@ -33,15 +33,18 @@ struct RoleTx {
     uint64 deadline;
 }
 
+/**
+ * @title RoleTxLib - Computes the EIP-712 struct hash of a `RoleTx` message.
+ */
 library RoleTxLib {
     bytes32 internal constant TYPEHASH = keccak256(
         "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)"
     );
 
     /**
-     * @dev Computes the EIP-712 struct hash for a RoleTx message.
-     *      This is `hashStruct(message)`, not the final EIP-712 digest;
-     *      the domain separator is applied by zodiac-core during authentication.
+     * @dev    Computes the EIP-712 struct hash for a RoleTx message. This is
+     *         `hashStruct(message)`, not the final EIP-712 digest; the domain
+     *         separator is applied by zodiac-core during authentication.
      * @return structHash Hash of the encoded RoleTx message and its type hash.
      */
     function hashStruct(

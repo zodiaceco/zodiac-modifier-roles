@@ -14,16 +14,16 @@ import {Rule} from "../packed/Rule.sol";
 import {Shape} from "../packed/Shape.sol";
 
 /**
- * @title Unpacker
- * @notice Unpacks a condition buffer into the `Context` used by `Engine`.
+ * @title Unpacker - Unpacks a condition buffer into the `Context` used by
+ *        `Engine`.
  *
- * @dev Reads the extcodecopied `buffer` in place, resolving section pointers
- *      in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`;
- *      `Engine` runs directly on these pointers with no further allocations
- *      for traversal.
+ * @dev   Reads the extcodecopied `buffer` in place, resolving section pointers
+ *        in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`;
+ *        `Engine` runs directly on these pointers with no further allocations
+ *        for traversal.
  *
- *      Assumes a well-formed buffer (`Integrity`, `Packer`); makes no
- *      guarantees on malformed input.
+ *        Assumes a well-formed buffer (`Integrity`, `Packer`); makes no
+ *        guarantees on malformed input.
  */
 library Unpacker {
     uint256 private constant FORMAT_VERSION = 1;

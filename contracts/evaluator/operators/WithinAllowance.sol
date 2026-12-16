@@ -11,24 +11,24 @@ import {Operand} from "../packed/Operand.sol";
 import {Units} from "./Units.sol";
 
 /**
- * @title WithinAllowance
- * @notice Checks whether an amount fits within the remaining allowance and
- *         consumes it.
+ * @title WithinAllowance - Checks whether an amount fits within the remaining
+ *        allowance and consumes it.
  *
- * @dev The amount can be scaled to the balance's decimal precision and then
- *      optionally priced using an `IPricing` adapter.
+ * @dev   The amount can be converted to the balance's unit: scaled to the
+ *        balance's decimals, then optionally priced using an `IPricing`
+ *        adapter.
  *
- *      Operand layout:
- *                                  (optional)               (optional)
- *      [ key, amount | inputDecimals, balanceDecimals | adapter, params ]
- *        └─── 2 ───┘
- *        └─────────────────── 4 ────────────────────┘
- *        └──────────────────────────── 6 ─────────────────────────────┘
+ *        Operand layout:
+ *                                  (optional)                (optional)
+ *        [ key, amount | inputDecimals, balanceDecimals | adapter, params ]
+ *          └─── 2 ───┘
+ *          └─────────────────── 4 ────────────────────┘
+ *          └──────────────────────────── 6 ─────────────────────────────┘
  *
- *      Consumptions are tracked copy-on-write so failed `Or` / `Some`
- *      branches roll back without leaking spends.
+ *        Consumptions are tracked copy-on-write so failed `Or` / `Some`
+ *        branches roll back without leaking spends.
  *
- *      Scaling and pricing round up so dust cannot bypass an allowance.
+ *        Scaling and pricing round up so dust cannot bypass an allowance.
  */
 library WithinAllowance {
     function evaluate(

@@ -13,19 +13,19 @@ type Shape is uint256;
 using ShapeLib for Shape global;
 
 /**
- * @title ShapeLib
- * @notice Reads shapes from a packed condition.
+ * @title ShapeLib - Reads shapes from a packed condition.
  *
- * @dev `Packer` stores shapes as 9-byte entries in breadth-first order.
- *      Children are contiguous at relative offset `childOffset` (0 for leaves).
+ * @dev   `Packer` stores shapes as 9-byte entries in breadth-first order.
+ *        Children are contiguous at relative offset `childOffset` (0 for
+ *        leaves).
  *
- *      Entry layout (bits):
- *          4        4            16           16           16           16
- *      ┌───────┬──────────┬──────────────┬───────────┬────────────┬─────────────┐
- *      │ flags │ encoding │ leadingBytes │ headWords │ childCount │ childOffset │
- *      └───────┴──────────┴──────────────┴───────────┴────────────┴─────────────┘
+ *        Entry layout (bits):
+ *            4        4            16           16           16           16
+ *        ┌───────┬──────────┬──────────────┬───────────┬────────────┬─────────────┐
+ *        │ flags │ encoding │ leadingBytes │ headWords │ childCount │ childOffset │
+ *        └───────┴──────────┴──────────────┴───────────┴────────────┴─────────────┘
  *
- *      Flags: 0 IS_INLINE, 1 IS_CAPTURED, 2 HAS_CAPTURED_DESCENDANT
+ *        Flags: 0 IS_INLINE, 1 IS_CAPTURED, 2 HAS_CAPTURED_DESCENDANT
  */
 library ShapeLib {
     uint256 private constant STRIDE = 9;

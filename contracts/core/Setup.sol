@@ -9,68 +9,68 @@ import "./ExtCode.sol";
 import "./Storage.sol";
 
 /**
- * @title  Setup
- * @notice Owner configuration of roles, permissions, allowances, and unwrappers.
+ * @title Setup - Owner configuration of roles, permissions, allowances, and
+ *        unwrappers.
  *
- * @dev    Permission lookup
- *         ─────────────────
- *         A permission is a `scopeConfig` entry:
- *         - `ExecutionOptions`: whether the call may send value, delegatecall
- *         - condition tree: pointer to the packed tree, stored as contract code
+ * @dev   Permission lookup
+ *        ─────────────────
+ *        A permission is a `scopeConfig` entry:
+ *        - `ExecutionOptions`: whether the call may send value, delegatecall
+ *        - condition tree: pointer to the packed tree, stored as contract code
  *
- *         Its key has three components: a target address, a selector and
- *         padding. They give the entry one of three scopes:
+ *        Its key has three components: a target address, a selector and
+ *        padding. They give the entry one of three scopes:
  *
- *         ┌─────────────────┬──────────┬──────────┬──────────┐
- *         │      Scope      │ bytes 20 │ bytes 4  │ bytes 8  │
- *         ├─────────────────┼──────────┼──────────┼──────────┤
- *         │ target          │ address  │ 0xFF..FF │ 0xFF..FF │
- *         │ function        │ address  │ selector │ 0x00..00 │
- *         │ global function │ 0x00..00 │ selector │ 0x00..00 │
- *         └─────────────────┴──────────┴──────────┴──────────┘
+ *        ┌─────────────────┬──────────┬──────────┬──────────┐
+ *        │      Scope      │ bytes 20 │ bytes 4  │ bytes 8  │
+ *        ├─────────────────┼──────────┼──────────┼──────────┤
+ *        │ target          │ address  │ 0xFF..FF │ 0xFF..FF │
+ *        │ function        │ address  │ selector │ 0x00..00 │
+ *        │ global function │ 0x00..00 │ selector │ 0x00..00 │
+ *        └─────────────────┴──────────┴──────────┴──────────┘
  *
- *         For a call to a target, the `clearance[target]` config sets which
- *         entries are checked, in order. The first one found governs the
- *         call. If none is found, the call reverts with
- *         `TransactionNotAllowed`.
+ *        For a call to a target, the `clearance[target]` config sets which
+ *        entries are checked, in order. The first one found governs the
+ *        call. If none is found, the call reverts with
+ *        `TransactionNotAllowed`.
  *
- *         None (the default): `target` has no rule of its own.
- *           1. global function entry for the selector
- *           2. if none matches, revert: the call is unauthorized
+ *        None (the default): `target` has no rule of its own.
+ *          1. global function entry for the selector
+ *          2. if none matches, revert: the call is unauthorized
  *
- *         Target: one rule covers every call to `target`.
- *           1. target entry
- *           2. global function entry for the selector
- *           3. if none matches, revert: the call is unauthorized
+ *        Target: one rule covers every call to `target`.
+ *          1. target entry
+ *          2. global function entry for the selector
+ *          3. if none matches, revert: the call is unauthorized
  *
- *         Function: each function of `target` has its own rule.
- *           1. function entry for the selector
- *           2. global function entry for the selector
- *           3. if none matches, revert: the call is unauthorized
+ *        Function: each function of `target` has its own rule.
+ *          1. function entry for the selector
+ *          2. global function entry for the selector
+ *          3. if none matches, revert: the call is unauthorized
  *
- *         A global function entry allows one selector on any target. It
- *         never permits sending value or delegatecall, and is skipped for
- *         empty calldata.
+ *        A global function entry allows one selector on any target. It
+ *        never permits sending value or delegatecall, and is skipped for
+ *        empty calldata.
  *
- *         Clearance and `scopeConfig` entries are stored independently:
- *         changing a target's clearance never deletes existing entries, so
- *         prior function entries take effect again when re-scoped.
+ *        Clearance and `scopeConfig` entries are stored independently:
+ *        changing a target's clearance never deletes existing entries, so
+ *        prior function entries take effect again when re-scoped.
  *
- *         Packed words
- *         ────────────
- *         members[module]     start (64) | end (64) | usesLeft (128)
- *         scopeConfig[key]    unused (94) | options (2) | pointer (160)
+ *        Packed words
+ *        ────────────
+ *        members[module]     start (64) | end (64) | usesLeft (128)
+ *        scopeConfig[key]    unused (94) | options (2) | pointer (160)
  *
- *         `pointer` is the address holding the packed condition tree. A
- *         zero `scopeConfig` means no entry.
+ *        `pointer` is the address holding the packed condition tree. A
+ *        zero `scopeConfig` means no entry.
  *
- *         Condition buffers
- *         ─────────────────
- *         Core treats condition trees as opaque bytes: the `allow*` setters
- *         store the buffer as-is, with no validation, and the caller is
- *         responsible for it. The format is owned by the Evaluator. The
- *         reference Evaluator offers a pure `pack` (validate and pack) to
- *         build buffers with an eth_call; `IEvaluator` does not require it.
+ *        Condition buffers
+ *        ─────────────────
+ *        Core treats condition trees as opaque bytes: the `allow*` setters
+ *        store the buffer as-is, with no validation, and the caller is
+ *        responsible for it. The format is owned by the Evaluator. The
+ *        reference Evaluator offers a pure `pack` (validate and pack) to
+ *        build buffers with an eth_call; `IEvaluator` does not require it.
  */
 abstract contract Setup is RolesStorage {
     /*//////////////////////////////////////////////////////////////
@@ -106,7 +106,7 @@ abstract contract Setup is RolesStorage {
         );
     }
 
-    /// @dev Sets the stateless condition evaluator contract used by this mod.
+    /// @dev   Sets the stateless condition evaluator contract used by this mod.
     /// @param _evaluator Address of the Evaluator contract.
     function setEvaluator(address _evaluator) external onlyOwner {
         _requireNonZeroAddress(_evaluator);
@@ -121,7 +121,7 @@ abstract contract Setup is RolesStorage {
                            ROLE MEMBERSHIP
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Grants a role to a module with optional session parameters.
+    /// @dev   Grants a role to a module with optional session parameters.
     /// @param module Module to grant the role to.
     /// @param roleKey Role to grant.
     /// @param startTimestamp Start timestamp (0 = immediately valid).
@@ -146,7 +146,7 @@ abstract contract Setup is RolesStorage {
         emit GrantRole(roleKey, module, startTimestamp, endTimestamp, usesLeft);
     }
 
-    /// @dev Revokes a role from a module.
+    /// @dev   Revokes a role from a module.
     /// @param module Module to revoke the role from.
     /// @param roleKey Role to revoke.
     function revokeRole(address module, bytes32 roleKey) public onlyOwner {
@@ -154,14 +154,14 @@ abstract contract Setup is RolesStorage {
         emit RevokeRole(roleKey, module);
     }
 
-    /// @dev Allows a module to renounce its own role.
+    /// @dev   Allows a module to renounce its own role.
     /// @param roleKey Role to renounce.
     function renounceRole(bytes32 roleKey) external {
         delete roles[roleKey].members[msg.sender];
         emit RevokeRole(roleKey, msg.sender);
     }
 
-    /// @dev Batch assigns roles to a module.
+    /// @dev   Batch assigns roles to a module.
     /// @param module Module to assign roles to.
     /// @param roleKeys Roles to assign.
     /// @param memberOf true to grant, false to revoke.
@@ -180,8 +180,9 @@ abstract contract Setup is RolesStorage {
         }
     }
 
-    /// @dev Sets the default role used for a module if it calls
-    ///      execTransactionFromModule() or execTransactionFromModuleReturnData().
+    /// @dev   Sets the default role used for a module if it calls
+    ///        execTransactionFromModule() or
+    ///        execTransactionFromModuleReturnData().
     /// @param module Address of the module on which to set default role.
     /// @param roleKey Role to be set as default.
     function setDefaultRole(
@@ -196,12 +197,12 @@ abstract contract Setup is RolesStorage {
                          TARGET PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Allows transactions to a target address, restricted by a
-    ///      target-wide condition: the same condition tree governs every
-    ///      call to the target, regardless of selector.
+    /// @dev   Allows transactions to a target address, restricted by a
+    ///        target-wide condition: the same condition tree governs every
+    ///        call to the target, regardless of selector.
     ///
-    ///      Sets Clearance.Target and writes the target entry. The buffer is
-    ///      stored without validation - see the contract-level note.
+    ///        Sets Clearance.Target and writes the target entry. The buffer is
+    ///        stored without validation - see the contract-level note.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     /// @param packedConditions Packed condition buffer. Empty bytes means
@@ -225,7 +226,7 @@ abstract contract Setup is RolesStorage {
         emit AllowTarget(roleKey, targetAddress, packedConditions, options);
     }
 
-    /// @dev Designates only specific functions can be called.
+    /// @dev   Designates only specific functions can be called.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     function scopeTarget(
@@ -237,8 +238,8 @@ abstract contract Setup is RolesStorage {
         emit ScopeTarget(roleKey, targetAddress);
     }
 
-    /// @dev Resets Clearance to None: only a global function entry can still
-    ///      authorize calls to this target. Deletes no entries.
+    /// @dev   Resets Clearance to None: only a global function entry can still
+    ///        authorize calls to this target. Deletes no entries.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     function revokeTarget(
@@ -254,11 +255,11 @@ abstract contract Setup is RolesStorage {
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Allows a single function on a target address, restricted by a
-    ///      condition tree. Writes a function entry, which takes effect only
-    ///      while the target is scoped (Clearance.Function, see scopeTarget).
-    ///      The buffer is stored without validation - see the contract-level
-    ///      note.
+    /// @dev   Allows a single function on a target address, restricted by a
+    ///        condition tree. Writes a function entry, which takes effect only
+    ///        while the target is scoped (Clearance.Function, see scopeTarget).
+    ///        The buffer is stored without validation - see the contract-level
+    ///        note.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     /// @param selector 4 byte function selector.
@@ -286,12 +287,12 @@ abstract contract Setup is RolesStorage {
         );
     }
 
-    /// @dev Writes a global function entry: allows a function selector on
-    ///      all targets, restricted by a condition tree. Always enforces no
-    ///      send and no delegatecall (ExecutionOptions.None). Consulted only
-    ///      when no target or function entry matches, and never for empty
-    ///      calldata. The buffer is stored without validation - see the
-    ///      contract-level note.
+    /// @dev   Writes a global function entry: allows a function selector on
+    ///        all targets, restricted by a condition tree. Always enforces no
+    ///        send and no delegatecall (ExecutionOptions.None). Consulted only
+    ///        when no target or function entry matches, and never for empty
+    ///        calldata. The buffer is stored without validation - see the
+    ///        contract-level note.
     /// @param roleKey identifier of the role to be modified.
     /// @param selector 4 byte function selector.
     /// @param packedConditions Packed condition buffer. Empty bytes means
@@ -308,7 +309,7 @@ abstract contract Setup is RolesStorage {
         emit AllowFunctionGlobally(roleKey, selector, packedConditions);
     }
 
-    /// @dev Deletes the function entry for a selector on a target.
+    /// @dev   Deletes the function entry for a selector on a target.
     /// @param roleKey identifier of the role to be modified.
     /// @param targetAddress Destination address of transaction.
     /// @param selector 4 byte function selector.
@@ -322,7 +323,7 @@ abstract contract Setup is RolesStorage {
         emit RevokeFunction(roleKey, targetAddress, selector);
     }
 
-    /// @dev Deletes the global function entry for a selector.
+    /// @dev   Deletes the global function entry for a selector.
     /// @param roleKey identifier of the role to be modified.
     /// @param selector 4 byte function selector.
     function revokeFunctionGlobally(
@@ -358,12 +359,12 @@ abstract contract Setup is RolesStorage {
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
 
-    /// @dev Updates an allowance's refill parameters going forward. Settles
-    ///      the balance accrued under the old parameters without clamping it
-    ///      to the new `maxRefill`, and resets the refill timestamp to the
-    ///      current block timestamp (dropping any partial period) unless it
-    ///      is already in the future. On a key that was never set, creates
-    ///      the allowance with a zero balance.
+    /// @dev   Updates an allowance's refill parameters going forward. Settles
+    ///        the balance accrued under the old parameters without clamping it
+    ///        to the new `maxRefill`, and resets the refill timestamp to the
+    ///        current block timestamp (dropping any partial period) unless it
+    ///        is already in the future. On a key that was never set, creates
+    ///        the allowance with a zero balance.
     /// @param key The allowance key.
     /// @param maxRefill Cap at which refilling stops. Pass 0 to set to max uint128.
     /// @param refill Amount added to balance each period.

@@ -12,22 +12,21 @@ type Operand is uint256;
 using OperandLib for Operand global;
 
 /**
- * @title OperandLib
- * @notice Reads operands from a packed condition.
+ * @title OperandLib - Reads operands from a packed condition.
  *
- * @dev `Packer` stores operands as 3-byte entries.
+ * @dev   `Packer` stores operands as 3-byte entries.
  *
- *      Operand entry layout:
- *           4               4               16
- *      ┌──────────┬────────────────┬──────────────────┐
- *      │  source  │ interpretation │  indexOrOffset   │
- *      └──────────┴────────────────┴──────────────────┘
+ *        Operand entry layout:
+ *             4               4               16
+ *        ┌──────────┬────────────────┬──────────────────┐
+ *        │  source  │ interpretation │  indexOrOffset   │
+ *        └──────────┴────────────────┴──────────────────┘
  *
- *      The meaning of `indexOrOffset` depends on `source`:
- *        - `Calldata`, `Length`   shape index
- *        - `Literal`              byte offset in the literals section
- *        - `ReturnData`           word index
- *        - `From`, `To`, `Value`  (unused)
+ *        The meaning of `indexOrOffset` depends on `source`:
+ *          - `Calldata`, `Length`   shape index
+ *          - `Literal`              byte offset in the literals section
+ *          - `ReturnData`           word index
+ *          - `From`, `To`, `Value`  (unused)
  */
 library OperandLib {
     uint256 private constant STRIDE = 3;

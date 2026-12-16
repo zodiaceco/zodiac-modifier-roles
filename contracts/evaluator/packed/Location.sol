@@ -10,21 +10,21 @@ using LocationLib for Location global;
 type Location is uint256;
 
 /**
- * @title LocationLib
- * @notice Stores packed calldata locations in memory by shape index.
+ * @title LocationLib - Stores packed calldata locations in memory by shape
+ *        index.
  *
- * @dev One 32-byte word per shape. A zero word means unset.
+ * @dev   One 32-byte word per shape. A zero word means unset.
  *
- *      Entry layout (bits):
- *           94        1          1         40        40          40           40
- *      ┌──────────┬────────┬───────────┬─────────┬─────────┬────────────┬────────────┐
- *      │  unused  │ IS_SET │ IS_SLICED │  start  │   end   │ dataOffset │ dataLength │
- *      └──────────┴────────┴───────────┴─────────┴─────────┴────────────┴────────────┘
+ *        Entry layout (bits):
+ *             94        1          1         40        40          40           40
+ *        ┌──────────┬────────┬───────────┬─────────┬─────────┬────────────┬────────────┐
+ *        │  unused  │ IS_SET │ IS_SLICED │  start  │   end   │ dataOffset │ dataLength │
+ *        └──────────┴────────┴───────────┴─────────┴─────────┴────────────┴────────────┘
  *
- *      dataOffset and dataLength describe the original calldata in bytes.
+ *        dataOffset and dataLength describe the original calldata in bytes.
  *
- *      The bounds of [start, end) are element indices for arrays and byte
- *      offsets relative to dataOffset for all other shapes.
+ *        The bounds of [start, end) are element indices for arrays and byte
+ *        offsets relative to dataOffset for all other shapes.
  */
 library LocationLib {
     uint256 private constant IS_SLICED = 1 << 160;
@@ -116,9 +116,9 @@ library LocationLib {
      * @notice Returns the full encoded array and the absolute index of an
      *         element in the active slice.
      *
-     * @dev `relativeIndex` is the element's zero-based position
-     *      within the active slice. The caller must ensure the array location
-     *      is valid and the index is in bounds. Neither is checked here.
+     * @dev    `relativeIndex` is the element's zero-based position within the
+     *         active slice. The caller must ensure the array location is valid
+     *         and the index is in bounds. Neither is checked here.
      */
     function asArray(
         Location self,
@@ -153,8 +153,8 @@ library LocationLib {
 
     /**
      * @notice Returns the packed location of `self[start:end]`.
-     * @dev Both bounds are relative to the current start.
-     *      Assumes `self` is set and `start <= end <= current length`.
+     * @dev    Both bounds are relative to the current start.
+     *         Assumes `self` is set and `start <= end <= current length`.
      */
     function slice(
         Location self,

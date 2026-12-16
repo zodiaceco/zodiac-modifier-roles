@@ -13,19 +13,18 @@ type Rule is uint256;
 using RuleLib for Rule global;
 
 /**
- * @title RuleLib
- * @notice Reads rules from a packed condition.
+ * @title RuleLib - Reads rules from a packed condition.
  *
- * @dev `Packer` stores rules as 8-byte entries in breadth-first order. A
- *      rule's children are consecutive, `childOffset` entries ahead (0 for
- *      leaves). `operandStart` is the entry index in the operand section
- *      (0 when `operandCount == 0`).
+ * @dev   `Packer` stores rules as 8-byte entries in breadth-first order. A
+ *        rule's children are consecutive, `childOffset` entries ahead (0 for
+ *        leaves). `operandStart` is the entry index in the operand section
+ *        (0 when `operandCount == 0`).
  *
- *      Entry layout (bits):
- *           8             16            16            8             16
- *      ┌──────────┬────────────┬─────────────┬──────────────┬──────────────┐
- *      │ operator │ childCount │ childOffset │ operandCount │ operandStart │
- *      └──────────┴────────────┴─────────────┴──────────────┴──────────────┘
+ *        Entry layout (bits):
+ *             8             16            16            8             16
+ *        ┌──────────┬────────────┬─────────────┬──────────────┬──────────────┐
+ *        │ operator │ childCount │ childOffset │ operandCount │ operandStart │
+ *        └──────────┴────────────┴─────────────┴──────────────┴──────────────┘
  */
 library RuleLib {
     uint256 private constant STRIDE = 8;

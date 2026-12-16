@@ -10,21 +10,23 @@ import {Location} from "../packed/Location.sol";
 import {Operand} from "../packed/Operand.sol";
 
 /**
- * @title Slice
- * @notice Computes a narrowed [start, end) `Location` for a target shape.
+ * @title Slice - Computes a narrowed [start, end) `Location` for a target
+ *        shape.
  *
- * @dev Returns the location and its next value without mutating `captures`.
+ * @dev   Returns the location and its next value without mutating `captures`.
  *
- *      Operand layout:
- *      [ shape, start ]  or  [ shape, start, end ]
- *        └──── 2 ───┘          └────── 3 ──────┘
+ *        Operand layout:
+ *        [ shape, start ]  or  [ shape, start, end ]
+ *          └──── 2 ───┘          └────── 3 ──────┘
  *
- *      Start is inclusive. End is exclusive and defaults to the current length.
- *        - `Word`, `Buffer`: byte indices
- *        - `Array`         : element indices
+ *        Start is inclusive. End is exclusive and defaults to the current
+ *        length.
+ *          - `Word`, `Buffer`: byte indices
+ *          - `Array`         : element indices
  *
- *      Negative `Int` indices count back from the length (-1 is the last
- *      item). Out-of-bounds or inverted ranges return `Malformed`, never clamp.
+ *        Negative `Int` indices count back from the length (-1 is the last
+ *        item). Out-of-bounds or inverted ranges return `Malformed`, never
+ *        clamp.
  */
 library Slice {
     function narrow(

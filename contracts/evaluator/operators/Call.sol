@@ -9,21 +9,20 @@ import {OperandValue} from "../OperandValue.sol";
 import {Operand} from "../packed/Operand.sol";
 
 /**
- * @title Call
- * @notice Staticcalls a contract and exposes its return data to the child
- *         rule as 32-byte words.
+ * @title Call - Staticcalls a contract and exposes its return data to the child
+ *        rule as 32-byte words.
  *
- * @dev With two operands, `callData` is sent as-is. With three or more, the
- *      calldata is ABI-encoded from a 4-byte `selector` and `arg` operands.
+ * @dev   With two operands, calldata is sent as-is. With three or more, the
+ *        calldata is ABI-encoded from a 4-byte `selector` and `arg` operands.
  *
- *      Operand layout:
+ *        Operand layout:
  *
- *      [ target, callData ]  or  [ target, selector, arg0, arg1, ... ]
- *        └────── 2 ─────┘          └────────────── 3+ ─────────────┘
+ *        [ target, callData ]  or  [ target, selector, arg0, arg1, ... ]
+ *          └────── 2 ─────┘          └────────────── 3+ ─────────────┘
  *
- *      The target must have deployed code, the staticcall must succeed, and
- *      the return data must be one or more whole 32-byte words. The child
- *      reads word `n` through a `ReturnData` operand.
+ *        The target must have deployed code, the staticcall must succeed, and
+ *        the return data must be one or more whole 32-byte words. The child
+ *        reads word `n` through a `ReturnData` operand.
  */
 library Call {
     function execute(

@@ -10,17 +10,15 @@ import "../IEvaluator.sol";
 import "../periphery/interfaces/ITransactionUnwrapper.sol";
 
 /**
- * @title   Authorization
+ * @title Authorization - Authorizes transactions by evaluating role
+ *        permissions and conditions.
  *
- * @notice Authorizes transactions by evaluating role permissions and condition
- *         trees.
+ * @dev   The authorization follows three steps:
+ *        1. Scope Resolution: Resolves the permission configuration
+ *        2. Execution Options: Checks for value transfer and tx operation
+ *        3. Payload Validation: Evaluates condition trees against tx data
  *
- * @dev    The authorization follows three steps:
- *         1. Scope Resolution: Resolves the permission configuration
- *         2. Execution Options: Checks for value transfer and tx operation
- *         3. Payload Validation: Evaluates condition trees against tx data
- *
- *         Transaction bundles are supported via adapter-based unwrapping.
+ *        Transaction bundles are supported via adapter-based unwrapping.
  */
 abstract contract Authorization is RolesStorage {
     function _authorize(

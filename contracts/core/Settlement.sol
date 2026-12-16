@@ -9,18 +9,16 @@ import "./Accrual.sol";
 import "./Storage.sol";
 
 /**
- * @title   Settlement
- * @notice  Accrues allowances and persists allowance consumption and membership
- *          updates to storage.
+ * @title Settlement - Accrues allowances and persists allowance consumption and
+ *        membership updates to storage.
  *
- * @dev     Invoked after successful execution. Reentrancy is prevented by the
- *          nonReentrant modifier on execution entry points.
- *
- * @author  gnosisguild
+ * @dev   Invoked after successful execution. Reentrancy is prevented by the
+ *        nonReentrant modifier on execution entry points.
  */
 abstract contract Settlement is RolesStorage, IRolesCore {
     /**
-     * @dev Settles allowance consumption and membership updates after a successful execution.
+     * @dev   Settles allowance consumption and membership updates after a
+     *        successful execution.
      *
      * @param sender The address that initiated the transaction
      * @param roleKey The role key used for execution
@@ -118,9 +116,9 @@ abstract contract Settlement is RolesStorage, IRolesCore {
                                 VIEWS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Returns a module's membership of a role.
-    /// @param module Address of the module
-    /// @param roleKey Identifier of the role
+    /// @dev    Returns a module's membership of a role.
+    /// @param  module Address of the module
+    /// @param  roleKey Identifier of the role
     /// @return active Whether the module can currently execute under the
     ///         role: it is enabled and the membership is within its validity
     ///         window
@@ -148,9 +146,9 @@ abstract contract Settlement is RolesStorage, IRolesCore {
             isModuleEnabled(module);
     }
 
-    /// @dev Returns the accrued allowance balance at current block.timestamp.
-    ///      Read by the Evaluator via IRolesCore.
-    /// @param allowanceKey The allowance key.
+    /// @dev    Returns the accrued allowance balance at current
+    ///         block.timestamp. Read by the Evaluator via IRolesCore.
+    /// @param  allowanceKey The allowance key.
     /// @return balance The accrued balance.
     /// @return timestamp The timestamp of the last accrual point.
     function accruedAllowance(

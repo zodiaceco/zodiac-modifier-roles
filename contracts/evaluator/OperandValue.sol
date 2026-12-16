@@ -8,10 +8,8 @@ import {Captures, Interpretation, Source} from "./EvaluatorTypes.sol";
 import {Operand} from "./packed/Operand.sol";
 
 /**
- * @title OperandValue
- * @notice Reads an `Operand` from `Captures` (calldata locations, literals,
- *         or call context) as raw bytes or an interpreted word, returning
- *         `false` when unavailable or out of range.
+ * @title OperandValue - Reads an `Operand` from `Captures` as raw bytes or an
+ *        interpreted word.
  */
 library OperandValue {
     /**
@@ -94,7 +92,7 @@ library OperandValue {
      *      Int   1..32 bytes, right-aligned and sign-extended.
      *
      *      Returns `false` if the operand is unavailable or its byte length
-     *     is invalid for the interpretation.
+     *      is invalid for the interpretation.
      */
     function asWord(
         Operand operand,

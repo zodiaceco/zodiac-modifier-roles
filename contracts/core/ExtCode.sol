@@ -14,12 +14,12 @@ interface ISingletonFactory {
 }
 
 /**
- * @title  ExtCode
- * @notice Stores immutable byte buffers as contract runtime code (SSTORE2).
+ * @title ExtCode - Stores immutable byte buffers as contract runtime code
+ *        (SSTORE2).
  *
- * @dev    Deployed via the ERC-2470 singleton factory with salt 0, so
- *         identical buffers resolve to the same address chain-wide.
- *         Runtime code is `0x00 ++ buffer`; readers skip the leading byte.
+ * @dev   Deployed via the ERC-2470 singleton factory with salt 0, so
+ *        identical buffers resolve to the same address chain-wide.
+ *        Runtime code is `0x00 ++ buffer`; readers skip the leading byte.
  */
 library ExtCode {
     address internal constant SINGLETON_FACTORY =
@@ -29,7 +29,7 @@ library ExtCode {
      * @notice Stores `buffer` and returns the address of its pointer contract.
      *         Deploys only if the pointer does not exist yet.
      *
-     * @param buffer   The bytes to store.
+     * @param  buffer   The bytes to store.
      * @return pointer The address whose runtime code is `0x00 ++ buffer`.
      */
     function write(bytes calldata buffer) internal returns (address pointer) {

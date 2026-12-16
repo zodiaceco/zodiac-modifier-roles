@@ -10,23 +10,22 @@ import {Operand} from "../packed/Operand.sol";
 import {Units} from "./Units.sol";
 
 /**
- * @title WithinRatio
- * @notice Checks whether the relative amount divided by the reference
- *         amount is within the configured bounds.
+ * @title WithinRatio - Checks whether the relative amount divided by the
+ *        reference amount is within the configured bounds.
  *
- * @dev Bounds are inclusive and expressed in basis points (`10,000 = 100%`).
- *      A zero bound disables that side of the check.
+ * @dev   Bounds are inclusive and expressed in basis points (`10,000 = 100%`).
+ *        A zero bound disables that side of the check.
  *
- *      Amounts can be scaled to a common decimal precision and then
- *      optionally priced using `IPricing` adapters.
+ *        Both amounts can be converted to a common unit: scaled to the same
+ *        decimals, then each optionally priced using an `IPricing` adapter.
  *
- *      Operand layout:
- *                                              (optional)               (optional)              (optional)
- *      [ ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams ]
- *        └──────────── 4 ───────────┘
- *        └───────────────────────── 6 ─────────────────────────┘
- *        └───────────────────────────────────── 8 ─────────────────────────────────────┘
- *        └───────────────────────────────────────────────── 10 ────────────────────────────────────────────────┘
+ *        Operand layout:
+ *                                                (optional)                (optional)              (optional)
+ *        [ ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams ]
+ *          └──────────── 4 ───────────┘
+ *          └───────────────────────── 6 ─────────────────────────┘
+ *          └───────────────────────────────────── 8 ─────────────────────────────────────┘
+ *          └───────────────────────────────────────────────── 10 ────────────────────────────────────────────────┘
  */
 library WithinRatio {
     uint256 private constant BPS = 10_000;

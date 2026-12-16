@@ -15,6 +15,10 @@ struct UnwrappedTransaction {
     uint256 dataSize;
 }
 
+/**
+ * @title ITransactionUnwrapper - Splits a batched transaction into its
+ *        individual transactions.
+ */
 interface ITransactionUnwrapper {
     function unwrap(
         address to,

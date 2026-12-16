@@ -18,23 +18,22 @@ import {Rule} from "./packed/Rule.sol";
 import "./EvaluatorTypes.sol";
 
 /**
- * @title Engine
- * @notice Evaluates a `Condition` against calldata.
+ * @title Engine - Evaluates a `Condition` against calldata.
  *
- * @dev Runs in two stages:
- *        1. `AbiScanner.scan` validates canonical ABI encoding and maps each
- *           shape's calldata location.
- *        2. Walks the rule tree recursively against those locations and the
- *           running allowance consumptions.
+ * @dev   Runs in two stages:
+ *          1. `AbiScanner.scan` validates canonical ABI encoding and maps each
+ *             shape's calldata location.
+ *          2. Walks the rule tree recursively against those locations and the
+ *             running allowance consumptions.
  *
- *      Assumes a well-formed `Condition` (`Integrity`, `Packer`).
+ *        Assumes a well-formed `Condition` (`Integrity`, `Packer`).
  */
 library Engine {
     /**
      * @notice Evaluates `rootRule` against `data` under `ctx`.
-     * @param data     Calldata to inspect.
-     * @param rootRule Root of the packed rule tree prepared by `Unpacker`.
-     * @param ctx      Evaluation context prepared by `Unpacker`.
+     * @param  data     Calldata to inspect.
+     * @param  rootRule Root of the packed rule tree prepared by `Unpacker`.
+     * @param  ctx      Evaluation context prepared by `Unpacker`.
      * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
      * @return next    Updated consumptions on pass, unspecified on failure.
      */

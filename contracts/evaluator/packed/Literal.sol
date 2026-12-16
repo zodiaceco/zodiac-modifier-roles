@@ -10,14 +10,13 @@ using LiteralLib for Literal global;
 type Literal is uint256;
 
 /**
- * @title LiteralLib
- * @notice Reads literals from a packed condition.
+ * @title LiteralLib - Reads literals from a packed condition.
  *
- * @dev Entry layout (widths in bits):
- *           16            N × 8
- *      ┌──────────┬───────────────────┐
- *      │  length  │       data        │
- *      └──────────┴───────────────────┘
+ * @dev   Entry layout (bits):
+ *             16            N × 8
+ *        ┌──────────┬───────────────────┐
+ *        │  length  │       data        │
+ *        └──────────┴───────────────────┘
  */
 library LiteralLib {
     function mload(

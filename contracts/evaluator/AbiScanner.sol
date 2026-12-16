@@ -9,34 +9,33 @@ import {Location} from "./packed/Location.sol";
 import {Shape} from "./packed/Shape.sol";
 
 /**
- * @title AbiScanner
- * @notice Validates canonical ABI encoding against a shape tree and records
- *         `Location` slots for captured shapes.
+ * @title AbiScanner - Validates canonical ABI encoding against a shape tree and
+ *        records `Location` slots for captured shapes.
  *
- * @dev Canonical encoding means all nodes fit in bounds, tails are contiguous
- *      and in order, `bytes` padding is zero, and normal `Buffer`s have no
- *      trailing bytes. Malformed calldata never reverts.
+ * @dev   Canonical encoding means all nodes fit in bounds, tails are contiguous
+ *        and in order, `bytes` padding is zero, and normal `Buffer`s have no
+ *        trailing bytes. Malformed calldata never reverts.
  *
- *      Inline subtrees (`Word`, static `Tuple`) are bounded once by their
- *      parent and walked only for captures. Dynamic subtrees (`Buffer`,
- *      `Array`, dynamic `Tuple`) are validated in full and return their byte
- *      size.
+ *        Inline subtrees (`Word`, static `Tuple`) are bounded once by their
+ *        parent and walked only for captures. Dynamic subtrees (`Buffer`,
+ *        `Array`, dynamic `Tuple`) are validated in full and return their byte
+ *        size.
  *
- *      Only captured shapes are written to `Location`, uncaptured slots remain
- *      zero. `Array` elements are validated during `scan` and mapped per
- *      iteration by `scanArrayElement`.
+ *        Only captured shapes are written to `Location`, uncaptured slots
+ *        remain zero. `Array` elements are validated during `scan` and mapped
+ *        per iteration by `scanArrayElement`.
  *
- *      Assumes a well-formed shape tree (`Integrity`, `Packer`).
+ *        Assumes a well-formed shape tree (`Integrity`, `Packer`).
  */
 library AbiScanner {
     using UncheckedCalldata for bytes;
 
     /**
      * @notice Validates `data` against the declared abi shape and records
-     *          capture locations.
+     *         capture locations.
      *
-     * @dev Discard `locations` on failure; failed variant branches are
-     *      cleared back to zero.
+     * @dev    Discard `locations` on failure; failed variant branches are
+     *         cleared back to zero.
      */
     function scan(
         bytes calldata data,
@@ -244,9 +243,9 @@ library AbiScanner {
     /**
      * @notice Maps one array element into the shared iteration slots.
      *
-     * @dev `scan` must have validated the array, and `relativeIndex` must be
-     *      within the active slice. Overwrites any slots populated by the
-     *      previous iteration.
+     * @dev    `scan` must have validated the array, and `relativeIndex` must be
+     *         within the active slice. Overwrites any slots populated by the
+     *         previous iteration.
      */
     function scanArrayElement(
         Shape arrayShape,
@@ -296,11 +295,10 @@ library AbiScanner {
 }
 
 /**
- * @title UncheckedCalldata
- * @notice Reads words and slices calldata without copying.
+ * @title UncheckedCalldata - Reads words and slices calldata without copying.
  *
- * @dev All operations are unchecked. Callers must establish bounds within
- *      the supplied view before reading or slicing it.
+ * @dev   All operations are unchecked. Callers must establish bounds within
+ *        the supplied view before reading or slicing it.
  */
 library UncheckedCalldata {
     /// @dev `self[start:end]`
