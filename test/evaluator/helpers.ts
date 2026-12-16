@@ -18,7 +18,7 @@ import type { AbiShape, Capture } from "./shape.ts";
                                 ENUMS
 //////////////////////////////////////////////////////////////*/
 
-// Mirror `contracts/evaluator-next/EvaluatorTypes.sol`
+// Mirror `contracts/evaluator/EvaluatorTypes.sol`
 
 export enum Status {
   Ok = 0,
@@ -134,7 +134,7 @@ export function flattenCondition({ shape, rule }: Condition) {
 const DEFAULT_AVATAR: Address = "0x000000000000000000000000000000000000aaaa";
 
 export async function setup({ viem }: Connection) {
-  const evaluator = await viem.deployContract("EvaluatorNext");
+  const evaluator = await viem.deployContract("Evaluator");
   const core = await viem.deployContract("MockCore", [DEFAULT_AVATAR]);
   const [wallet] = await viem.getWalletClients();
   const publicClient = await viem.getPublicClient();

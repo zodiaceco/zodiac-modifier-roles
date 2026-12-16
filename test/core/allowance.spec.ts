@@ -16,8 +16,8 @@ import type { Address, Hex } from "viem";
 
 import { ExecutionOptions, encodeMultisendPayload } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
-import { and, withinAllowance } from "../evaluator-next/rule.ts";
+import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
+import { and, withinAllowance } from "../evaluator/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

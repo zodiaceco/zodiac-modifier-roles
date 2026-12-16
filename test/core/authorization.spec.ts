@@ -25,9 +25,9 @@ import {
   type RolesContract,
 } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { Status } from "../evaluator-next/helpers.ts";
-import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
-import { eq, uint, withinAllowance } from "../evaluator-next/rule.ts";
+import { Status } from "../evaluator/helpers.ts";
+import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
+import { eq, uint, withinAllowance } from "../evaluator/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

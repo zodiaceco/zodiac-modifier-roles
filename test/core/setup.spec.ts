@@ -16,8 +16,8 @@ import type { Hex } from "viem";
 
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { calldata, capture, tuple, word } from "../evaluator-next/shape.ts";
-import { eq, uint } from "../evaluator-next/rule.ts";
+import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
+import { eq, uint } from "../evaluator/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;

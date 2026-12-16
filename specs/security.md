@@ -1,6 +1,6 @@
 # Security properties
 
-The properties the evaluator (`evaluator-next`) holds, and what each one rests
+The properties the evaluator (`contracts/evaluator`) holds, and what each one rests
 on.
 
 ## 1. Calldata is proven canonical before any rule runs

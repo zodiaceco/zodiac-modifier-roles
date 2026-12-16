@@ -2,14 +2,14 @@ import { toFunctionSelector } from "viem";
 import type { Address, Hex } from "viem";
 import { deployFactories } from "@zodiaceco/core-contracts/tooling";
 
-import { EvaluatorNext } from "../build/contracts.ts";
+import { Evaluator } from "../build/contracts.ts";
 import type { RolesContract } from "./utils.ts";
 import type { Connection } from "./network.ts";
-import { flattenCondition, type Condition } from "./evaluator-next/helpers.ts";
+import { flattenCondition, type Condition } from "./evaluator/helpers.ts";
 
 export function createSetup({ viem, provider }: Connection) {
   async function deployEvaluator() {
-    return viem.deployContract("EvaluatorNext");
+    return viem.deployContract("Evaluator");
   }
 
   /**
@@ -20,8 +20,8 @@ export function createSetup({ viem, provider }: Connection) {
   async function packCondition(condition: Condition): Promise<Hex> {
     const publicClient = await viem.getPublicClient();
     return publicClient.readContract({
-      abi: EvaluatorNext.abi,
-      code: EvaluatorNext.bytecode,
+      abi: Evaluator.abi,
+      code: Evaluator.bytecode,
       functionName: "pack",
       args: [flattenCondition(condition)],
     });

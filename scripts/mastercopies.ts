@@ -70,7 +70,7 @@ export function buildMastercopyDeployments(
   };
 
   return [
-    deployment("contracts/evaluator-next/Evaluator.sol:Evaluator"),
+    deployment("contracts/evaluator/Evaluator.sol:Evaluator"),
     deployment(
       "contracts/periphery/unwrappers/MultiSendUnwrapper.sol:MultiSendUnwrapper",
     ),
