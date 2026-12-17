@@ -269,36 +269,34 @@ library AbiScanner {
      *         previous iteration.
      */
     function scanArrayElement(
-        Shape arrayShape,
-        Location arrayLocation,
+        Shape shape,
+        Location location,
         uint256 relativeIndex
     ) internal pure {
-        if (!arrayShape.hasInnerCapture()) return;
+        if (!shape.hasInnerCapture()) return;
 
         /**
          * Array slices keep the full calldata region. Rules count from
          * zero, so add the slice start to get the real element index.
          */
-        (bytes calldata data, uint256 index) = arrayLocation.asArray(
-            relativeIndex
-        );
+        (bytes calldata data, uint256 index) = location.asArray(relativeIndex);
 
         // Skip the leading element-count word
         bytes calldata body = data.slice(32);
-        (Shape element, Location elementLoc, ) = arrayShape.children(
-            arrayLocation
+        (Shape elementShape, Location elementLocation, ) = shape.children(
+            location
         );
-        uint256 inlineSize = element.inlineSize();
+        uint256 inlineSize = elementShape.inlineSize();
         if (inlineSize > 0) {
             uint256 start = index * inlineSize;
             _walkInline(
                 body.slice(start, start + inlineSize),
-                element,
-                elementLoc
+                elementShape,
+                elementLocation
             );
         } else {
             uint256 start = body.wordAt(index * 32);
-            _walkDynamic(body.slice(start), element, elementLoc);
+            _walkDynamic(body.slice(start), elementShape, elementLocation);
         }
     }
 
