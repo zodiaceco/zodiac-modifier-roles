@@ -29,27 +29,31 @@ import "./EvaluatorTypes.sol";
  */
 library Engine {
     /**
-     * @notice Evaluates `rootRule` against `data` under `ctx`.
-     * @param  data     Calldata to inspect.
-     * @param  rootRule Root of the packed rule tree prepared by `Unpacker`.
-     * @param  ctx      Evaluation context prepared by `Unpacker`.
+     * @notice Evaluates the rule tree against `data` under `ctx`.
+     * @param  data    Calldata to inspect.
+     * @param  rules   Pointer to the first entry in the packed rule table.
+     * @param  ctx     Evaluation context prepared by `Unpacker`.
      * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
-     * @return next    Updated consumptions on pass, unspecified on failure.
+     * @return next    Updated consumptions on pass, unchanged on failure.
      */
     function evaluate(
         bytes calldata data,
-        Rule rootRule,
+        Rule rules,
         Context memory ctx
     ) internal view returns (Status status, Consumption[] memory) {
-        if (!AbiScanner.scan(data, ctx.rootShape, ctx.captures.locations)) {
+        if (!AbiScanner.scan(data, ctx.shapes, ctx.captures.locations)) {
             return (Status.Malformed, ctx.consumptions);
         }
 
-        status = _evaluate(rootRule, ctx);
+        status = _walk(rules, ctx);
         return (status, ctx.consumptions);
     }
 
-    function _evaluate(
+    /**
+     * @dev Walks the rule subtree rooted at `rule`.
+     *      On failure, `ctx.consumptions` remains unchanged.
+     */
+    function _walk(
         Rule rule,
         Context memory ctx
     ) private view returns (Status) {
@@ -91,10 +95,9 @@ library Engine {
     /**
      * @dev Evaluates `And` or `Or` over `rule`'s children.
      *
-     *      `And` threads consumptions through its children and reports the
-     *      first failing child. `Or` evaluates each child from the incoming
-     *      consumptions, passes on the first passing child with its updates,
-     *      or reports `OrViolation`.
+     *      `And` threads consumptions through its children, rolling them back
+     *      on failure and reporting the first failing child. `Or` passes on
+     *      the first passing child with its updates, or reports `OrViolation`.
      */
     function _logical(
         Rule rule,
@@ -105,9 +108,15 @@ library Engine {
         Consumption[] memory consumptions = ctx.consumptions;
 
         for (uint256 i; i < count; ++i) {
-            if (!all) ctx.consumptions = consumptions;
-            status = _evaluate(child, ctx);
-            if ((status == Status.Ok) != all) return status;
+            status = _walk(child, ctx);
+            if (all && status != Status.Ok) {
+                ctx.consumptions = consumptions;
+                return status;
+            }
+            if (!all && status == Status.Ok) {
+                return Status.Ok;
+            }
+
             child = child.next();
         }
         return all ? Status.Ok : Status.OrViolation;
@@ -120,9 +129,8 @@ library Engine {
      *      With more than one, behaves like `Zip.some` / `Zip.every`.
      *
      *      `Every` passes on empty Arrays, threads consumptions across
-     *      elements, and reports the first failure. `Some` evaluates each
-     *      element from the incoming consumptions, passes on the first match
-     *      with its updates, or reports `SomeViolation`.
+     *      elements, and rolls them back on the first failure. `Some` passes
+     *      on the first match with its updates, or reports `SomeViolation`.
      */
     function _iterate(
         Rule rule,
@@ -158,17 +166,21 @@ library Engine {
             for (uint256 i; i < count; ++i) {
                 uint256 arrayIndex = o.indexOrOffset();
                 AbiScanner.scanArrayElement(
-                    ctx.rootShape.atIndex(arrayIndex),
+                    ctx.shapes.atIndex(arrayIndex),
                     locations.atIndex(arrayIndex),
                     index
                 );
                 o = o.next();
             }
 
-            if (!every) ctx.consumptions = consumptions;
-            status = _evaluate(child, ctx);
-            // Every stops at the first failure, Some at the first pass
-            if ((status == Status.Ok) != every) return status;
+            status = _walk(child, ctx);
+            if (every && status != Status.Ok) {
+                ctx.consumptions = consumptions;
+                return status;
+            }
+            if (!every && status == Status.Ok) {
+                return Status.Ok;
+            }
         }
         return every ? Status.Ok : Status.SomeViolation;
     }
@@ -181,7 +193,7 @@ library Engine {
     ) private view returns (Status) {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
-        (Status status, bytes32[] memory next) = Call.execute(
+        (Status status, bytes32[] memory next) = Call.evaluate(
             operands,
             operandCount,
             captures
@@ -190,21 +202,21 @@ library Engine {
 
         bytes32[] memory prev = captures.returnData;
         captures.returnData = next;
-        status = _evaluate(rule.firstChild(), ctx);
+        status = _walk(rule.firstChild(), ctx);
         captures.returnData = prev;
         return status;
     }
 
     /**
-     * @dev Narrows a shape's location via `Slice.narrow`, evaluates the child
-     *      rule against it, and restores the previous location afterwards.
+     * @dev Evaluates the child against the slice, then restores the previous
+     *      location whether the child passed or failed.
      */
     function _slice(
         Rule rule,
         Context memory ctx
     ) private view returns (Status) {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
-        (Status status, Location loc, bytes32 next) = Slice.narrow(
+        (Status status, Location loc, bytes32 next) = Slice.evaluate(
             operands,
             operandCount,
             ctx.captures
@@ -213,7 +225,7 @@ library Engine {
 
         bytes32 prev = loc.mload();
         loc.mstore(next);
-        status = _evaluate(rule.firstChild(), ctx);
+        status = _walk(rule.firstChild(), ctx);
         loc.mstore(prev);
         return status;
     }

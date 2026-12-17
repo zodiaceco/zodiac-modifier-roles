@@ -10,10 +10,10 @@ import {Operand} from "../pointers/Operand.sol";
 import {Captures, Status} from "../EvaluatorTypes.sol";
 
 /**
- * @title Slice - Computes a narrowed [start, end) `Location` for a target
- *        shape.
+ * @title Slice - Computes a shape's active range for the child rule.
  *
- * @dev   Returns the location and its next value without mutating `captures`.
+ * @dev   Returns the target location and its sliced value without modifying
+ *        the capture. Engine applies the slice for the duration of the child.
  *
  *        Operand layout:
  *        [ shape, start ]  or  [ shape, start, end ]
@@ -29,7 +29,7 @@ import {Captures, Status} from "../EvaluatorTypes.sol";
  *        clamp.
  */
 library Slice {
-    function narrow(
+    function evaluate(
         Operand operands,
         uint256 operandCount,
         Captures memory captures
@@ -60,7 +60,7 @@ library Slice {
         return (
             Status.Ok,
             location,
-            location.slice(uint256(start), uint256(end))
+            location.packSlice(uint256(start), uint256(end))
         );
     }
 }

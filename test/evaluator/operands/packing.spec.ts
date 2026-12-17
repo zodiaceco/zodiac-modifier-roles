@@ -45,8 +45,8 @@ describe("Operands - packed form", () => {
 
   // Shape flags (top nibble of byte 0)
   const IS_INLINE = 0x1;
-  const IS_CAPTURED = 0x2;
-  const HAS_CAPTURED_DESCENDANT = 0x4;
+  const HAS_SELF_CAPTURE = 0x2;
+  const HAS_INNER_CAPTURE = 0x4;
 
   // header (8B) | shapes (9B each: flags|encoding 1, leadingBytes 2, headWords 2, childCount 2, childOffset 2)
   const shapeEntry = (packed: Hex, shape: number) => {
@@ -543,9 +543,9 @@ describe("Operands - packed form", () => {
     assert.deepEqual(
       entries.map((e) => e.flags),
       [
-        HAS_CAPTURED_DESCENDANT,
-        HAS_CAPTURED_DESCENDANT,
-        IS_INLINE | IS_CAPTURED,
+        HAS_INNER_CAPTURE,
+        HAS_INNER_CAPTURE,
+        IS_INLINE | HAS_SELF_CAPTURE,
         IS_INLINE,
         0,
         0,
@@ -596,7 +596,7 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("HAS_CAPTURED_DESCENDANT reflects strict descendants only", async () => {
+  it("HAS_INNER_CAPTURE reflects strict descendants only", async () => {
     // Captured tuple whose children are uncaptured, alongside a captured tuple
     // that also has a captured descendant.
     const leafTuple = capture();
@@ -622,13 +622,13 @@ describe("Operands - packed form", () => {
     assert.deepEqual(
       Array.from({ length: 8 }, (_, i) => shapeEntry(packed, i).flags),
       [
-        HAS_CAPTURED_DESCENDANT,
-        IS_INLINE | HAS_CAPTURED_DESCENDANT,
-        IS_INLINE | IS_CAPTURED,
-        IS_INLINE | IS_CAPTURED | HAS_CAPTURED_DESCENDANT,
+        HAS_INNER_CAPTURE,
+        IS_INLINE | HAS_INNER_CAPTURE,
+        IS_INLINE | HAS_SELF_CAPTURE,
+        IS_INLINE | HAS_SELF_CAPTURE | HAS_INNER_CAPTURE,
         IS_INLINE,
         IS_INLINE,
-        IS_INLINE | IS_CAPTURED,
+        IS_INLINE | HAS_SELF_CAPTURE,
         IS_INLINE,
       ],
     );

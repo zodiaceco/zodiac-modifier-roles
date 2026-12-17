@@ -35,8 +35,8 @@ import {Condition, Operand, Rule, Shape} from "../ExternalTypes.sol";
  * ║ │ Each shape (72 bits = 9 bytes), in BFS order:                       │ ║
  * ║ │   • flags                 4 bits  [71–68]                           │ ║
  * ║ │       bit 0 (0x1): IS_INLINE                                        │ ║
- * ║ │       bit 1 (0x2): IS_CAPTURED                                      │ ║
- * ║ │       bit 2 (0x4): HAS_CAPTURED_DESCENDANT                          │ ║
+ * ║ │       bit 1 (0x2): HAS_SELF_CAPTURE                                 │ ║
+ * ║ │       bit 2 (0x4): HAS_INNER_CAPTURE                                │ ║
  * ║ │       bit 3 (0x8): 0                                                │ ║
  * ║ │   • encoding              4 bits  [67–64]                           │ ║
  * ║ │   • leadingBytes         16 bits  [63–48]                           │ ║
@@ -86,18 +86,10 @@ library Packer {
 
     // Shape flags (top nibble of byte 0)
     uint8 private constant SHAPE_IS_INLINE = 0x01;
-    uint8 private constant SHAPE_IS_CAPTURED = 0x02;
-    uint8 private constant SHAPE_HAS_CAPTURED_DESCENDANT = 0x04;
+    uint8 private constant SHAPE_HAS_SELF_CAPTURE = 0x02;
+    uint8 private constant SHAPE_HAS_INNER_CAPTURE = 0x04;
 
     uint256 private constant OPERAND_BYTES = 3;
-
-    /// @dev Subtree-derived fields for a shape entry.
-    struct ShapeLayout {
-        uint256 childCount;
-        uint256 headWords;
-        bool isDynamic;
-        bool hasCapturedDescendant;
-    }
 
     function pack(
         Condition memory condition
@@ -131,62 +123,69 @@ library Packer {
                                  SHAPES
     //////////////////////////////////////////////////////////////*/
 
+    /// @dev Temporary helper for computing each shape's fields from its
+    ///      subtree before packing the shape table.
+    struct Entry {
+        uint256 childCount;
+        uint256 headWords;
+        bool isDynamic;
+        bool hasInnerCapture;
+    }
+
     function _packShapes(
         Shape[] memory shapes,
         bool[] memory captured
     ) private pure returns (bytes memory out) {
-        ShapeLayout[] memory layouts = _layoutShapes(shapes, captured);
+        Entry[] memory entries = _shapeEntries(shapes, captured);
 
         uint256 nextChild = 1;
         for (uint256 i; i < shapes.length; ++i) {
-            ShapeLayout memory node = layouts[i];
+            Entry memory entry = entries[i];
 
             uint8 flags;
-            if (!node.isDynamic) flags |= SHAPE_IS_INLINE;
-            if (captured[i]) flags |= SHAPE_IS_CAPTURED;
-            if (node.hasCapturedDescendant) {
-                flags |= SHAPE_HAS_CAPTURED_DESCENDANT;
-            }
+            if (!entry.isDynamic) flags |= SHAPE_IS_INLINE;
+            if (captured[i]) flags |= SHAPE_HAS_SELF_CAPTURE;
+            if (entry.hasInnerCapture) flags |= SHAPE_HAS_INNER_CAPTURE;
 
             out = abi.encodePacked(
                 out,
                 uint8((flags << 4) | uint8(shapes[i].encoding)),
                 shapes[i].leadingBytes,
-                uint16(node.headWords),
-                uint16(node.childCount),
-                uint16(node.childCount > 0 ? nextChild - i : 0)
+                uint16(entry.headWords),
+                uint16(entry.childCount),
+                uint16(entry.childCount > 0 ? nextChild - i : 0)
             );
-            nextChild += node.childCount;
+            nextChild += entry.childCount;
         }
     }
 
-    function _layoutShapes(
+    function _shapeEntries(
         Shape[] memory shapes,
         bool[] memory captured
-    ) private pure returns (ShapeLayout[] memory layouts) {
-        layouts = new ShapeLayout[](shapes.length);
+    ) private pure returns (Entry[] memory entries) {
+        entries = new Entry[](shapes.length);
 
         // Backwards, so children finish before their parent
         for (uint256 i = shapes.length; i > 0;) {
-            ShapeLayout memory node = layouts[--i];
+            Entry memory entry = entries[--i];
             Encoding encoding = shapes[i].encoding;
 
             // Word is inline, Buffer/Array are dynamic, Tuple is dynamic if any field is
             if (encoding == Encoding.Buffer || encoding == Encoding.Array) {
-                node.isDynamic = true;
+                entry.isDynamic = true;
             }
             // Tuple's head is the sum of its fields' slots; every other head is 1 word
-            if (encoding != Encoding.Tuple) node.headWords = 1;
+            if (encoding != Encoding.Tuple) entry.headWords = 1;
 
             if (i == 0) break;
 
-            ShapeLayout memory parent = layouts[shapes[i].parent];
+            Entry memory parent = entries[shapes[i].parent];
             ++parent.childCount;
             // Inline children sit whole in their parent's head; dynamic ones take a 1-word offset
-            parent.headWords += node.isDynamic ? 1 : node.headWords;
-            if (node.isDynamic) parent.isDynamic = true;
-            if (captured[i] || node.hasCapturedDescendant) {
-                parent.hasCapturedDescendant = true;
+            parent.headWords += entry.isDynamic ? 1 : entry.headWords;
+            if (entry.isDynamic) parent.isDynamic = true;
+            if (captured[i] || entry.hasInnerCapture) {
+                parent.hasInnerCapture = true;
             }
         }
     }

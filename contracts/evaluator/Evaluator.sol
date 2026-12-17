@@ -57,7 +57,7 @@ contract Evaluator is IEvaluator {
             return (0, consumptions);
         }
 
-        (Rule rule, Context memory ctx) = Unpacker.unpack(
+        (Rule rules, Context memory ctx) = Unpacker.unpack(
             buffer,
             msg.sender,
             to,
@@ -66,7 +66,7 @@ contract Evaluator is IEvaluator {
         );
         (Status status, Consumption[] memory next) = Engine.evaluate(
             data,
-            rule,
+            rules,
             ctx
         );
         if (status != Status.Ok) {

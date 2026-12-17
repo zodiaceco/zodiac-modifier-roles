@@ -32,7 +32,7 @@ library AbiScanner {
     using UncheckedCalldata for bytes;
 
     /**
-     * @notice Validates `data` against the declared abi shape and records
+     * @notice Validates `data` against the declared ABI shape and records
      *         capture locations.
      *
      * @dev    Discard `locations` on failure; failed variant branches are
@@ -40,10 +40,10 @@ library AbiScanner {
      */
     function scan(
         bytes calldata data,
-        Shape rootShape,
+        Shape shapes,
         Location locations
     ) internal pure returns (bool) {
-        return _buffer(data, rootShape, locations);
+        return _buffer(data, shapes, locations);
     }
 
     function _walkDynamic(
@@ -65,7 +65,7 @@ library AbiScanner {
         Shape shape,
         Location location
     ) private pure {
-        if (shape.hasSelfCapture()) location.mstore(data, data.length);
+        if (shape.hasSelfCapture()) location.mstore(data);
         if (!shape.hasInnerCapture()) return;
 
         (Shape field, Location fieldLoc, uint256 count) = shape.children(
@@ -84,13 +84,15 @@ library AbiScanner {
     }
 
     /**
-     * @dev Validates a `Buffer`'s exact `data` and records its location if
-     *      captured:
-     *        0 children   opaque:  unchecked raw bytes
-     *        1 child      normal:  `leadingBytes`, then a `Word` or `Tuple`
-     *                              covering the exact remainder
-     *        2+ children  variant: each captured branch tried on `data`, with
-     *                              mismatches cleared
+     * @dev Validates the payload of a `Buffer`. At the root, `data` is the
+     *      full calldata. For ABI-encoded `bytes`, `_bytes` validates the
+     *      length word and zero padding, then passes only the payload here.
+     *
+     *      0 children   Opaque. Accept the payload as-is.
+     *      1 child      Normal. Skip `leadingBytes` without checking their
+     *                   value, then decode the rest as a `Word` or `Tuple`.
+     *      2+ children  Variant. Try each branch that has captures on the
+     *                   same payload and clear its captures on mismatch.
      */
     function _buffer(
         bytes calldata data,
@@ -103,22 +105,30 @@ library AbiScanner {
 
         if (count == 1) {
             uint256 leadingBytes = shape.leadingBytes();
-            // `>=` because a Tuple or Word is always at least 32 bytes
+            /**
+             * Canonical ABI: the prefix must leave a nonempty payload.
+             * A Word or Tuple occupies at least 32 bytes.
+             */
             if (leadingBytes >= data.length) return false;
             bytes calldata region = data.slice(leadingBytes);
+
             uint256 inlineSize = child.inlineSize();
             if (inlineSize > 0) {
+                // Canonical ABI: the inline child must fit exactly.
                 if (region.length != inlineSize) return false;
                 if (child.hasAnyCapture()) _walkInline(region, child, childLoc);
             } else if (_tuple(region, child, childLoc) != region.length) {
-                // `Integrity` restricts a normal Buffer's child to Word
-                // (always inline) or Tuple, so `inlineSize == 0` is a Tuple.
+                /**
+                 * Canonical ABI: the tuple must consume the entire remainder.
+                 * Only a Tuple can be dynamic here under `Integrity`.
+                 */
                 return false;
             }
         } else {
             // 0 children (opaque): empty loop
             // 2+ children (variant): try each branch and clear mismatches
             for (uint256 i; i < count; ++i) {
+                // Canonical ABI: clear captures for a malformed variant.
                 if (child.hasAnyCapture() && !_buffer(data, child, childLoc)) {
                     _clear(child, childLoc);
                 }
@@ -127,7 +137,7 @@ library AbiScanner {
             }
         }
 
-        if (shape.hasSelfCapture()) location.mstore(data, data.length);
+        if (shape.hasSelfCapture()) location.mstore(data);
         return true;
     }
 
@@ -136,18 +146,24 @@ library AbiScanner {
         Shape shape,
         Location location
     ) private pure returns (uint256) {
+        // Canonical ABI: `bytes` must start with a full length word.
         if (region.length < 32) return 0;
         uint256 length = region.wordAt(0);
         bytes calldata body = region.slice(32);
-        // Bounds check before rounding prevents `length + 31` overflow
+
+        /**
+         * Canonical ABI: the declared payload must fit in the body.
+         * Check before rounding to prevent `length + 31` from overflowing.
+         */
         if (length > body.length) return 0;
 
-        // The padded payload must fit, and any trailing padding must be zero
         uint256 padded = (length + 31) & ~uint256(31);
+        // Canonical ABI: padding to the next word must be present and zero.
         if (padded > body.length || bytes32(body.slice(length, padded)) != 0) {
             return 0;
         }
 
+        // Canonical ABI: validate the payload without its padding.
         return
             _buffer(body.slice(0, length), shape, location) ? 32 + padded : 0;
     }
@@ -159,6 +175,7 @@ library AbiScanner {
     ) private pure returns (uint256) {
         uint256 head;
         uint256 tail = shape.headSize();
+        // Canonical ABI: the entire tuple head must fit in the region.
         if (tail > region.length) return 0;
 
         (Shape field, Location fieldLoc, uint256 count) = shape.children(
@@ -176,7 +193,7 @@ library AbiScanner {
                 }
                 head += inlineSize;
             } else {
-                // Canonical encoding: offset must point directly to `tail`
+                // Canonical ABI: each field offset must point to `tail`.
                 if (region.wordAt(head) != tail) return 0;
 
                 uint256 size = _walkDynamic(
@@ -184,6 +201,7 @@ library AbiScanner {
                     field,
                     fieldLoc
                 );
+                // Canonical ABI: reject a malformed dynamic field.
                 if (size == 0) return 0;
 
                 tail += size;
@@ -193,9 +211,7 @@ library AbiScanner {
             fieldLoc = fieldLoc.next();
         }
 
-        if (shape.hasSelfCapture()) {
-            location.mstore(region.slice(0, tail), tail);
-        }
+        if (shape.hasSelfCapture()) location.mstore(region.slice(0, tail));
         return tail;
     }
 
@@ -204,22 +220,26 @@ library AbiScanner {
         Shape shape,
         Location location
     ) private pure returns (uint256) {
+        // Canonical ABI: the array must start with a full count word.
         if (region.length < 32) return 0;
 
         uint256 count = region.wordAt(0);
-        bytes calldata body = region.slice(32);
 
         (Shape element, Location elementLoc, ) = shape.children(location);
         uint256 inlineSize = element.inlineSize();
         uint256 slotSize = inlineSize > 0 ? inlineSize : 32;
 
-        // Bounds check via division prevents `count * slotSize` overflow
-        if (count > body.length / slotSize) return 0;
+        /**
+         * Canonical ABI: all element slots must fit after the count word.
+         * Divide first to avoid overflowing `count * slotSize`.
+         */
+        if (count > (region.length - 32) / slotSize) return 0;
 
         uint256 tail = count * slotSize;
         if (inlineSize == 0) {
+            bytes calldata body = region.slice(32);
             for (uint256 i; i < count; ++i) {
-                // Canonical encoding: offset must point directly to `tail`
+                // Canonical ABI: each element offset must point to `tail`.
                 if (body.wordAt(i * 32) != tail) return 0;
 
                 uint256 size = _walkDynamic(
@@ -227,6 +247,7 @@ library AbiScanner {
                     element,
                     elementLoc
                 );
+                // Canonical ABI: reject a malformed dynamic element.
                 if (size == 0) return 0;
 
                 tail += size;
@@ -235,8 +256,7 @@ library AbiScanner {
 
         tail += 32;
         if (shape.hasSelfCapture()) {
-            region = region.slice(0, tail);
-            location.mstore(region, count);
+            location.mstoreArray(region.slice(0, tail), count);
         }
         return tail;
     }
@@ -249,34 +269,34 @@ library AbiScanner {
      *         previous iteration.
      */
     function scanArrayElement(
-        Shape arrayShape,
-        Location arrayLocation,
+        Shape shape,
+        Location location,
         uint256 relativeIndex
     ) internal pure {
-        if (!arrayShape.hasInnerCapture()) return;
+        if (!shape.hasInnerCapture()) return;
 
-        // Array slices keep the full calldata region. Rules count from
-        // zero, so add the slice start to get the real element index.
-        (bytes calldata data, uint256 index) = arrayLocation.asArray(
-            relativeIndex
-        );
+        /**
+         * Array slices keep the full calldata region. Rules count from
+         * zero, so add the slice start to get the real element index.
+         */
+        (bytes calldata data, uint256 index) = location.asArray(relativeIndex);
 
         // Skip the leading element-count word
         bytes calldata body = data.slice(32);
-        (Shape element, Location elementLoc, ) = arrayShape.children(
-            arrayLocation
+        (Shape elementShape, Location elementLocation, ) = shape.children(
+            location
         );
-        uint256 inlineSize = element.inlineSize();
+        uint256 inlineSize = elementShape.inlineSize();
         if (inlineSize > 0) {
             uint256 start = index * inlineSize;
             _walkInline(
                 body.slice(start, start + inlineSize),
-                element,
-                elementLoc
+                elementShape,
+                elementLocation
             );
         } else {
             uint256 start = body.wordAt(index * 32);
-            _walkDynamic(body.slice(start), element, elementLoc);
+            _walkDynamic(body.slice(start), elementShape, elementLocation);
         }
     }
 
