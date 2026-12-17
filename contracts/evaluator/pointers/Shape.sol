@@ -28,7 +28,7 @@ using ShapeLib for Shape global;
  *          - 2  `HAS_CAPTURED_DESCENDANT`
  */
 library ShapeLib {
-    uint256 private constant STRIDE = 9;
+    uint256 private constant ENTRY_BYTES = 9;
 
     /*//////////////////////////////////////////////////////////////
                                NAVIGATION
@@ -39,13 +39,13 @@ library ShapeLib {
         uint256 index
     ) internal pure returns (Shape shape) {
         assembly {
-            shape := add(self, mul(index, STRIDE))
+            shape := add(self, mul(index, ENTRY_BYTES))
         }
     }
 
     function next(Shape self) internal pure returns (Shape shape) {
         assembly {
-            shape := add(self, STRIDE)
+            shape := add(self, ENTRY_BYTES)
         }
     }
 
@@ -59,7 +59,7 @@ library ShapeLib {
             let word := mload(self)
             let offset := and(shr(184, word), 0xffff)
             count := and(shr(200, word), 0xffff)
-            child := add(self, mul(offset, STRIDE))
+            child := add(self, mul(offset, ENTRY_BYTES))
             childLoc := add(location, shl(5, offset))
         }
     }

@@ -26,7 +26,7 @@ using RuleLib for Rule global;
  *        section, or zero when `operandCount` is zero.
  */
 library RuleLib {
-    uint256 private constant STRIDE = 8;
+    uint256 private constant ENTRY_BYTES = 8;
 
     /*//////////////////////////////////////////////////////////////
                                NAVIGATION
@@ -34,7 +34,7 @@ library RuleLib {
 
     function next(Rule self) internal pure returns (Rule rule) {
         assembly {
-            rule := add(self, STRIDE)
+            rule := add(self, ENTRY_BYTES)
         }
     }
 

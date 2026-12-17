@@ -27,7 +27,7 @@ using OperandLib for Operand global;
  *          - `From`, `To`, `Value`  unused
  */
 library OperandLib {
-    uint256 private constant STRIDE = 3;
+    uint256 private constant ENTRY_BYTES = 3;
 
     /*//////////////////////////////////////////////////////////////
                                NAVIGATION
@@ -38,7 +38,7 @@ library OperandLib {
         uint256 index
     ) internal pure returns (Operand op) {
         assembly {
-            op := add(self, mul(index, STRIDE))
+            op := add(self, mul(index, ENTRY_BYTES))
         }
     }
 
@@ -47,20 +47,20 @@ library OperandLib {
         uint256 delta
     ) internal pure returns (Operand op) {
         assembly {
-            op := add(self, mul(delta, STRIDE))
+            op := add(self, mul(delta, ENTRY_BYTES))
         }
     }
 
     function next(Operand self) internal pure returns (Operand op) {
         assembly {
-            op := add(self, STRIDE)
+            op := add(self, ENTRY_BYTES)
         }
     }
 
     function pair(Operand self) internal pure returns (Operand a, Operand b) {
         assembly {
             a := self
-            b := add(self, 3)
+            b := add(self, ENTRY_BYTES)
         }
     }
 
@@ -69,8 +69,8 @@ library OperandLib {
     ) internal pure returns (Operand a, Operand b, Operand c) {
         assembly {
             a := self
-            b := add(self, 3)
-            c := add(self, 6)
+            b := add(a, ENTRY_BYTES)
+            c := add(b, ENTRY_BYTES)
         }
     }
 
