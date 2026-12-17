@@ -6,13 +6,20 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
-struct UnwrappedTransaction {
-    Operation operation;
+/// @dev Call metadata without calldata, so an unwrapped call can reference
+///      a slice of the bundle's `data`.
+struct Transaction {
     address to;
     uint256 value;
-    // We wanna deal in calldata slices. We return location, let invoker slice
-    uint256 dataLocation;
-    uint256 dataSize;
+    Operation operation;
+}
+
+/// @dev The call's payload spans `length` bytes starting at `offset` in
+///      the `data` passed to `unwrap`.
+struct Unwrapped {
+    Transaction transaction;
+    uint256 offset;
+    uint256 length;
 }
 
 /**
@@ -25,5 +32,5 @@ interface ITransactionUnwrapper {
         uint256 value,
         bytes calldata data,
         Operation operation
-    ) external view returns (UnwrappedTransaction[] memory result);
+    ) external view returns (Unwrapped[] memory result);
 }

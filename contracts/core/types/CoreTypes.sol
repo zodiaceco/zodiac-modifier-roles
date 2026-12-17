@@ -4,20 +4,17 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
-
 /*//////////////////////////////////////////////////////////////
                        ROLES AND PERMISSIONS
 //////////////////////////////////////////////////////////////*/
 
 /**
- * @dev Selects the permission to look up for a target. If no entry
- *      matches and the call has a selector, Authorization checks the
- *      global function entry for that selector.
+ * @dev Selects how `Authorization` resolves a permission for a target:
  *
- *      None      Skip the target lookup.
- *      Target    Look up one permission for the entire target.
- *      Function  Look up the selector on this target.
+ *      None      Fall back to the global entry for the call's selector.
+ *      Target    Use the target's single permission (no global fallback).
+ *      Function  Look up the selector on this target, falling back to the
+ *                global entry if unset.
  */
 enum Clearance {
     None,
@@ -106,16 +103,4 @@ struct Allowance {
     uint64 period;
     uint128 balance;
     uint64 timestamp;
-}
-
-/*//////////////////////////////////////////////////////////////
-                           TRANSACTIONS
-//////////////////////////////////////////////////////////////*/
-
-/// @dev `Authorization` checks one transaction at a time. It takes calldata
-///      separately so an unwrapped call can use a slice of the bundle.
-struct Transaction {
-    address to;
-    uint256 value;
-    Operation operation;
 }

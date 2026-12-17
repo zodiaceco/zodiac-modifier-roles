@@ -13,7 +13,7 @@ contract TestEmptyUnwrapper is ITransactionUnwrapper {
         uint256,
         bytes calldata,
         Operation
-    ) external pure override returns (UnwrappedTransaction[] memory) {
-        return new UnwrappedTransaction[](0);
+    ) external pure override returns (Unwrapped[] memory) {
+        return new Unwrapped[](0);
     }
 }

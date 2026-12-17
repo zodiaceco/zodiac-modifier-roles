@@ -12,26 +12,24 @@ import "../periphery/interfaces/ITransactionUnwrapper.sol";
 /**
  * @title Authorization - Checks each call against a single role permission.
  *
- * @dev   Authorization runs in three steps:
+ * @dev   Runs in three steps:
  *
- *          1. Permission lookup — resolve one `permission` for the call
- *          2. Execution options — check ETH sending and delegatecall
- *          3. Condition         — evaluate the condition, if one is set
+ *          1. Permission resolution — resolve one `permission` for the call
+ *                                     (includes options and condition)
+ *          2. Execution options     — check ETH sending and delegatecall
+ *          3. Condition evaluation  — check the call against its condition
  *
- *        In 1, `clearance[to]` determines which permission to look up.
- *        The resolved `permission` supplies options and condition for 2 and 3.
+ *        Step 1 looks up one `permission` according to the target's configured
+ *        clearance level in the following order (`*` = wildcard):
  *
- *        Lookup order:
- *        ┌───────────┬──────────────────────────────┬─────────────────────────┐
- *        │ Clearance │ First                        │ Fallback                │
- *        ├───────────┼──────────────────────────────┼─────────────────────────┤
- *        │ Target    │ permissions[target:*]        │ permissions[*:selector] │
- *        │ Function  │ permissions[target:selector] │ permissions[*:selector] │
- *        │ None      │ —                            │ permissions[*:selector] │
- *        └───────────┴──────────────────────────────┴─────────────────────────┘
+ *          clearance[to]
+ *            Target   ──▶ [to:*]
+ *            Function ──▶ [to:selector] ──(if unset)──┐
+ *            None     ────────────────────────────────┴─▶ [*:selector] (global)
  *
- *        Fallback applies only during lookup. Once a `permission` is resolved,
- *        steps 2 and 3 run and revert on failure.
+ *        If a `permission` is resolved in step 1 but its options (2) or
+ *        condition (3) reject the call, fallback is not considered: fallback
+ *        is contained within step 1, only during initial resolution.
  */
 abstract contract Authorization is RolesStorage {
     function _authorize(
@@ -41,34 +39,31 @@ abstract contract Authorization is RolesStorage {
         bytes calldata data,
         Operation operation
     ) internal view returns (Consumption[] memory consumptions) {
-        address adapter =
-            data.length >= 4 ? unwrappers[_key(to, bytes4(data))] : address(0);
+        address adapter = _unwrapper(to, data);
         if (adapter == address(0)) {
             return
-                _transaction(
+                _authorizeCall(
                     roleKey,
+                    Transaction(to, value, operation),
                     data,
-                    consumptions,
-                    Transaction(to, value, operation)
+                    consumptions
                 );
         }
 
         // Check each inner call, tracking allowance use across the bundle.
         try
             ITransactionUnwrapper(adapter).unwrap(to, value, data, operation)
-        returns (UnwrappedTransaction[] memory unwrapped) {
+        returns (Unwrapped[] memory unwrapped) {
             if (unwrapped.length == 0) {
                 revert MalformedMultiEntrypoint();
             }
             for (uint256 i; i < unwrapped.length; ++i) {
-                UnwrappedTransaction memory entry = unwrapped[i];
-                consumptions = _transaction(
+                Unwrapped memory entry = unwrapped[i];
+                consumptions = _authorizeCall(
                     roleKey,
-                    data[
-                        entry.dataLocation:entry.dataLocation + entry.dataSize
-                    ],
-                    consumptions,
-                    Transaction(entry.to, entry.value, entry.operation)
+                    entry.transaction,
+                    data[entry.offset:entry.offset + entry.length],
+                    consumptions
                 );
             }
         } catch {
@@ -77,78 +72,100 @@ abstract contract Authorization is RolesStorage {
     }
 
     /// @dev Checks one call, either standalone or part of a bundle.
-    function _transaction(
+    function _authorizeCall(
         bytes32 roleKey,
+        Transaction memory transaction,
         bytes calldata data,
-        Consumption[] memory consumptions,
-        Transaction memory transaction
+        Consumption[] memory consumptions
     ) private view returns (Consumption[] memory) {
-        Role storage role = roles[roleKey];
-
         if (data.length != 0 && data.length < 4) {
             revert FunctionSignatureTooShort();
         }
 
-        // 1. Permission lookup
-        Clearance clearance = role.clearance[transaction.to];
-        uint256 permission;
-        if (clearance == Clearance.Function) {
-            // Empty calldata has no selector, even if 0x00000000 is allowed.
-            permission =
-                data.length >= 4
-                    ? role.permissions[
-                        bytes32(bytes20(transaction.to)) |
-                            (bytes32(bytes4(data)) >> 160)
-                    ]
-                    : 0;
-        } else if (clearance == Clearance.Target) {
-            permission = role.permissions[
-                bytes32(bytes20(transaction.to)) | bytes32(uint256(1))
-            ];
-        }
-
-        if (permission == 0 && data.length >= 4) {
-            permission = role.permissions[bytes32(bytes4(data)) >> 160];
-        }
-
+        /**
+         * Step 1. Permission resolution
+         */
+        uint256 permission = _permission(roles[roleKey], transaction.to, data);
         if (permission == 0) {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
 
-        // 2. Execution options
+        /**
+         * Step 2. Execution options
+         */
         {
             uint256 options = permission >> 160;
-            if (options & 1 == 0 && transaction.value > 0) {
+            if (
+                options & uint256(ExecutionOptions.Send) == 0 &&
+                transaction.value > 0
+            ) {
                 revert SendNotAllowed(transaction.to);
             }
             if (
-                options & 2 == 0 &&
+                options & uint256(ExecutionOptions.DelegateCall) == 0 &&
                 transaction.operation == Operation.DelegateCall
             ) {
                 revert DelegateCallNotAllowed(transaction.to);
             }
         }
 
-        // 3. Condition
-        address _evaluator = evaluator;
-        if (_evaluator.code.length == 0) {
-            revert EvaluatorNotAContract(_evaluator);
-        }
+        /**
+         * Step 3. Condition evaluation
+         */
+        {
+            address evaluator_ = evaluator;
+            if (evaluator_.code.length == 0) {
+                revert EvaluatorNotAContract(evaluator_);
+            }
 
-        uint8 status;
-        (status, consumptions) = IEvaluator(_evaluator).evaluate(
-            permission,
-            transaction.to,
-            transaction.value,
-            data,
-            transaction.operation,
-            consumptions
-        );
+            uint8 status;
+            (status, consumptions) = IEvaluator(evaluator_).evaluate(
+                permission,
+                transaction.to,
+                transaction.value,
+                data,
+                transaction.operation,
+                consumptions
+            );
 
-        if (status != 0) {
-            revert ConditionViolation(status);
+            if (status != 0) {
+                revert ConditionViolation(status);
+            }
         }
 
         return consumptions;
+    }
+
+    /// @dev Returns zero when no permission applies at the current clearance.
+    function _permission(
+        Role storage role,
+        address to,
+        bytes calldata data
+    ) private view returns (uint256 permission) {
+        Clearance clearance = role.clearance[to];
+
+        if (clearance == Clearance.Target) {
+            return role.permissions[_targetKey(to)];
+        }
+
+        // Empty calldata has no selector, even if 0x00000000 is allowed.
+        if (data.length < 4) return 0;
+
+        bytes4 selector = bytes4(data);
+        if (clearance == Clearance.Function) {
+            permission = role.permissions[_functionKey(to, selector)];
+        }
+
+        if (permission == 0) {
+            permission = role.permissions[_globalFunctionKey(selector)];
+        }
+    }
+
+    function _unwrapper(
+        address to,
+        bytes calldata data
+    ) private view returns (address) {
+        if (data.length < 4) return address(0);
+        return unwrappers[_unwrapperKey(to, bytes4(data))];
     }
 }

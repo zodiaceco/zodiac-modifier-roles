@@ -11,8 +11,7 @@ import "./types/CoreEvent.sol";
 import "./types/CoreTypes.sol";
 
 /**
- * @title RolesStorage - Base contract defining shared storage for Zodiac Roles
- *        Mod
+ * @title RolesStorage - Defines shared storage for Zodiac Roles Mod
  */
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     string public constant VERSION = "3.0.0";
@@ -34,10 +33,27 @@ abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
         _reentrancyGuard = false;
     }
 
-    function _key(
-        address targetAddress,
+    function _unwrapperKey(
+        address to,
         bytes4 selector
     ) internal pure returns (bytes32) {
-        return bytes32(bytes20(targetAddress)) | (bytes32(selector) >> 160);
+        return bytes32(bytes20(to)) | (bytes32(selector) >> 160);
+    }
+
+    function _targetKey(address to) internal pure returns (bytes32) {
+        return bytes32(bytes20(to)) | bytes32(uint256(1));
+    }
+
+    function _functionKey(
+        address to,
+        bytes4 selector
+    ) internal pure returns (bytes32) {
+        return bytes32(bytes20(to)) | (bytes32(selector) >> 160);
+    }
+
+    function _globalFunctionKey(
+        bytes4 selector
+    ) internal pure returns (bytes32) {
+        return bytes32(selector) >> 160;
     }
 }

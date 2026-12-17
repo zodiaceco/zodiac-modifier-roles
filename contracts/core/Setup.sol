@@ -166,10 +166,11 @@ abstract contract Setup is RolesStorage {
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        bytes32 key = bytes32(bytes20(targetAddress)) | bytes32(uint256(1));
 
         roles[roleKey].clearance[targetAddress] = Clearance.Target;
-        roles[roleKey].permissions[key] = _storePermission(condition, options);
+        roles[roleKey].permissions[
+            _targetKey(targetAddress)
+        ] = _storePermission(condition, options);
 
         emit AllowTarget(roleKey, targetAddress, condition, options);
     }
@@ -221,7 +222,7 @@ abstract contract Setup is RolesStorage {
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
         roles[roleKey].permissions[
-            _key(targetAddress, selector)
+            _functionKey(targetAddress, selector)
         ] = _storePermission(condition, options);
 
         emit AllowFunction(
@@ -246,7 +247,7 @@ abstract contract Setup is RolesStorage {
         bytes calldata condition
     ) external onlyOwner {
         roles[roleKey].permissions[
-            _key(address(0), selector)
+            _globalFunctionKey(selector)
         ] = _storePermission(condition, ExecutionOptions.None);
 
         emit AllowFunctionGlobally(roleKey, selector, condition);
@@ -263,7 +264,9 @@ abstract contract Setup is RolesStorage {
         bytes4 selector
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        delete roles[roleKey].permissions[_key(targetAddress, selector)];
+        delete roles[roleKey].permissions[
+            _functionKey(targetAddress, selector)
+        ];
         emit RevokeFunction(roleKey, targetAddress, selector);
     }
 
@@ -274,7 +277,7 @@ abstract contract Setup is RolesStorage {
         bytes32 roleKey,
         bytes4 selector
     ) external onlyOwner {
-        delete roles[roleKey].permissions[_key(address(0), selector)];
+        delete roles[roleKey].permissions[_globalFunctionKey(selector)];
         emit RevokeFunctionGlobally(roleKey, selector);
     }
 
@@ -282,6 +285,14 @@ abstract contract Setup is RolesStorage {
                              ALLOWANCES
     //////////////////////////////////////////////////////////////*/
 
+    /// @dev   Sets an allowance's balance and refill schedule, overwriting any
+    ///        existing configuration.
+    /// @param key Allowance key.
+    /// @param balance Initial balance (may exceed `maxRefill`).
+    /// @param maxRefill Refill cap (0 = `type(uint128).max`).
+    /// @param refill Amount added per full period.
+    /// @param period Refill interval in seconds (0 = no refills).
+    /// @param timestamp Start of the first period (0 = now).
     function setAllowance(
         bytes32 key,
         uint128 balance,
@@ -303,16 +314,14 @@ abstract contract Setup is RolesStorage {
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
 
-    /// @dev   Updates an allowance's refill parameters going forward. Settles
-    ///        the balance accrued under the old parameters without clamping it
-    ///        to the new `maxRefill`, and resets the refill timestamp to the
-    ///        current block timestamp (dropping any partial period) unless it
-    ///        is already in the future. On a key that was never set, creates
-    ///        the allowance with a zero balance.
-    /// @param key The allowance key.
-    /// @param maxRefill Cap at which refilling stops. Pass 0 to set to max uint128.
-    /// @param refill Amount added to balance each period.
-    /// @param period Refill interval in seconds. Pass 0 to disable refilling.
+    /// @dev   Updates an allowance's refill schedule going forward. Accrues
+    ///        full periods under the old terms (preserving any balance above
+    ///        the new cap), drops any partial period, and starts the new
+    ///        schedule now or at the stored timestamp, whichever is later.
+    /// @param key Allowance key (unset keys start with zero balance).
+    /// @param maxRefill Refill cap (0 = `type(uint128).max`).
+    /// @param refill Amount added per full period.
+    /// @param period Refill interval in seconds (0 = no refills).
     function updateAllowance(
         bytes32 key,
         uint128 maxRefill,
@@ -349,7 +358,7 @@ abstract contract Setup is RolesStorage {
         bytes4 selector,
         address adapter
     ) external onlyOwner {
-        unwrappers[bytes32(bytes20(to)) | (bytes32(selector) >> 160)] = adapter;
+        unwrappers[_unwrapperKey(to, selector)] = adapter;
         emit SetUnwrapAdapter(to, selector, adapter);
     }
 

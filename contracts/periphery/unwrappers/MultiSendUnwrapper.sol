@@ -27,7 +27,7 @@ contract MultiSendUnwrapper is ITransactionUnwrapper {
         uint256 value,
         bytes calldata data,
         Operation operation
-    ) external pure returns (UnwrappedTransaction[] memory) {
+    ) external pure returns (Unwrapped[] memory) {
         if (value != 0) {
             revert UnsupportedMode();
         }
@@ -103,26 +103,27 @@ contract MultiSendUnwrapper is ITransactionUnwrapper {
     function _unwrapEntries(
         bytes calldata data,
         uint256 count
-    ) private pure returns (UnwrappedTransaction[] memory result) {
-        result = new UnwrappedTransaction[](count);
+    ) private pure returns (Unwrapped[] memory result) {
+        result = new Unwrapped[](count);
 
         uint256 offset = OFFSET_START;
         for (uint256 i; i < count; ++i) {
-            result[i].operation = Operation(uint8(bytes1(data[offset:])));
+            result[i].transaction.operation = Operation(
+                uint8(bytes1(data[offset:]))
+            );
             offset += 1;
 
-            result[i].to = address(bytes20(data[offset:]));
+            result[i].transaction.to = address(bytes20(data[offset:]));
             offset += 20;
 
-            result[i].value = uint256(bytes32(data[offset:]));
+            result[i].transaction.value = uint256(bytes32(data[offset:]));
             offset += 32;
 
-            uint256 size = uint256(bytes32(data[offset:]));
+            result[i].length = uint256(bytes32(data[offset:]));
             offset += 32;
 
-            result[i].dataLocation = offset;
-            result[i].dataSize = size;
-            offset += size;
+            result[i].offset = offset;
+            offset += result[i].length;
         }
     }
 
