@@ -24,8 +24,8 @@ using ShapeLib for Shape global;
  *
  *        Flag bits
  *          - 0  `IS_INLINE`
- *          - 1  `IS_CAPTURED`
- *          - 2  `HAS_CAPTURED_DESCENDANT`
+ *          - 1  `HAS_SELF_CAPTURE`
+ *          - 2  `HAS_INNER_CAPTURE`
  */
 library ShapeLib {
     uint256 private constant ENTRY_BYTES = 9;
