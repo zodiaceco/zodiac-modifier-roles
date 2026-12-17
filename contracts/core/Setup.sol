@@ -12,65 +12,20 @@ import "./Storage.sol";
  * @title Setup - Owner configuration of roles, permissions, allowances, and
  *        unwrappers.
  *
- * @dev   Permission lookup
- *        ─────────────────
- *        A permission is a `scopeConfig` entry:
- *        - `ExecutionOptions`: whether the call may send value, delegatecall
- *        - condition tree: pointer to the packed tree, stored as contract code
+ * @dev   Permissions write `clearance[to]` and `scopeConfig[key]` on a role.
+ *        See `Authorization` for lookup order and `CoreTypes` for layouts.
  *
- *        Its key has three components: a target address, a selector and
- *        padding. They give the entry one of three scopes:
- *
- *        ┌─────────────────┬──────────┬──────────┬──────────┐
- *        │      Scope      │ bytes 20 │ bytes 4  │ bytes 8  │
- *        ├─────────────────┼──────────┼──────────┼──────────┤
- *        │ target          │ address  │ 0xFF..FF │ 0xFF..FF │
- *        │ function        │ address  │ selector │ 0x00..00 │
- *        │ global function │ 0x00..00 │ selector │ 0x00..00 │
- *        └─────────────────┴──────────┴──────────┴──────────┘
- *
- *        For a call to a target, the `clearance[target]` config sets which
- *        entries are checked, in order. The first one found governs the
- *        call. If none is found, the call reverts with
- *        `TransactionNotAllowed`.
- *
- *        None (the default): `target` has no rule of its own.
- *          1. global function entry for the selector
- *          2. if none matches, revert: the call is unauthorized
- *
- *        Target: one rule covers every call to `target`.
- *          1. target entry
- *          2. global function entry for the selector
- *          3. if none matches, revert: the call is unauthorized
- *
- *        Function: each function of `target` has its own rule.
- *          1. function entry for the selector
- *          2. global function entry for the selector
- *          3. if none matches, revert: the call is unauthorized
- *
- *        A global function entry allows one selector on any target. It
- *        never permits sending value or delegatecall, and is skipped for
- *        empty calldata.
- *
- *        Clearance and `scopeConfig` entries are stored independently:
- *        changing a target's clearance never deletes existing entries, so
- *        prior function entries take effect again when re-scoped.
- *
- *        Packed words
- *        ────────────
- *        members[module]     start (64) | end (64) | usesLeft (128)
- *        scopeConfig[key]    unused (94) | options (2) | pointer (160)
- *
- *        `pointer` is the address holding the packed condition tree. A
- *        zero `scopeConfig` means no entry.
- *
- *        Condition buffers
- *        ─────────────────
- *        Core treats condition trees as opaque bytes: the `allow*` setters
- *        store the buffer as-is, with no validation, and the caller is
- *        responsible for it. The format is owned by the Evaluator. The
- *        reference Evaluator offers a pure `pack` (validate and pack) to
- *        build buffers with an eth_call; `IEvaluator` does not require it.
+ *        ┌────────────────────────┬────────────────┬──────────────────────────┐
+ *        │ Setter                 │ Sets clearance │ Updates scopeConfig[key] │
+ *        ├────────────────────────┼────────────────┼──────────────────────────┤
+ *        │ allowTarget            │ Target         │ set    [target:*]        │
+ *        │ scopeTarget            │ Function       │ —                        │
+ *        │ revokeTarget           │ None           │ —                        │
+ *        │ allowFunction          │ —              │ set    [target:selector] │
+ *        │ revokeFunction         │ —              │ delete [target:selector] │
+ *        │ allowFunctionGlobally  │ —              │ set    [*:selector]      │
+ *        │ revokeFunctionGlobally │ —              │ delete [*:selector]      │
+ *        └────────────────────────┴────────────────┴──────────────────────────┘
  */
 abstract contract Setup is RolesStorage {
     /*//////////////////////////////////////////////////////////////
@@ -197,38 +152,31 @@ abstract contract Setup is RolesStorage {
                          TARGET PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Allows transactions to a target address, restricted by a
-    ///        target-wide condition: the same condition tree governs every
-    ///        call to the target, regardless of selector.
-    ///
-    ///        Sets Clearance.Target and writes the target entry. The buffer is
-    ///        stored without validation - see the contract-level note.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
-    /// @param packedConditions Packed condition buffer. Empty bytes means
-    ///        no payload restrictions (pass-through).
-    /// @param options designates if a transaction can send ether and/or delegatecall to target.
+    /// @dev   Sets one permission for all selectors and empty calldata.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to allow.
+    /// @param condition Packed condition buffer; empty bytes means no condition
+    ///        check (always passes). Stored without validation — validate and
+    ///        pack off-chain via `Evaluator.pack`.
+    /// @param options Whether calls may send ETH or use delegatecall.
     function allowTarget(
         bytes32 roleKey,
         address targetAddress,
-        bytes calldata packedConditions,
+        bytes calldata condition,
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        bytes32 key = bytes32(bytes20(targetAddress)) | (~bytes32(0) >> 160);
+        bytes32 key = bytes32(bytes20(targetAddress)) | bytes32(uint256(1));
 
         roles[roleKey].clearance[targetAddress] = Clearance.Target;
-        roles[roleKey].scopeConfig[key] = _storeScopeConfig(
-            packedConditions,
-            options
-        );
+        roles[roleKey].scopeConfig[key] = _storeScopeConfig(condition, options);
 
-        emit AllowTarget(roleKey, targetAddress, packedConditions, options);
+        emit AllowTarget(roleKey, targetAddress, condition, options);
     }
 
-    /// @dev   Designates only specific functions can be called.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
+    /// @dev   Switches the target to per-function permissions.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to scope.
     function scopeTarget(
         bytes32 roleKey,
         address targetAddress
@@ -238,10 +186,10 @@ abstract contract Setup is RolesStorage {
         emit ScopeTarget(roleKey, targetAddress);
     }
 
-    /// @dev   Resets Clearance to None: only a global function entry can still
-    ///        authorize calls to this target. Deletes no entries.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
+    /// @dev   Clears target clearance without deleting stored entries.
+    ///        Global permissions can still authorize calls to this target.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to revoke.
     function revokeTarget(
         bytes32 roleKey,
         address targetAddress
@@ -255,64 +203,60 @@ abstract contract Setup is RolesStorage {
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Allows a single function on a target address, restricted by a
-    ///        condition tree. Writes a function entry, which takes effect only
-    ///        while the target is scoped (Clearance.Function, see scopeTarget).
-    ///        The buffer is stored without validation - see the contract-level
-    ///        note.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
-    /// @param selector 4 byte function selector.
-    /// @param packedConditions Packed condition buffer. Empty bytes means
-    ///        no payload restrictions (pass-through).
-    /// @param options designates if a transaction can send ether and/or delegatecall to target.
+    /// @dev   Sets a permission for one selector on a target. It applies
+    ///        only while `scopeTarget` is in effect.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target of the call.
+    /// @param selector Function selector.
+    /// @param condition Packed condition buffer; empty bytes means no condition
+    ///        check (always passes). Stored without validation — validate and
+    ///        pack off-chain via `Evaluator.pack`.
+    /// @param options Whether calls may send ETH or use delegatecall.
     function allowFunction(
         bytes32 roleKey,
         address targetAddress,
         bytes4 selector,
-        bytes calldata packedConditions,
+        bytes calldata condition,
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
         roles[roleKey].scopeConfig[
             _key(targetAddress, selector)
-        ] = _storeScopeConfig(packedConditions, options);
+        ] = _storeScopeConfig(condition, options);
 
         emit AllowFunction(
             roleKey,
             targetAddress,
             selector,
-            packedConditions,
+            condition,
             options
         );
     }
 
-    /// @dev   Writes a global function entry: allows a function selector on
-    ///        all targets, restricted by a condition tree. Always enforces no
-    ///        send and no delegatecall (ExecutionOptions.None). Consulted only
-    ///        when no target or function entry matches, and never for empty
-    ///        calldata. The buffer is stored without validation - see the
-    ///        contract-level note.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param selector 4 byte function selector.
-    /// @param packedConditions Packed condition buffer. Empty bytes means
-    ///        no payload restrictions (pass-through).
+    /// @dev   Sets the fallback for this selector across all targets.
+    ///        Only zero-value `Operation.Call` transactions qualify.
+    /// @param roleKey Role to configure.
+    /// @param selector Function selector.
+    /// @param condition Packed condition buffer; empty bytes means no condition
+    ///        check (always passes). Stored without validation — validate and
+    ///        pack off-chain via `Evaluator.pack`.
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
-        bytes calldata packedConditions
+        bytes calldata condition
     ) external onlyOwner {
         roles[roleKey].scopeConfig[
             _key(address(0), selector)
-        ] = _storeScopeConfig(packedConditions, ExecutionOptions.None);
+        ] = _storeScopeConfig(condition, ExecutionOptions.None);
 
-        emit AllowFunctionGlobally(roleKey, selector, packedConditions);
+        emit AllowFunctionGlobally(roleKey, selector, condition);
     }
 
-    /// @dev   Deletes the function entry for a selector on a target.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param targetAddress Destination address of transaction.
-    /// @param selector 4 byte function selector.
+    /// @dev   Removes the target's permission for this selector.
+    ///        A global permission for the selector may now apply.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target of the call.
+    /// @param selector Function selector.
     function revokeFunction(
         bytes32 roleKey,
         address targetAddress,
@@ -323,9 +267,9 @@ abstract contract Setup is RolesStorage {
         emit RevokeFunction(roleKey, targetAddress, selector);
     }
 
-    /// @dev   Deletes the global function entry for a selector.
-    /// @param roleKey identifier of the role to be modified.
-    /// @param selector 4 byte function selector.
+    /// @dev   Removes the global permission for this selector.
+    /// @param roleKey Role to configure.
+    /// @param selector Function selector.
     function revokeFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector
@@ -413,13 +357,13 @@ abstract contract Setup is RolesStorage {
                                INTERNALS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Writes opaque packed condition bytes to a pointer contract and
-    ///      packs the resulting pointer with `options` into a `scopeConfig` word.
+    /// @dev Writes `condition` to a pointer contract and packs it with
+    ///      `options` into a `scopeConfig` word.
     function _storeScopeConfig(
-        bytes calldata packedConditions,
+        bytes calldata condition,
         ExecutionOptions options
     ) private returns (uint256) {
-        address pointer = ExtCode.write(packedConditions);
+        address pointer = ExtCode.write(condition);
         return (uint256(options) << 160) | uint160(pointer);
     }
 

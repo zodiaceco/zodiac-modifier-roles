@@ -36,13 +36,22 @@ enum ExecutionOptions {
 /**
  * @notice Memberships and permissions for a single role.
  *
- * @dev    `members[module]` layout (bits)
+ * @dev    `members` value (bits)
  *            64      64        128
  *         ┌───────┬───────┬────────────┐
  *         │ start │  end  │  usesLeft  │
  *         └───────┴───────┴────────────┘
  *
- *         `scopeConfig[key]` layout (bits)
+ *         `scopeConfig` key (bits)
+ *             160        32        63        1
+ *         ┌─────────┬──────────┬────────┬──────────┐
+ *         │ address │ selector │ unused │ isTarget │
+ *         └─────────┴──────────┴────────┴──────────┘
+ *           - `target:*`         target, 0, isTarget = 1
+ *           - `target:selector`  target, selector, isTarget = 0
+ *           - `*:selector`       0, selector, isTarget = 0
+ *
+ *         `scopeConfig` value (bits)
  *             94        2        160
  *         ┌────────┬─────────┬─────────┐
  *         │ unused │ options │ pointer │
@@ -50,12 +59,12 @@ enum ExecutionOptions {
  *
  *         A zero word means the entry is absent. Maximum `end` means
  *         no expiry and maximum `usesLeft` means unlimited uses.
- *         `pointer` is the address storing the packed conditions.
+ *         `pointer` is the address storing the packed condition.
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member clearance Permission lookup mode per target.
  * @custom:member scopeConfig Execution options and condition pointer per
- *                target, function, or global function. See `Setup` for keys.
+ *                target, function, or global function.
  */
 struct Role {
     mapping(address => uint256) members;
