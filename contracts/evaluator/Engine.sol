@@ -45,11 +45,11 @@ library Engine {
             return (Status.Malformed, ctx.consumptions);
         }
 
-        status = _evaluate(rootRule, ctx);
+        status = _walk(rootRule, ctx);
         return (status, ctx.consumptions);
     }
 
-    function _evaluate(
+    function _walk(
         Rule rule,
         Context memory ctx
     ) private view returns (Status) {
@@ -106,7 +106,7 @@ library Engine {
 
         for (uint256 i; i < count; ++i) {
             if (!all) ctx.consumptions = consumptions;
-            status = _evaluate(child, ctx);
+            status = _walk(child, ctx);
             if ((status == Status.Ok) != all) return status;
             child = child.next();
         }
@@ -166,7 +166,7 @@ library Engine {
             }
 
             if (!every) ctx.consumptions = consumptions;
-            status = _evaluate(child, ctx);
+            status = _walk(child, ctx);
             // Every stops at the first failure, Some at the first pass
             if ((status == Status.Ok) != every) return status;
         }
@@ -190,7 +190,7 @@ library Engine {
 
         bytes32[] memory prev = captures.returnData;
         captures.returnData = next;
-        status = _evaluate(rule.firstChild(), ctx);
+        status = _walk(rule.firstChild(), ctx);
         captures.returnData = prev;
         return status;
     }
@@ -213,7 +213,7 @@ library Engine {
 
         bytes32 prev = loc.mload();
         loc.mstore(next);
-        status = _evaluate(rule.firstChild(), ctx);
+        status = _walk(rule.firstChild(), ctx);
         loc.mstore(prev);
         return status;
     }
