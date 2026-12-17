@@ -147,7 +147,7 @@ library LocationLib {
     /// @dev Returns the packed word for `self[start:end]` without writing it.
     ///      Both bounds are relative to the current start. Assumes `self` is
     ///      set and `start <= end <= current length`.
-    function slice(
+    function packSlice(
         Location self,
         uint256 start,
         uint256 end

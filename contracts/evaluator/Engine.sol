@@ -196,15 +196,15 @@ library Engine {
     }
 
     /**
-     * @dev Narrows a shape's location via `Slice.narrow`, evaluates the child
-     *      rule against it, and restores the previous location afterwards.
+     * @dev Evaluates the child against the slice, then restores the previous
+     *      location whether the child passed or failed.
      */
     function _slice(
         Rule rule,
         Context memory ctx
     ) private view returns (Status) {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
-        (Status status, Location loc, bytes32 next) = Slice.narrow(
+        (Status status, Location loc, bytes32 next) = Slice.evaluate(
             operands,
             operandCount,
             ctx.captures
