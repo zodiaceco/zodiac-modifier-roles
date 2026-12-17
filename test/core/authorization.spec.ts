@@ -47,7 +47,7 @@ const ONE_PARAM = toFunctionSelector("oneParamStatic(uint256)");
 /**
  * Authorization tests
  *
- * Scope: `_authorize` and `_transaction` in `core/Authorization.sol`, and the
+ * Scope: `_authorize` and `_authorizeCall` in `core/Authorization.sol`, and the
  * clearance state machine documented in `core/Setup.sol`.
  *
  * Structured to mirror the contract's evaluation pipeline:
@@ -1792,6 +1792,24 @@ describe("Authorization", () => {
         [Status.NotEqual],
       );
 
+      // A missing argument stays missing even when another entry follows.
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(targetAddressA, ONE_PARAM),
+        roles,
+        "ConditionViolation",
+        [Status.Malformed],
+      );
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(
+          multisendAddress,
+          encodeBatch([{ ...validEntry, data: ONE_PARAM }, validEntry]),
+          { operation: 1 },
+        ),
+        roles,
+        "ConditionViolation",
+        [Status.Malformed],
+      );
+
       // Inner short calldata (1-3 bytes)
       await viem.assertions.revertWithCustomError(
         exec(
@@ -1930,7 +1948,7 @@ describe("Authorization", () => {
         },
       ]);
 
-      // Inner call to MultiSend is checked via _transaction, not unwrapped again
+      // Inner call to MultiSend is checked via _authorizeCall, not unwrapped again
       await viem.assertions.revertWithCustomErrorWithArgs(
         exec(multisendAddress, outerBatch, { operation: 1 }),
         roles,
@@ -1973,7 +1991,7 @@ describe("Authorization", () => {
         },
       ]);
 
-      // Now goes directly through _transaction, where MultiSend has Clearance.None
+      // Now goes directly through _authorizeCall, where MultiSend has Clearance.None
       await viem.assertions.revertWithCustomErrorWithArgs(
         exec(multisendAddress, batchData, { operation: 1 }),
         roles,

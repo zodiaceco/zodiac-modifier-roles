@@ -141,7 +141,7 @@ export async function setup({ viem }: Connection) {
 
   /**
    * Stores raw bytes as Core does (the runtime code `0x00 ++ packed` of a new
-   * contract) and returns that address: the pointer part of a `scopeConfig`.
+   * contract) and returns that address: the pointer part of a `permission`.
    */
   async function storeBuffer(packed: Hex): Promise<Address> {
     const hash = await wallet.sendTransaction({
@@ -161,14 +161,14 @@ export async function setup({ viem }: Connection) {
   }
 
   /** Packs `condition` with `Evaluator.pack` and stores it as Core does. */
-  async function storeScopeConfig(condition: Condition): Promise<Address> {
+  async function storePermission(condition: Condition): Promise<Address> {
     const packed = await evaluator.read.pack([flattenCondition(condition)]);
     return storeBuffer(packed);
   }
 
   /** `IEvaluator.evaluate` called via `MockCore`: full status and consumptions. */
   async function evaluateResult(
-    scopeConfig: Address,
+    permission: Address,
     data: Hex,
     {
       to = zeroAddress,
@@ -182,7 +182,7 @@ export async function setup({ viem }: Connection) {
   ): Promise<{ status: Status; consumptions: readonly Consumption[] }> {
     const [status, next] = await core.read.evaluate([
       evaluator.address,
-      BigInt(scopeConfig),
+      BigInt(permission),
       to,
       value,
       data,
@@ -194,7 +194,7 @@ export async function setup({ viem }: Connection) {
 
   /** `IEvaluator.evaluate` called via `MockCore`: the status it returns. */
   async function evaluate(
-    scopeConfig: Address,
+    permission: Address,
     data: Hex,
     options?: {
       to?: Address;
@@ -202,7 +202,7 @@ export async function setup({ viem }: Connection) {
       consumptions?: readonly Consumption[];
     },
   ): Promise<Status> {
-    const { status } = await evaluateResult(scopeConfig, data, options);
+    const { status } = await evaluateResult(permission, data, options);
     return status;
   }
 
@@ -210,7 +210,7 @@ export async function setup({ viem }: Connection) {
     evaluator,
     core,
     storeBuffer,
-    storeScopeConfig,
+    storePermission,
     evaluate,
     evaluateResult,
   };

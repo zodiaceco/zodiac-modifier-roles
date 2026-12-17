@@ -4,14 +4,25 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
+/*//////////////////////////////////////////////////////////////
+                       ROLES AND PERMISSIONS
+//////////////////////////////////////////////////////////////*/
 
+/**
+ * @dev Selects how `Authorization` resolves a permission for a target:
+ *
+ *      None      Fall back to the global entry for the call's selector.
+ *      Target    Use the target's single permission (no global fallback).
+ *      Function  Look up the selector on this target, falling back to the
+ *                global entry if unset.
+ */
 enum Clearance {
     None,
     Target,
     Function
 }
 
+/// @dev `permissions` stores `Send` at bit 160 and `DelegateCall` at bit 161.
 enum ExecutionOptions {
     None,
     Send,
@@ -20,40 +31,71 @@ enum ExecutionOptions {
 }
 
 /**
- * @dev `members` packs each membership into one word:
+ * @notice Memberships and permissions for a single role.
  *
- * ┌────────────────┬────────────────┬─────────────────────────────────┐
- * │ startTimestamp │  endTimestamp  │            usesLeft             │
- * │    64 bits     │    64 bits     │            128 bits             │
- * └────────────────┴────────────────┴─────────────────────────────────┘
+ * @dev    `members` value (bits)
+ *            64      64        128
+ *         ┌───────┬───────┬────────────┐
+ *         │ start │  end  │  usesLeft  │
+ *         └───────┴───────┴────────────┘
+ *
+ *         `permissions` key (bits)
+ *             160        32        63        1
+ *         ┌─────────┬──────────┬────────┬──────────┐
+ *         │ address │ selector │ unused │ isTarget │
+ *         └─────────┴──────────┴────────┴──────────┘
+ *           - `target:*`         target, 0, isTarget = 1
+ *           - `target:selector`  target, selector, isTarget = 0
+ *           - `*:selector`       0, selector, isTarget = 0
+ *
+ *         `permissions` value (bits)
+ *             94        2        160
+ *         ┌────────┬─────────┬─────────┐
+ *         │ unused │ options │ pointer │
+ *         └────────┴─────────┴─────────┘
+ *
+ *         A zero word means the entry is absent. Maximum `end` means
+ *         no expiry and maximum `usesLeft` means unlimited uses.
+ *         `pointer` is the address storing the packed condition.
+ *
+ * @custom:member members Validity window and remaining uses per module.
+ * @custom:member clearance Permission lookup mode per target.
+ * @custom:member permissions Execution options and condition pointer per
+ *                target, function, or global function.
  */
 struct Role {
     mapping(address => uint256) members;
     mapping(address => Clearance) clearance;
-    mapping(bytes32 => uint256) scopeConfig;
+    mapping(bytes32 => uint256) permissions;
 }
 
+/*//////////////////////////////////////////////////////////////
+                            ALLOWANCES
+//////////////////////////////////////////////////////////////*/
+
 /**
- * @notice Represents an allowance with periodic refilling capability.
+ * @notice A spendable balance with optional periodic refills.
  *
- * @dev    The struct layout is storage-optimized: fields updated together
- *         during accrual (`balance` and `timestamp`) share word2, minimizing
- *         SSTORE
+ * @dev    Storage slot 0 (bits)
+ *                    128                     128
+ *         ┌───────────────────────┬───────────────────────┐
+ *         │       maxRefill       │        refill         │
+ *         └───────────────────────┴───────────────────────┘
  *
- *         Storage Layout (2 words, 64 bytes, 512 bits):
- *         ┌────────────────────────────────┬────────────────────────────────┐
- *         │           maxRefill            │             refill             │
- *         │            128 bits            │            128 bits            │
- *         ├────────────────┬───────────────┴───────────────┬────────────────┤
- *         │   timestamp    │            balance            │     period     │
- *         │    64 bits     │           128 bits            │    64 bits     │
- *         └────────────────┴───────────────────────────────┴────────────────┘
+ *         Storage slot 1 (bits)
+ *              64                128                64
+ *         ┌───────────┬───────────────────────┬───────────┐
+ *         │ timestamp │        balance        │  period   │
+ *         └───────────┴───────────────────────┴───────────┘
  *
- * @custom:member refill Amount added to balance each period.
- * @custom:member maxRefill Cap at which refilling stops.
- * @custom:member period Refill interval in seconds. Zero means one-time use.
- * @custom:member balance Current available allowance.
- * @custom:member timestamp Last refill time.
+ *         `Settlement._consume` updates `balance` and `timestamp` with
+ *         one SSTORE, preserving `period`.
+ *
+ * @custom:member refill Amount added for each full period.
+ * @custom:member maxRefill Balance at which refilling stops.
+ * @custom:member period Refill interval in seconds. Zero disables refills.
+ * @custom:member balance Stored balance before pending refills.
+ * @custom:member timestamp Start of the next period to accrue.
  */
 struct Allowance {
     uint128 refill;
@@ -61,10 +103,4 @@ struct Allowance {
     uint64 period;
     uint128 balance;
     uint64 timestamp;
-}
-
-struct Transaction {
-    address to;
-    uint256 value;
-    Operation operation;
 }

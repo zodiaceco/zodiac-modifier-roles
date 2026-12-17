@@ -9,7 +9,7 @@ import { and, eq, or } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 describe("AbiScanner - buffer forms", () => {
   after(async () => {
@@ -22,24 +22,24 @@ describe("AbiScanner - buffer forms", () => {
       const raw = capture();
       const shape = buffer({ as: raw });
       let rule = eq(raw, data);
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       rule = eq(raw, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.NotEqual);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.NotEqual);
     });
 
     it("root captures empty calldata, and it is not a zero capture", async () => {
       const raw = capture();
       const shape = buffer({ as: raw });
       let rule = eq(raw, "0x");
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
       rule = eq(raw, "0x00");
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.NotEqual);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, "0x"), Status.NotEqual);
     });
 
     it("nested captures its raw payload", async () => {
@@ -48,9 +48,9 @@ describe("AbiScanner - buffer forms", () => {
       const raw = capture();
       const shape = calldata(tuple(buffer({ as: raw })));
       const rule = eq(raw, payload);
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [payload])),
+        await evaluate(permission, call("function fn(bytes)", [payload])),
         Status.Ok,
       );
     });
@@ -61,9 +61,9 @@ describe("AbiScanner - buffer forms", () => {
       const x = capture();
       const shape = buffer({ leadingBytes: 4 }, tuple(word({ as: x })));
       const rule = eq(x, w32(7));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Ok,
       );
     });
@@ -72,11 +72,11 @@ describe("AbiScanner - buffer forms", () => {
       const x = capture();
       const shape = buffer({ leadingBytes: 0 }, tuple(word({ as: x })));
       const rule = eq(x, w32(7));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, w32(7)), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, w32(7)), Status.Ok);
       // With a selector prepended, the 4 extra bytes do not fit a single word
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Malformed,
       );
     });
@@ -94,9 +94,9 @@ describe("AbiScanner - buffer forms", () => {
         ),
       );
       const rule = and(eq(x, w32(7)), eq(b, "0xaabb"));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [inner])),
+        await evaluate(permission, call("function fn(bytes)", [inner])),
         Status.Ok,
       );
     });
@@ -117,9 +117,9 @@ describe("AbiScanner - buffer forms", () => {
         ),
       );
       const rule = and(eq(x, w32(7)), eq(b, "0xaabb"));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [inner])),
+        await evaluate(permission, call("function fn(bytes)", [inner])),
         Status.Ok,
       );
     });
@@ -134,9 +134,9 @@ describe("AbiScanner - buffer forms", () => {
         ),
       );
       const rule = and(eq(field, w32(7)), eq(outer, inner));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [inner])),
+        await evaluate(permission, call("function fn(bytes)", [inner])),
         Status.Ok,
       );
     });
@@ -145,40 +145,40 @@ describe("AbiScanner - buffer forms", () => {
       const x = capture();
 
       // Root with 4 leading bytes
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape: calldata(word({ as: x })),
         rule: eq(x, w32(7)),
       });
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(8)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(8)])),
         Status.NotEqual,
       );
       // Short or trailing bytes are malformed
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", "0x0007"])),
+        await evaluate(permission, concat(["0xaabbccdd", "0x0007"])),
         Status.Malformed,
       );
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7), "0x00"])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7), "0x00"])),
         Status.Malformed,
       );
 
       // Nested with no leading bytes
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape: calldata(tuple(buffer({ leadingBytes: 0 }, word({ as: x })))),
         rule: eq(x, w32(42)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [w32(42)])),
+        await evaluate(permission, call("function fn(bytes)", [w32(42)])),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", [concat([w32(42), w32(0)])]),
         ),
         Status.Malformed,
@@ -187,22 +187,22 @@ describe("AbiScanner - buffer forms", () => {
 
     it("skips the leading bytes ahead of a single nested Word", async () => {
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ leadingBytes: 3 }, word({ as: x })))),
         rule: eq(x, w32(9)),
       });
       const fn = "function fn(bytes)";
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [concat(["0x112233", w32(9)])])),
+        await evaluate(permission, call(fn, [concat(["0x112233", w32(9)])])),
         Status.Ok,
       );
       // No leading bytes, or nothing behind them
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [w32(9)])),
+        await evaluate(permission, call(fn, [w32(9)])),
         Status.Malformed,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x112233"])),
+        await evaluate(permission, call(fn, ["0x112233"])),
         Status.Malformed,
       );
     });
@@ -231,16 +231,16 @@ describe("AbiScanner - buffer forms", () => {
       const payload = w32(7);
       const data = call("function fn(bytes)", [payload]);
       let rule = eq(single, w32(7));
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       rule = eq(first, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
 
       rule = eq(second, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
     });
 
     it("captures in both branches when both fit, each with its leadingBytes", async () => {
@@ -270,30 +270,30 @@ describe("AbiScanner - buffer forms", () => {
         eq(branchA, payload),
         eq(branchB, payload),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("captures in no branch when none fit, and still fits", async () => {
       const data = call("function fn(bytes)", ["0x1234"]);
       let rule = eq(first, w32(7));
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
 
       rule = eq(single, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
 
       rule = or(eq(first, w32(7)), eq(single, w32(7)));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.OrViolation);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.OrViolation);
     });
 
     it("captures the variant's own payload when no branch fits", async () => {
       const rule = eq(whole, "0x1234");
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", ["0x1234"])),
+        await evaluate(permission, call("function fn(bytes)", ["0x1234"])),
         Status.Ok,
       );
     });
@@ -302,12 +302,12 @@ describe("AbiScanner - buffer forms", () => {
       const payload = w32(7);
       const data = call("function fn(bytes)", [payload]);
       let rule = eq(oneBranch, payload);
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       rule = eq(twoBranch, payload);
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
     });
 
     it("accepts an opaque branch next to a normal one", async () => {
@@ -323,12 +323,12 @@ describe("AbiScanner - buffer forms", () => {
       );
       const data = call("function fn(bytes)", ["0x1234"]);
       let rule = eq(raw, "0x1234");
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       rule = eq(x, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
     });
 
     it("reads the root as a variant", async () => {
@@ -341,12 +341,12 @@ describe("AbiScanner - buffer forms", () => {
       );
       const data = concat(["0xaabbccdd", w32(7)]);
       let rule = eq(c, w32(7));
-      let scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      let permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       rule = eq(a, w32(7));
-      scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
     });
 
     it("compares against a variant whose branch is a single static Word", async () => {
@@ -368,27 +368,27 @@ describe("AbiScanner - buffer forms", () => {
         and(eq(a, w32(1)), eq(b, w32(2))),
         eq(singleWord, w32(7)),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
 
       // Matches the single-Word branch
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [w32(7)])),
+        await evaluate(permission, call("function fn(bytes)", [w32(7)])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [w32(8)])),
+        await evaluate(permission, call("function fn(bytes)", [w32(8)])),
         Status.OrViolation,
       );
 
       // Matches the Tuple branch (Word branch gets zeroed despite starting with 7)
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", [concat(["0xaabbccdd", w32(1), w32(2)])]),
         ),
         Status.Ok,
       );
-      const wordOnly = await storeScopeConfig({
+      const wordOnly = await storePermission({
         shape,
         rule: eq(singleWord, w32(7)),
       });
@@ -441,17 +441,17 @@ describe("AbiScanner - buffer forms", () => {
           eq(tailBytes, "0xaa"),
           eq(outerRaw, payload),
         );
-        let scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+        let permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Ok);
         // The inner branch of two words did not fit two bytes
 
         rule = eq(innerA, w32(0));
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
 
         rule = eq(innerB, w32(0));
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
       });
 
       it("a misfit outside the inner variant zeroes the whole outer branch", async () => {
@@ -464,20 +464,20 @@ describe("AbiScanner - buffer forms", () => {
         ]);
         const data = call("function fn(bytes)", [payload]);
         let rule = eq(head, w32(9));
-        let scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        let permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
 
         rule = eq(innerRaw, "0x1234");
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
 
         rule = eq(tailBytes, "0x");
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
 
         rule = eq(outerRaw, payload);
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Ok);
       });
     });
   });

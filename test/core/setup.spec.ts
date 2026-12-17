@@ -837,7 +837,7 @@ describe("Setup", () => {
       );
     });
 
-    it("does not clear function-level scopeConfig entries", async () => {
+    it("does not clear function-level permission entries", async () => {
       const { roles, member, testContract, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 
@@ -877,7 +877,7 @@ describe("Setup", () => {
         "TransactionNotAllowed",
       );
 
-      // Re-scope - function should still be allowed (scopeConfig preserved)
+      // Re-scope - function should still be allowed (permission preserved)
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       await viem.assertions.emitWithArgs(
@@ -1128,7 +1128,7 @@ describe("Setup", () => {
   });
 
   describe("revokeFunction", () => {
-    it("deletes scopeConfig for target + selector", async () => {
+    it("deletes permission for target + selector", async () => {
       const { roles, member, ROLE_KEY, testContractAddress, testContract } =
         await loadFixture(setup);
 
@@ -1394,7 +1394,7 @@ describe("Setup", () => {
   });
 
   describe("revokeFunctionGlobally", () => {
-    it("deletes global scopeConfig for selector", async () => {
+    it("deletes global permission for selector", async () => {
       const { roles, member, testContract, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 

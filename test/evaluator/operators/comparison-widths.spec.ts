@@ -9,7 +9,7 @@ import { and, eq, every, gt, int, lt, some, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const uHex = (value: bigint, size: number): Hex => numberToHex(value, { size });
 const iHex = (value: bigint, size: number): Hex =>
@@ -24,13 +24,13 @@ describe("Comparison widths & interpretations", () => {
     const x = capture();
     const shape = calldata(tuple(buffer({ as: x })));
     const check = async (
-      rule: Parameters<typeof storeScopeConfig>[0]["rule"],
+      rule: Parameters<typeof storePermission>[0]["rule"],
       payload: Hex,
       expected: Status,
     ) => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [payload])),
+        await evaluate(permission, call("function fn(bytes)", [payload])),
         expected,
       );
     };
@@ -100,14 +100,14 @@ describe("Comparison widths & interpretations", () => {
     const widths = [1, 2, 4, 16, 31, 32];
 
     it("100 as 1, 2, 4, 16, 31 and 32 bytes passes every unsigned comparison alike", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(eq(uint(x), 100n), gt(x, 99n), lt(x, 101n)),
       });
       for (const size of widths) {
         assert.equal(
           await evaluate(
-            scopeConfig,
+            permission,
             call("function fn(bytes)", [uHex(100n, size)]),
           ),
           Status.Ok,
@@ -116,14 +116,14 @@ describe("Comparison widths & interpretations", () => {
     });
 
     it("-100 as 1, 2, 4, 16, 31 and 32 bytes passes every signed comparison alike", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(eq(int(x), -100n), gt(int(x), -101n), lt(int(x), -99n)),
       });
       for (const size of widths) {
         assert.equal(
           await evaluate(
-            scopeConfig,
+            permission,
             call("function fn(bytes)", [iHex(-100n, size)]),
           ),
           Status.Ok,
@@ -132,14 +132,14 @@ describe("Comparison widths & interpretations", () => {
     });
 
     it("raw Equal (Interpretation.Raw) tells those widths apart", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: eq(x, uHex(100n, 4)),
       });
       for (const size of widths) {
         assert.equal(
           await evaluate(
-            scopeConfig,
+            permission,
             call("function fn(bytes)", [uHex(100n, size)]),
           ),
           size === 4 ? Status.Ok : Status.NotEqual,
@@ -151,7 +151,7 @@ describe("Comparison widths & interpretations", () => {
       const w = capture();
       const wordShape = calldata(tuple(word({ as: w })));
       for (const size of widths) {
-        const unsignedScope = await storeScopeConfig({
+        const unsignedPermission = await storePermission({
           shape: wordShape,
           rule: and(
             eq(uint(w), uint(uHex(100n, size))),
@@ -160,11 +160,14 @@ describe("Comparison widths & interpretations", () => {
           ),
         });
         assert.equal(
-          await evaluate(unsignedScope, call("function fn(uint256)", [100n])),
+          await evaluate(
+            unsignedPermission,
+            call("function fn(uint256)", [100n]),
+          ),
           Status.Ok,
         );
 
-        const signedScope = await storeScopeConfig({
+        const signedPermission = await storePermission({
           shape: wordShape,
           rule: and(
             eq(int(w), int(iHex(-100n, size))),
@@ -173,7 +176,10 @@ describe("Comparison widths & interpretations", () => {
           ),
         });
         assert.equal(
-          await evaluate(signedScope, call("function fn(int256)", [-100n])),
+          await evaluate(
+            signedPermission,
+            call("function fn(int256)", [-100n]),
+          ),
           Status.Ok,
         );
       }
@@ -194,7 +200,7 @@ describe("Comparison widths & interpretations", () => {
           buffer({ as: last }),
         ),
       );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(
           gt(first, "0x64"),
@@ -205,14 +211,14 @@ describe("Comparison widths & interpretations", () => {
       const fn = "function fn(bytes,uint256,bytes,uint256,bytes)";
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, ["0x65", maxUint256, "0xff", maxUint256, "0xdead"]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, ["0x65", maxUint256, "0x01", maxUint256, "0xdead"]),
         ),
         Status.NotLessThan,
@@ -222,17 +228,17 @@ describe("Comparison widths & interpretations", () => {
     it("a buffer inside a tuple", async () => {
       const inner = capture();
       const shape = calldata(tuple(tuple(word(), buffer({ as: inner }))));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: gt(int(inner), -10n),
       });
       const fn = "function fn((uint256,bytes))";
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, "0xf7"]])), // -9
+        await evaluate(permission, call(fn, [[1n, "0xf7"]])), // -9
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, "0xf6"]])), // -10
+        await evaluate(permission, call(fn, [[1n, "0xf6"]])), // -10
         Status.NotGreaterThan,
       );
     });
@@ -241,21 +247,21 @@ describe("Comparison widths & interpretations", () => {
       const items = capture();
       const item = capture();
       const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, and(gt(int(item), -10n), lt(int(item), 10n))),
       });
       const fn = "function fn(bytes[])";
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [["0xf7", "0x00", "0x0009"]]), // -9, 0, +9
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [["0xf7", "0x0a"]]), // -9, +10
         ),
         Status.NotLessThan,
@@ -267,16 +273,16 @@ describe("Comparison widths & interpretations", () => {
       const shape = calldata(
         tuple(buffer({ leadingBytes: 4 }, tuple(buffer({ as: inner })))),
       );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: gt(inner, "0x64"),
       });
       const wrap = (payload: Hex) =>
         call("function fn(bytes)", [call("function inner(bytes)", [payload])]);
 
-      assert.equal(await evaluate(scopeConfig, wrap("0x65")), Status.Ok);
+      assert.equal(await evaluate(permission, wrap("0x65")), Status.Ok);
       assert.equal(
-        await evaluate(scopeConfig, wrap("0x64")),
+        await evaluate(permission, wrap("0x64")),
         Status.NotGreaterThan,
       );
     });
@@ -285,17 +291,17 @@ describe("Comparison widths & interpretations", () => {
       const items = capture();
       const item = capture();
       const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: some(items, lt(int(item), -50n)),
       });
       const fn = "function fn(int256[])";
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[10n, -50n, -51n]])),
+        await evaluate(permission, call(fn, [[10n, -50n, -51n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[10n, -50n, 0n]])),
+        await evaluate(permission, call(fn, [[10n, -50n, 0n]])),
         Status.SomeViolation,
       );
     });
@@ -321,8 +327,8 @@ describe("Comparison widths & interpretations", () => {
         lt(int(c), 1),
       ];
       for (const rule of rules) {
-        const scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        const permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
       }
     });
   });

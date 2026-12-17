@@ -9,7 +9,7 @@ import { and, eq, every, gt, lt, or, some } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const ADDR_A = "0x00000000000000000000000000000000000000aa";
 const ADDR_B = "0x00000000000000000000000000000000000000bb";
@@ -27,56 +27,56 @@ describe("Operator - Every", () => {
     const rule = every(items, gt(item, 10));
 
     it("passes when all elements match", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[11n, 20n, 100n]])),
+        await evaluate(permission, call(fn, [[11n, 20n, 100n]])),
         Status.Ok,
       );
     });
 
     it("passes on an empty array", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, call(fn, [[]])), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, call(fn, [[]])), Status.Ok);
     });
 
     it("fails on the first, middle, or last mismatch and propagates child status", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       for (const arr of [
         [5n, 20n, 30n],
         [20n, 10n, 30n],
         [20n, 30n, 0n],
       ]) {
         assert.equal(
-          await evaluate(scopeConfig, call(fn, [arr])),
+          await evaluate(permission, call(fn, [arr])),
           Status.NotGreaterThan,
         );
       }
     });
 
     it("propagates OrViolation from a failing element", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, or(eq(item, w32(1)), eq(item, w32(2)))),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 3n]])),
+        await evaluate(permission, call(fn, [[1n, 3n]])),
         Status.OrViolation,
       );
     });
 
     it("reports the first failure's status when later elements fail differently", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, and(gt(item, 10), lt(item, 20))),
       });
       // Element 0 fails gt (5 <= 10), element 1 fails lt (25 >= 20)
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[5n, 25n]])),
+        await evaluate(permission, call(fn, [[5n, 25n]])),
         Status.NotGreaterThan,
       );
       // Reversed order reports NotLessThan
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[25n, 5n]])),
+        await evaluate(permission, call(fn, [[25n, 5n]])),
         Status.NotLessThan,
       );
     });
@@ -101,10 +101,10 @@ describe("Operator - Every", () => {
         items,
         and(gt(amount, 0), eq(addr, encode("address", ADDR_A))),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, ADDR_A],
@@ -116,7 +116,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, ADDR_A],
@@ -135,16 +135,16 @@ describe("Operator - Every", () => {
 
       // Opaque bytes[]
       let shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: every(items, eq(item, "0xaa")),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [["0xaa", "0xaa"]])),
+        await evaluate(permission, call(fn, [["0xaa", "0xaa"]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [["0xaa", "0xbb"]])),
+        await evaluate(permission, call(fn, [["0xaa", "0xbb"]])),
         Status.NotEqual,
       );
 
@@ -158,13 +158,13 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: every(items, gt(innerWord, 10)),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function inner(uint256)", [11n]),
@@ -176,7 +176,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function inner(uint256)", [11n]),
@@ -202,10 +202,10 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every(items, and(gt(amount, 0), eq(payload, "0xaa")));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xaa"],
@@ -217,7 +217,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xaa"],
@@ -250,10 +250,10 @@ describe("Operator - Every", () => {
           and(eq(x, w32(2)), eq(y, w32(20))),
         ),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [1n, 2n],
             [10n, 20n],
@@ -264,7 +264,7 @@ describe("Operator - Every", () => {
       // Swapped in the second array
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [1n, 2n],
             [20n, 10n],
@@ -293,10 +293,10 @@ describe("Operator - Every", () => {
         [xs, ys, zs],
         and(eq(x, "0xaa"), eq(y, "0xbb"), eq(z, "0xcc")),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             ["0xaa", "0xaa"],
             ["0xbb", "0xbb"],
@@ -307,7 +307,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             ["0xaa", "0xaa"],
             ["0xbb", "0xbb"],
@@ -338,10 +338,10 @@ describe("Operator - Every", () => {
         [tuples, limits],
         and(gt(amount, 0), eq(data, "0xff"), lt(limit, 100)),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xff"],
@@ -354,7 +354,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xff"],
@@ -380,8 +380,8 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every([xs, ys], and(eq(x, w32(1)), eq(y, w32(2))));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, call(fn, [[], []])), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, call(fn, [[], []])), Status.Ok);
     });
 
     it("fails with ArrayLengthMismatch when lengths differ", async () => {
@@ -396,16 +396,16 @@ describe("Operator - Every", () => {
           array({ as: ys }, word({ as: y })),
         ),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: every([xs, ys], gt(x, 0)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn2, [[1n, 2n], [1n]])),
+        await evaluate(permission, call(fn2, [[1n, 2n], [1n]])),
         Status.ArrayLengthMismatch,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn2, [[], [1n]])),
+        await evaluate(permission, call(fn2, [[], [1n]])),
         Status.ArrayLengthMismatch,
       );
 
@@ -420,12 +420,12 @@ describe("Operator - Every", () => {
           array({ as: zs }, word({ as: z })),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: every([xs, ys, zs], gt(x, 0)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn3, [[1n], [1n], [1n, 2n]])),
+        await evaluate(permission, call(fn3, [[1n], [1n], [1n, 2n]])),
         Status.ArrayLengthMismatch,
       );
     });
@@ -440,20 +440,20 @@ describe("Operator - Every", () => {
       let shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, word({ as: cell })))),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: every(rows, every(row, gt(cell, 0))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][])", [[[1n, 2n], [], [3n]]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][])", [[[1n], [0n]]]),
         ),
         Status.NotGreaterThan,
@@ -463,20 +463,20 @@ describe("Operator - Every", () => {
       shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, buffer({ as: cell })))),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: every(rows, some(row, eq(cell, "0xaa"))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[][])", [[["0x00", "0xaa"], ["0xaa"]]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[][])", [[["0xaa"], []]]),
         ),
         Status.SomeViolation,
@@ -495,7 +495,7 @@ describe("Operator - Every", () => {
           array({ as: rowsB }, array({ as: rowB }, word({ as: cellB }))),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: every(
           [rowsA, rowsB],
@@ -504,7 +504,7 @@ describe("Operator - Every", () => {
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][],uint256[][])", [
             [[1n, 2n], [3n]],
             [[5n, 6n], [7n]],
@@ -514,7 +514,7 @@ describe("Operator - Every", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][],uint256[][])", [
             [[1n, 2n], [3n]],
             [[5n], [7n]],
@@ -533,13 +533,13 @@ describe("Operator - Every", () => {
         tuple(word({ as: header }), array({ as: items }, word({ as: item }))),
       );
       const rule = every(items, and(eq(header, w32(99)), gt(item, 0)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [99n, [1n, 2n]])),
+        await evaluate(permission, call(fn, [99n, [1n, 2n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [1n, [1n, 2n]])),
+        await evaluate(permission, call(fn, [1n, [1n, 2n]])),
         Status.NotEqual,
       );
     });
@@ -553,17 +553,17 @@ describe("Operator - Every", () => {
         every(items, gt(item, 0)),
         some(items, eq(item, w32(5))),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 5n, 2n]])),
+        await evaluate(permission, call(fn, [[1n, 5n, 2n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[0n, 5n]])),
+        await evaluate(permission, call(fn, [[0n, 5n]])),
         Status.NotGreaterThan,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 2n]])),
+        await evaluate(permission, call(fn, [[1n, 2n]])),
         Status.SomeViolation,
       );
     });
@@ -581,12 +581,12 @@ describe("Operator - Every", () => {
         ),
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: every(items, gt(item, 0)),
       });
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Malformed,
       );
 
@@ -605,13 +605,13 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: every([items, otherItems], gt(item, 0)),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[],bytes)", [[1n], w32(7)]),
         ),
         Status.Malformed,
@@ -638,14 +638,14 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, eq(a1, w32(1))),
       });
       // Element 0 sets a1 = 1; element 1 misses branch A so a1 must be zero
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function two(uint256,uint256)", [1n, 2n]),
@@ -678,10 +678,10 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every(items, or(eq(a1, w32(1)), eq(b1, w32(9))));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function two(uint256,uint256)", [1n, 2n]),
@@ -705,13 +705,13 @@ describe("Operator - Every", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
       const rule = or(every(items, gt(item, 5)), eq(fallback, w32(7)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[6n, 9n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[6n, 9n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[6n, 2n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[6n, 2n]])),
         Status.OrViolation,
       );
     });

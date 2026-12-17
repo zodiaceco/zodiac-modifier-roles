@@ -8,7 +8,7 @@ import { and, eq, every, gt, or, slice, some, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 /**
  * What a rule reads at each element of an iterated Array: the pointers
@@ -60,14 +60,14 @@ describe("AbiScanner - element captures", () => {
         ],
       ]);
 
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(at(1n, 2n, 3n), at(4n, 5n, 6n), at(7n, 8n, 9n)),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       // No element mixes fields of two neighbours
-      const mixed = await storeScopeConfig({ shape, rule: at(1n, 5n, 6n) });
+      const mixed = await storePermission({ shape, rule: at(1n, 5n, 6n) });
       assert.equal(await evaluate(mixed, data), Status.SomeViolation);
     });
   });
@@ -131,35 +131,35 @@ describe("AbiScanner - element captures", () => {
       );
 
     it("maps every field of the first, a middle, and the last element", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(...elements.map(at)),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("maps a single element, which ends where the array does", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, eq(item, encode(type, elements[1]))),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[elements[1]], 99n])),
+        await evaluate(permission, call(fn, [[elements[1]], 99n])),
         Status.Ok,
       );
     });
 
     it("no element mixes fields of two neighbours", async () => {
       const [a, b] = elements;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: at([a[0], a[1], b[2], a[3], a[4]]),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.SomeViolation);
+      assert.equal(await evaluate(permission, data), Status.SomeViolation);
     });
 
     it("maps the elements of a sliced window", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(
           slice(items, 1, every(items, gt(amount, 1n))),
@@ -167,7 +167,7 @@ describe("AbiScanner - element captures", () => {
           slice(items, -1, every(items, eq(second, elements[2][3]))),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("reads an element's fields after iterating the array inside it", async () => {
@@ -184,7 +184,7 @@ describe("AbiScanner - element captures", () => {
           ),
         ),
       );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: inner,
         rule: every(
           items,
@@ -198,7 +198,7 @@ describe("AbiScanner - element captures", () => {
       const innerFn = "function fn((bytes,uint256[],bytes)[])";
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(innerFn, [
             [
               ["0xaa", [5n, 6n], "0xbbbb"],
@@ -211,7 +211,7 @@ describe("AbiScanner - element captures", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(innerFn, [
             [
               ["0xaa", [5n, 6n], "0xbbbb"],
@@ -229,7 +229,7 @@ describe("AbiScanner - element captures", () => {
       const outer = capture();
       const inner = capture();
       const rows = [["0xaa", "0x"], [], ["0xbbcc"]] as const;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(array({ as: outer }, array({ as: inner }, buffer())), buffer()),
         ),
@@ -246,7 +246,7 @@ describe("AbiScanner - element captures", () => {
       });
 
       const data = call("function fn(bytes[][],bytes)", [rows, "0xff"]);
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("maps the elements of an array of dynamic arrays of dynamic tuples", async () => {
@@ -290,7 +290,7 @@ describe("AbiScanner - element captures", () => {
             ),
           ),
         );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(
           has(0, 1n, "0xaa"),
@@ -298,10 +298,10 @@ describe("AbiScanner - element captures", () => {
           has(2, 3n, `0x${"cc".repeat(40)}`),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       // An entry is not found in a row it does not belong to
-      const misplaced = await storeScopeConfig({
+      const misplaced = await storePermission({
         shape,
         rule: has(0, 3n, `0x${"cc".repeat(40)}`),
       });
@@ -344,11 +344,11 @@ describe("AbiScanner - element captures", () => {
           and(eq(callBytes, send(n, bytes)), eq(to, w32(n)), eq(memo, bytes)),
         );
 
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(at(1n, "0xaa"), at(2n, `0x${"bb".repeat(33)}`)),
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("iterates an array inside the variant branch each element fits", async () => {
@@ -380,11 +380,11 @@ describe("AbiScanner - element captures", () => {
         items,
         or(every(numbers, gt(number, 5n)), eq(single, w32(1))),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
 
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [[many([6n, 7n]), one(1n), many([8n]), one(1n)]]),
         ),
         Status.Ok,
@@ -392,20 +392,20 @@ describe("AbiScanner - element captures", () => {
       // The array of the first element is gone once the second misses its
       // branch: nothing is left over to pass the check on its behalf
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[many([6n, 7n]), one(2n)]])),
+        await evaluate(permission, call(fn, [[many([6n, 7n]), one(2n)]])),
         Status.OrViolation,
       );
       // The second element fits the first branch and fails its check
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [[many([6n, 7n]), many([6n, 5n])]]),
         ),
         Status.OrViolation,
       );
 
       // The variant's own payload is mapped whichever branch fits
-      const payloads = await storeScopeConfig({
+      const payloads = await storePermission({
         shape,
         rule: and(
           some(items, eq(whole, many([6n, 7n]))),
@@ -428,7 +428,7 @@ describe("AbiScanner - element captures", () => {
         ),
       );
 
-      const all = await storeScopeConfig({
+      const all = await storePermission({
         shape,
         rule: every(items, gt(uint(x), 5n)),
       });
@@ -452,7 +452,7 @@ describe("AbiScanner - element captures", () => {
         Status.Malformed,
       );
 
-      const any = await storeScopeConfig({
+      const any = await storePermission({
         shape,
         rule: some(items, eq(x, w32(8))),
       });
@@ -471,7 +471,7 @@ describe("AbiScanner - element captures", () => {
       const items = capture();
       const single = capture();
       const first = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(
             array(
@@ -489,19 +489,19 @@ describe("AbiScanner - element captures", () => {
         concat(["0xaabbccdd", w32(value), w32(2)]);
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[w32(7), asTuple(1n), w32(7)]])),
+        await evaluate(permission, call(fn, [[w32(7), asTuple(1n), w32(7)]])),
         Status.Ok,
       );
       // The second element fits the Tuple branch only: `single` from the
       // first element is gone
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[w32(7), asTuple(9n)]])),
+        await evaluate(permission, call(fn, [[w32(7), asTuple(9n)]])),
         Status.OrViolation,
       );
       // The second element fits the Word branch only: `first` from the
       // first element is gone
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[asTuple(1n), w32(8)]])),
+        await evaluate(permission, call(fn, [[asTuple(1n), w32(8)]])),
         Status.OrViolation,
       );
     });

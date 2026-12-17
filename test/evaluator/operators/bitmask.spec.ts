@@ -22,7 +22,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { core, storeScopeConfig, evaluate } = await setup(connection);
+const { core, storePermission, evaluate } = await setup(connection);
 
 describe("Operator - Bitmask", () => {
   after(async () => {
@@ -32,22 +32,19 @@ describe("Operator - Bitmask", () => {
   describe("single-word and sub-word", () => {
     it("passes when (value & mask) == expected and fails with BitmaskViolation otherwise", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0xffff", "0xaabb"),
       });
       const fn = "function fn(bytes)";
 
+      assert.equal(await evaluate(permission, call(fn, ["0xaabb"])), Status.Ok);
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xaabb"])),
-        Status.Ok,
-      );
-      assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xaacc"])),
+        await evaluate(permission, call(fn, ["0xaacc"])),
         Status.BitmaskViolation,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x00bb"])),
+        await evaluate(permission, call(fn, ["0x00bb"])),
         Status.BitmaskViolation,
       );
     });
@@ -55,7 +52,7 @@ describe("Operator - Bitmask", () => {
     it("ignores bits outside the mask on sub-word lengths", async () => {
       const buf = capture();
       // High nibble must be 0xa; low nibble is unmasked
-      const oneByte = await storeScopeConfig({
+      const oneByte = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0xf0", "0xa0"),
       });
@@ -70,7 +67,7 @@ describe("Operator - Bitmask", () => {
       );
 
       // 17-byte sub-word check
-      const seventeen = await storeScopeConfig({
+      const seventeen = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(
           buf,
@@ -90,18 +87,18 @@ describe("Operator - Bitmask", () => {
 
     it("fails when expected has bits set outside mask", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0xf0", "0xaf"),
       });
       const fn = "function fn(bytes)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xaf"])),
+        await evaluate(permission, call(fn, ["0xaf"])),
         Status.BitmaskViolation,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xa0"])),
+        await evaluate(permission, call(fn, ["0xa0"])),
         Status.BitmaskViolation,
       );
     });
@@ -110,14 +107,14 @@ describe("Operator - Bitmask", () => {
       const buf = capture();
       const fn = "function fn(bytes)";
 
-      const zeroExp = await storeScopeConfig({
+      const zeroExp = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0x0000", "0x0000"),
       });
       assert.equal(await evaluate(zeroExp, call(fn, ["0xffff"])), Status.Ok);
       assert.equal(await evaluate(zeroExp, call(fn, ["0x1234"])), Status.Ok);
 
-      const nonZeroExp = await storeScopeConfig({
+      const nonZeroExp = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0x0000", "0x0001"),
       });
@@ -132,24 +129,24 @@ describe("Operator - Bitmask", () => {
       // Check top byte == 0xab and bottom byte == 0x05, ignore the middle 30 bytes
       const mask = `0xff${"00".repeat(30)}0f` as Hex;
       const expected = `0xab${"00".repeat(30)}05` as Hex;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: w }))),
         rule: bitmask(w, mask, expected),
       });
       const fn = "function fn(bytes32)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0xab${"de".repeat(30)}f5`])),
+        await evaluate(permission, call(fn, [`0xab${"de".repeat(30)}f5`])),
         Status.Ok,
       );
       // Wrong top byte
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0xac${"de".repeat(30)}f5`])),
+        await evaluate(permission, call(fn, [`0xac${"de".repeat(30)}f5`])),
         Status.BitmaskViolation,
       );
       // Wrong bottom nibble
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0xab${"de".repeat(30)}f6`])),
+        await evaluate(permission, call(fn, [`0xab${"de".repeat(30)}f6`])),
         Status.BitmaskViolation,
       );
     });
@@ -160,7 +157,7 @@ describe("Operator - Bitmask", () => {
       const value = capture();
       const mask = capture();
       const expected = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(
             buffer({ as: value }),
@@ -185,7 +182,7 @@ describe("Operator - Bitmask", () => {
       // (0xcc & 0x0f) != 0xff and (0xbb & 0x33) != 0xee.
       const check = (payload: string) =>
         evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes,bytes)", [
             `0x${"cc".repeat(32)}${payload}${"bb".repeat(32)}`,
             `0x${"0f".repeat(32)}${"f0".repeat(length)}${"33".repeat(32)}`,
@@ -209,7 +206,7 @@ describe("Operator - Bitmask", () => {
   describe("multi-word", () => {
     it("checks 33-byte payload crossing a word boundary", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(
           buf,
@@ -220,17 +217,17 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(bytes)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0x${"ab".repeat(33)}`])),
+        await evaluate(permission, call(fn, [`0x${"ab".repeat(33)}`])),
         Status.Ok,
       );
       // Mismatch on the 33rd byte
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0x${"ab".repeat(32)}ac`])),
+        await evaluate(permission, call(fn, [`0x${"ab".repeat(32)}ac`])),
         Status.BitmaskViolation,
       );
       // 32 bytes instead of 33 -> length mismatch
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0x${"ab".repeat(32)}`])),
+        await evaluate(permission, call(fn, [`0x${"ab".repeat(32)}`])),
         Status.Malformed,
       );
     });
@@ -239,7 +236,7 @@ describe("Operator - Bitmask", () => {
       const buf = capture();
       const fn = "function fn(bytes)";
 
-      const sixtyFour = await storeScopeConfig({
+      const sixtyFour = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(
           buf,
@@ -260,7 +257,7 @@ describe("Operator - Bitmask", () => {
         Status.BitmaskViolation,
       );
 
-      const sixtyFive = await storeScopeConfig({
+      const sixtyFive = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(
           buf,
@@ -283,53 +280,53 @@ describe("Operator - Bitmask", () => {
     it("masks a shifted window inside a Buffer via Slice", async () => {
       const buf = capture();
       // Replaces shift=3, mask=0xffff, expected=0xaabb
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 3, 5, bitmask(buf, "0xffff", "0xaabb")),
       });
       const fn = "function fn(bytes)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x000000aabb"])),
+        await evaluate(permission, call(fn, ["0x000000aabb"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x112233aabb4455"])),
+        await evaluate(permission, call(fn, ["0x112233aabb4455"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x000000ccdd"])),
+        await evaluate(permission, call(fn, ["0x000000ccdd"])),
         Status.BitmaskViolation,
       );
       // Shorter than end=5 -> Slice returns Malformed
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x000000aa"])),
+        await evaluate(permission, call(fn, ["0x000000aa"])),
         Status.Malformed,
       );
     });
 
     it("masks a prefix of a longer Buffer via Slice(0, n)", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 0, 1, bitmask(buf, "0xf0", "0xa0")),
       });
       const fn = "function fn(bytes)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xab7777"])),
+        await evaluate(permission, call(fn, ["0xab7777"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xaf8888888888"])),
+        await evaluate(permission, call(fn, ["0xaf8888888888"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xbb"])),
+        await evaluate(permission, call(fn, ["0xbb"])),
         Status.BitmaskViolation,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x"])),
+        await evaluate(permission, call(fn, ["0x"])),
         Status.Malformed,
       );
     });
@@ -337,20 +334,20 @@ describe("Operator - Bitmask", () => {
     it("masks a negative-indexed suffix of a Word", async () => {
       const w = capture();
       // Check low byte (last byte of 32-byte word) has bit 0 set and bit 1 clear
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: w }))),
         rule: slice(w, -1, bitmask(w, "0x03", "0x01")),
       });
       const fn = "function fn(uint256)";
 
-      assert.equal(await evaluate(scopeConfig, call(fn, [0x01n])), Status.Ok);
-      assert.equal(await evaluate(scopeConfig, call(fn, [0xfdn])), Status.Ok);
+      assert.equal(await evaluate(permission, call(fn, [0x01n])), Status.Ok);
+      assert.equal(await evaluate(permission, call(fn, [0xfdn])), Status.Ok);
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0x02n])),
+        await evaluate(permission, call(fn, [0x02n])),
         Status.BitmaskViolation,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0x03n])),
+        await evaluate(permission, call(fn, [0x03n])),
         Status.BitmaskViolation,
       );
     });
@@ -359,7 +356,7 @@ describe("Operator - Bitmask", () => {
       const start = capture();
       const end = capture();
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(word({ as: start }), word({ as: end }), buffer({ as: buf })),
         ),
@@ -369,18 +366,18 @@ describe("Operator - Bitmask", () => {
 
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [5n, 6n, "0x0000000000cd4444444444"]),
         ),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [5n, 6n, "0x0000000000ab"])),
+        await evaluate(permission, call(fn, [5n, 6n, "0x0000000000ab"])),
         Status.BitmaskViolation,
       );
       // Dynamic range of 2 bytes doesn't match 1-byte mask -> Malformed
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [5n, 7n, "0x0000000000cd44"])),
+        await evaluate(permission, call(fn, [5n, 7n, "0x0000000000cd44"])),
         Status.Malformed,
       );
     });
@@ -392,7 +389,7 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(bytes,bytes,bytes)";
 
       // Narrow captured mask only
-      const maskSliced = await storeScopeConfig({
+      const maskSliced = await storePermission({
         shape: calldata(
           tuple(buffer({ as: val }), buffer({ as: maskBuf }), buffer()),
         ),
@@ -408,7 +405,7 @@ describe("Operator - Bitmask", () => {
       );
 
       // Narrow captured expected only
-      const expSliced = await storeScopeConfig({
+      const expSliced = await storePermission({
         shape: calldata(
           tuple(buffer({ as: val }), buffer(), buffer({ as: expBuf })),
         ),
@@ -424,7 +421,7 @@ describe("Operator - Bitmask", () => {
       );
 
       // Nested slices narrowing value, mask, and expected together
-      const nested = await storeScopeConfig({
+      const nested = await storePermission({
         shape: calldata(
           tuple(
             buffer({ as: val }),
@@ -465,7 +462,7 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(bytes)";
 
       // Slice(2, 2) succeeds on a 4-byte buffer, leaving Bitmask's empty check to reject
-      const emptyLiterals = await storeScopeConfig({
+      const emptyLiterals = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 2, 2, bitmask(buf, "0x", "0x")),
       });
@@ -474,7 +471,7 @@ describe("Operator - Bitmask", () => {
         Status.Malformed,
       );
 
-      const nonEmptyMask = await storeScopeConfig({
+      const nonEmptyMask = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 2, 2, bitmask(buf, "0xff", "0xaa")),
       });
@@ -486,7 +483,7 @@ describe("Operator - Bitmask", () => {
 
     it("restores the capture after a sliced Bitmask", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(buf, 1, 3, bitmask(buf, "0xffff", "0xaabb")),
@@ -496,17 +493,17 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(bytes)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11aabb22"])),
+        await evaluate(permission, call(fn, ["0x11aabb22"])),
         Status.Ok,
       );
       // Inner slice passes, outer full-buffer check fails on byte 0
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x99aabb22"])),
+        await evaluate(permission, call(fn, ["0x99aabb22"])),
         Status.BitmaskViolation,
       );
       // Inner slice fails
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11ccbb22"])),
+        await evaluate(permission, call(fn, ["0x11ccbb22"])),
         Status.BitmaskViolation,
       );
     });
@@ -514,7 +511,7 @@ describe("Operator - Bitmask", () => {
     it("composes Slice and Bitmask per element inside Every and Some", async () => {
       const words = capture();
       const w = capture();
-      const everyWord = await storeScopeConfig({
+      const everyWord = await storePermission({
         shape: calldata(tuple(array({ as: words }, word({ as: w })))),
         rule: every(words, slice(w, -1, bitmask(w, "0x03", "0x01"))),
       });
@@ -531,7 +528,7 @@ describe("Operator - Bitmask", () => {
 
       const bufs = capture();
       const b = capture();
-      const someBuf = await storeScopeConfig({
+      const someBuf = await storePermission({
         shape: calldata(tuple(array({ as: bufs }, buffer({ as: b })))),
         rule: some(bufs, slice(b, 1, 3, bitmask(b, "0xffff", "0xaabb"))),
       });
@@ -558,7 +555,7 @@ describe("Operator - Bitmask", () => {
       const buf = capture();
       const fn = "function fn(bytes)";
 
-      const twoBytes = await storeScopeConfig({
+      const twoBytes = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0xffff", "0xaabb"),
       });
@@ -579,7 +576,7 @@ describe("Operator - Bitmask", () => {
       const v = capture();
       const m = capture();
       const e = capture();
-      const dynamic = await storeScopeConfig({
+      const dynamic = await storePermission({
         shape: calldata(
           tuple(buffer({ as: v }), buffer({ as: m }), buffer({ as: e })),
         ),
@@ -617,12 +614,12 @@ describe("Operator - Bitmask", () => {
         bitmask(0x142n, a, 0x42n),
         bitmask(0x142n, 0xffn, a),
       ]) {
-        const sc = await storeScopeConfig({ shape, rule });
+        const sc = await storePermission({ shape, rule });
         assert.equal(await evaluate(sc, call(fn, [payload])), Status.Malformed);
       }
 
       // Or falls through from zero capture `a` to matching branch `b`
-      const fallback = await storeScopeConfig({
+      const fallback = await storePermission({
         shape,
         rule: or(bitmask(a, 0xffn, 0x42n), bitmask(b, 0xffn, 0x42n)),
       });
@@ -634,7 +631,7 @@ describe("Operator - Bitmask", () => {
     it("supports Avatar as expected when masking an address packed in a Word", async () => {
       const packed = capture();
       const addrMask = `0x${"00".repeat(12)}${"ff".repeat(20)}` as Hex;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: packed }))),
         rule: bitmask(packed, addrMask, avatar),
       });
@@ -646,17 +643,17 @@ describe("Operator - Bitmask", () => {
       const otherAddr = `0xdeadbeef0011223344556677${"00".repeat(19)}bb` as Hex;
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [withFlags])),
+        await evaluate(permission, call(fn, [withFlags])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [otherAddr])),
+        await evaluate(permission, call(fn, [otherAddr])),
         Status.BitmaskViolation,
       );
     });
 
     it("supports EtherValue as value", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word())),
         // Require bit 0 of msg.value to be 0 (even wei amount)
         rule: bitmask(etherValue, 1, 0),
@@ -664,11 +661,11 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(uint256)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0n]), { value: 100n }),
+        await evaluate(permission, call(fn, [0n]), { value: 100n }),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0n]), { value: 101n }),
+        await evaluate(permission, call(fn, [0n]), { value: 101n }),
         Status.BitmaskViolation,
       );
     });
@@ -677,7 +674,7 @@ describe("Operator - Bitmask", () => {
       const val = capture();
       const mask = capture();
       const exp = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(word({ as: val }), word({ as: mask }), word({ as: exp })),
         ),
@@ -686,11 +683,11 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(uint256,uint256,uint256)";
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0b1101n, 0b0101n, 0b0101n])),
+        await evaluate(permission, call(fn, [0b1101n, 0b0101n, 0b0101n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0b1101n, 0b0111n, 0b0111n])),
+        await evaluate(permission, call(fn, [0b1101n, 0b0111n, 0b0111n])),
         Status.BitmaskViolation,
       );
     });
@@ -702,7 +699,7 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(uint256[])";
 
       // Every element has bit 0 set, and some element has bit 1 set
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(
           every(items, bitmask(item, 0b01n, 0b01n)),
@@ -711,17 +708,17 @@ describe("Operator - Bitmask", () => {
       });
 
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[0b01n, 0b11n, 0b101n]])),
+        await evaluate(permission, call(fn, [[0b01n, 0b11n, 0b101n]])),
         Status.Ok,
       );
       // Second element misses bit 0 -> BitmaskViolation from Every
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[0b01n, 0b10n]])),
+        await evaluate(permission, call(fn, [[0b01n, 0b10n]])),
         Status.BitmaskViolation,
       );
       // All have bit 0, none have bit 1 -> SomeViolation
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[0b01n, 0b101n]])),
+        await evaluate(permission, call(fn, [[0b01n, 0b101n]])),
         Status.SomeViolation,
       );
     });
@@ -730,7 +727,7 @@ describe("Operator - Bitmask", () => {
       const target = await viem.deployContract("MockCallTarget");
       const selEchoUint = toFunctionSelector("function echoUint(uint256)");
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -741,10 +738,10 @@ describe("Operator - Bitmask", () => {
       });
       const fn = "function fn(uint256)";
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [0xfaen])),
+        await evaluate(permission, call(fn, [0xfaen])),
         Status.BitmaskViolation,
       );
-      assert.equal(await evaluate(scopeConfig, call(fn, [0xfan])), Status.Ok);
+      assert.equal(await evaluate(permission, call(fn, [0xfan])), Status.Ok);
     });
   });
 });

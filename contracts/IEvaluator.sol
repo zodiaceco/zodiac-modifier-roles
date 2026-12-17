@@ -12,10 +12,10 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
  */
 interface IEvaluator {
     /**
-     * @notice Evaluates the condition tree referenced by `scopeConfig` against
+     * @notice Evaluates the condition tree referenced by `permission` against
      *         the transaction and running allowance consumptions.
      *
-     * @param  scopeConfig  Packed scope config (options << 160 | pointer).
+     * @param  permission   Packed permission (options << 160 | pointer).
      * @param  to           Destination address of the transaction.
      * @param  value        Ether value of the transaction.
      * @param  data         Calldata of the transaction.
@@ -27,7 +27,7 @@ interface IEvaluator {
      * @return next         Updated consumptions on pass, empty on failure.
      */
     function evaluate(
-        uint256 scopeConfig,
+        uint256 permission,
         address to,
         uint256 value,
         bytes calldata data,

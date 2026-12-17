@@ -23,7 +23,7 @@ import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const FN_ONE = "function fn(uint256)";
 const FN_TWO = "function fn(uint256, uint256)";
@@ -33,7 +33,7 @@ const FN_BYTES = "function fn(bytes)";
 const twoWords = (options: WithinRatioOptions) => {
   const ref = capture();
   const rel = capture();
-  return storeScopeConfig({
+  return storePermission({
     shape: calldata(tuple(word({ as: ref }), word({ as: rel }))),
     rule: withinRatio(ref, rel, options),
   });
@@ -481,7 +481,7 @@ describe("Operator - WithinRatio", () => {
       const ref = capture();
       const rel = capture();
       const p = capture();
-      const capCfg = await storeScopeConfig({
+      const capCfg = await storePermission({
         shape: calldata(
           tuple(word({ as: ref }), word({ as: rel }), buffer({ as: p })),
         ),
@@ -554,7 +554,7 @@ describe("Operator - WithinRatio", () => {
       const ref = capture();
       const rel = capture();
       const adapter = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(
           tuple(word({ as: ref }), word({ as: rel }), word({ as: adapter })),
         ),
@@ -602,14 +602,14 @@ describe("Operator - WithinRatio", () => {
       // 1 unit vs 1 unit: 100% when unpriced
       const data = call(FN_THREE, [10n ** 18n, 10n ** 6n, 0n]);
 
-      const literal = await storeScopeConfig({
+      const literal = await storePermission({
         shape,
         rule: withinRatio(ref, rel, { ...options, refAdapter: zeroAddress }),
       });
       assert.equal(await evaluate(literal, data), Status.Ok);
 
       // The same zero address read from calldata is an adapter not found
-      const captured = await storeScopeConfig({
+      const captured = await storePermission({
         shape,
         rule: withinRatio(ref, rel, { ...options, refAdapter: adapter }),
       });
@@ -784,12 +784,12 @@ describe("Operator - WithinRatio", () => {
       ];
 
       for (const [label, rule] of cases) {
-        const cfg = await storeScopeConfig({ shape, rule });
+        const cfg = await storePermission({ shape, rule });
         assert.equal(await evaluate(cfg, oneArg), Status.Malformed, label);
       }
 
       // Inside an Or, Malformed on the missed branch lets a passing sibling win
-      const inOr = await storeScopeConfig({
+      const inOr = await storePermission({
         shape,
         rule: or(
           withinRatio(missed, present, { minBps: 9000, maxBps: 11000 }),
@@ -813,7 +813,7 @@ describe("Operator - WithinRatio", () => {
       ];
 
       for (const [label, rule] of cases) {
-        const cfg = await storeScopeConfig({ shape, rule });
+        const cfg = await storePermission({ shape, rule });
         assert.equal(
           await evaluate(cfg, empty),
           Status.Malformed,
@@ -877,7 +877,7 @@ describe("Operator - WithinRatio", () => {
       ];
 
       for (const [label, rule] of cases) {
-        const cfg = await storeScopeConfig({ shape, rule });
+        const cfg = await storePermission({ shape, rule });
         assert.equal(await evaluate(cfg, oneArg), Status.Malformed, label);
       }
     });
@@ -963,7 +963,7 @@ describe("Operator - WithinRatio", () => {
         tuple(word({ as: ref }), word({ as: rel }), word({ as: bound })),
       );
 
-      const minBoundOver = await storeScopeConfig({
+      const minBoundOver = await storePermission({
         shape,
         rule: withinRatio(ref, rel, { minBps: bound }),
       });
@@ -972,7 +972,7 @@ describe("Operator - WithinRatio", () => {
         ARITHMETIC_OVERFLOW,
       );
 
-      const maxBoundOver = await storeScopeConfig({
+      const maxBoundOver = await storePermission({
         shape,
         rule: withinRatio(ref, rel, { maxBps: bound }),
       });
@@ -985,7 +985,7 @@ describe("Operator - WithinRatio", () => {
     it("reverts the whole evaluation inside an Or with a passing sibling", async () => {
       const ref = capture();
       const rel = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: ref }), word({ as: rel }))),
         rule: or(
           withinRatio(ref, rel, { minBps: 9000, maxBps: 11000 }),
@@ -1009,7 +1009,7 @@ describe("Operator - WithinRatio", () => {
       const target = await viem.deployContract("MockCallTarget");
       const a = capture();
       const b = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: a }), word({ as: b }))),
         rule: staticcall(
           target.address,
@@ -1033,7 +1033,7 @@ describe("Operator - WithinRatio", () => {
       const target = await viem.deployContract("MockCallTarget");
       const ref = capture();
       const rel = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: ref }), word({ as: rel }))),
         rule: staticcall(
           target.address,
@@ -1058,7 +1058,7 @@ describe("Operator - WithinRatio", () => {
 
       const ref = capture();
       const rel = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: ref }), word({ as: rel }))),
         rule: staticcall(
           target.address,

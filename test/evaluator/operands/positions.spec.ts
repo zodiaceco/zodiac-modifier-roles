@@ -8,7 +8,7 @@ import { eq, every, gt, int, lt, or, some, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 describe("Operands - positions", () => {
   after(async () => {
@@ -20,92 +20,92 @@ describe("Operands - positions", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("gt(literal, capture) passes when the literal is larger", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: gt(100n, x) });
+      const permission = await storePermission({ shape, rule: gt(100n, x) });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [99n])),
+        await evaluate(permission, call("function fn(uint256)", [99n])),
         Status.Ok,
       );
     });
 
     it("gt(literal, capture) fails as NotGreaterThan when it is not", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: gt(100n, x) });
+      const permission = await storePermission({ shape, rule: gt(100n, x) });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [100n])),
+        await evaluate(permission, call("function fn(uint256)", [100n])),
         Status.NotGreaterThan,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [101n])),
+        await evaluate(permission, call("function fn(uint256)", [101n])),
         Status.NotGreaterThan,
       );
     });
 
     it("lt(literal, capture) mirrors gt(capture, literal)", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: lt(100n, x) });
+      const permission = await storePermission({ shape, rule: lt(100n, x) });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [101n])),
+        await evaluate(permission, call("function fn(uint256)", [101n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [100n])),
+        await evaluate(permission, call("function fn(uint256)", [100n])),
         Status.NotLessThan,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [99n])),
+        await evaluate(permission, call("function fn(uint256)", [99n])),
         Status.NotLessThan,
       );
     });
 
     it("signed gt / lt with a negative literal on the left", async () => {
-      const sgtScope = await storeScopeConfig({
+      const sgtPermission = await storePermission({
         shape,
         rule: gt(-10n, int(x)),
       });
       assert.equal(
-        await evaluate(sgtScope, call("function fn(int256)", [-11n])),
+        await evaluate(sgtPermission, call("function fn(int256)", [-11n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(sgtScope, call("function fn(int256)", [-10n])),
+        await evaluate(sgtPermission, call("function fn(int256)", [-10n])),
         Status.NotGreaterThan,
       );
       assert.equal(
-        await evaluate(sgtScope, call("function fn(int256)", [0n])),
+        await evaluate(sgtPermission, call("function fn(int256)", [0n])),
         Status.NotGreaterThan,
       );
 
-      const sltScope = await storeScopeConfig({
+      const sltPermission = await storePermission({
         shape,
         rule: lt(-10n, int(x)),
       });
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256)", [-9n])),
+        await evaluate(sltPermission, call("function fn(int256)", [-9n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256)", [0n])),
+        await evaluate(sltPermission, call("function fn(int256)", [0n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256)", [-10n])),
+        await evaluate(sltPermission, call("function fn(int256)", [-10n])),
         Status.NotLessThan,
       );
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256)", [-11n])),
+        await evaluate(sltPermission, call("function fn(int256)", [-11n])),
         Status.NotLessThan,
       );
     });
 
     it("eq(literal, capture) equals eq(capture, literal)", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: eq(w32(42), x),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [42n])),
+        await evaluate(permission, call("function fn(uint256)", [42n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [43n])),
+        await evaluate(permission, call("function fn(uint256)", [43n])),
         Status.NotEqual,
       );
     });
@@ -117,13 +117,13 @@ describe("Operands - positions", () => {
     const twoWords = calldata(tuple(word({ as: a }), word({ as: b })));
 
     it("eq passes for two words holding the same value", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: twoWords,
         rule: eq(a, b),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256)", [7n, 7n]),
         ),
         Status.Ok,
@@ -131,13 +131,13 @@ describe("Operands - positions", () => {
     });
 
     it("eq fails as NotEqual for two words that differ", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: twoWords,
         rule: eq(a, b),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256)", [7n, 8n]),
         ),
         Status.NotEqual,
@@ -148,27 +148,27 @@ describe("Operands - positions", () => {
       const bufA = capture();
       const bufB = capture();
       const shape = calldata(tuple(buffer({ as: bufA }), buffer({ as: bufB })));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: eq(bufA, bufB),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0xdead", "0xdeadbeef"]),
         ),
         Status.NotEqual,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0x01", "0x0001"]),
         ),
         Status.NotEqual,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0xdead", "0xdead"]),
         ),
         Status.Ok,
@@ -176,47 +176,53 @@ describe("Operands - positions", () => {
     });
 
     it("gt / lt order two words", async () => {
-      const gtScope = await storeScopeConfig({
+      const gtPermission = await storePermission({
         shape: twoWords,
         rule: gt(a, b),
       });
       assert.equal(
         await evaluate(
-          gtScope,
+          gtPermission,
           call("function fn(uint256,uint256)", [10n, 5n]),
         ),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(gtScope, call("function fn(uint256,uint256)", [5n, 5n])),
+        await evaluate(
+          gtPermission,
+          call("function fn(uint256,uint256)", [5n, 5n]),
+        ),
         Status.NotGreaterThan,
       );
       assert.equal(
         await evaluate(
-          gtScope,
+          gtPermission,
           call("function fn(uint256,uint256)", [5n, 10n]),
         ),
         Status.NotGreaterThan,
       );
 
-      const ltScope = await storeScopeConfig({
+      const ltPermission = await storePermission({
         shape: twoWords,
         rule: lt(a, b),
       });
       assert.equal(
         await evaluate(
-          ltScope,
+          ltPermission,
           call("function fn(uint256,uint256)", [5n, 10n]),
         ),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(ltScope, call("function fn(uint256,uint256)", [5n, 5n])),
+        await evaluate(
+          ltPermission,
+          call("function fn(uint256,uint256)", [5n, 5n]),
+        ),
         Status.NotLessThan,
       );
       assert.equal(
         await evaluate(
-          ltScope,
+          ltPermission,
           call("function fn(uint256,uint256)", [10n, 5n]),
         ),
         Status.NotLessThan,
@@ -224,29 +230,41 @@ describe("Operands - positions", () => {
     });
 
     it("signed gt / lt order two words of opposite sign", async () => {
-      const sgtScope = await storeScopeConfig({
+      const sgtPermission = await storePermission({
         shape: twoWords,
         rule: gt(int(a), int(b)),
       });
       assert.equal(
-        await evaluate(sgtScope, call("function fn(int256,int256)", [1n, -1n])),
+        await evaluate(
+          sgtPermission,
+          call("function fn(int256,int256)", [1n, -1n]),
+        ),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(sgtScope, call("function fn(int256,int256)", [-1n, 1n])),
+        await evaluate(
+          sgtPermission,
+          call("function fn(int256,int256)", [-1n, 1n]),
+        ),
         Status.NotGreaterThan,
       );
 
-      const sltScope = await storeScopeConfig({
+      const sltPermission = await storePermission({
         shape: twoWords,
         rule: lt(int(a), int(b)),
       });
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256,int256)", [-1n, 1n])),
+        await evaluate(
+          sltPermission,
+          call("function fn(int256,int256)", [-1n, 1n]),
+        ),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(sltScope, call("function fn(int256,int256)", [1n, -1n])),
+        await evaluate(
+          sltPermission,
+          call("function fn(int256,int256)", [1n, -1n]),
+        ),
         Status.NotLessThan,
       );
     });
@@ -256,11 +274,11 @@ describe("Operands - positions", () => {
       const full = capture();
       const shape = calldata(tuple(buffer({ as: small }), word({ as: full })));
 
-      const eqUintLR = await storeScopeConfig({
+      const eqUintLR = await storePermission({
         shape,
         rule: eq(uint(small), uint(full)),
       });
-      const eqUintRL = await storeScopeConfig({
+      const eqUintRL = await storePermission({
         shape,
         rule: eq(uint(full), uint(small)),
       });
@@ -286,11 +304,11 @@ describe("Operands - positions", () => {
         Status.NotEqual,
       );
 
-      const eqIntLR = await storeScopeConfig({
+      const eqIntLR = await storePermission({
         shape,
         rule: eq(int(small), int(full)),
       });
-      const eqIntRL = await storeScopeConfig({
+      const eqIntRL = await storePermission({
         shape,
         rule: eq(int(full), int(small)),
       });
@@ -328,20 +346,20 @@ describe("Operands - positions", () => {
       const small = capture();
       const full = capture();
       const shape = calldata(tuple(buffer({ as: small }), word({ as: full })));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: gt(small, full),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,uint256)", ["0xff", 254n]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,uint256)", ["0xff", 255n]),
         ),
         Status.NotGreaterThan,
@@ -350,24 +368,24 @@ describe("Operands - positions", () => {
 
     it("eq(x, x) passes", async () => {
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: eq(x, x),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [123n])),
+        await evaluate(permission, call("function fn(uint256)", [123n])),
         Status.Ok,
       );
     });
 
     it("gt(x, x) fails as NotGreaterThan", async () => {
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: gt(x, x),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [123n])),
+        await evaluate(permission, call("function fn(uint256)", [123n])),
         Status.NotGreaterThan,
       );
     });
@@ -385,24 +403,24 @@ describe("Operands - positions", () => {
 
     it("fails as Malformed when only the left capture is zero", async () => {
       for (const rule of [eq(dead, live), gt(dead, live), lt(dead, 100n)]) {
-        const scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, oneWord), Status.Malformed);
+        const permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, oneWord), Status.Malformed);
       }
     });
 
     it("fails as Malformed when only the right capture is zero", async () => {
       for (const rule of [eq(live, dead), gt(live, dead), eq("0xaa", dead)]) {
-        const scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, oneWord), Status.Malformed);
+        const permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, oneWord), Status.Malformed);
       }
     });
 
     it("lets an enclosing Or pass on the other variant", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: or(eq(live, dead), eq(live, w32(7))),
       });
-      assert.equal(await evaluate(scopeConfig, oneWord), Status.Ok);
+      assert.equal(await evaluate(permission, oneWord), Status.Ok);
     });
   });
 
@@ -413,10 +431,10 @@ describe("Operands - positions", () => {
     const longBuf = `0x${"01".repeat(33)}` as const;
 
     it("gt fails as Malformed with a 33-byte buffer on the left", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: gt(a, b) });
+      const permission = await storePermission({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", [longBuf, "0x01"]),
         ),
         Status.Malformed,
@@ -424,10 +442,10 @@ describe("Operands - positions", () => {
     });
 
     it("gt fails as Malformed with a 33-byte buffer on the right", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: gt(a, b) });
+      const permission = await storePermission({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0xff", longBuf]),
         ),
         Status.Malformed,
@@ -435,17 +453,17 @@ describe("Operands - positions", () => {
     });
 
     it("gt fails as Malformed with an empty buffer on the left or right", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule: gt(a, b) });
+      const permission = await storePermission({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0x", "0x01"]),
         ),
         Status.Malformed,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0x01", "0x"]),
         ),
         Status.Malformed,
@@ -461,20 +479,20 @@ describe("Operands - positions", () => {
       const shape = calldata(
         tuple(word({ as: cap }), array({ as: items }, word({ as: item }))),
       );
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: every(items, lt(item, cap)),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256[])", [100n, [10n, 50n, 99n]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256[])", [100n, [10n, 100n]]),
         ),
         Status.NotLessThan,
@@ -492,13 +510,13 @@ describe("Operands - positions", () => {
           array({ as: actuals }, word({ as: actual })),
         ),
       );
-      const everyScope = await storeScopeConfig({
+      const everyPermission = await storePermission({
         shape,
         rule: every([mins, actuals], gt(actual, min)),
       });
       assert.equal(
         await evaluate(
-          everyScope,
+          everyPermission,
           call("function fn(uint256[],uint256[])", [
             [10n, 20n],
             [11n, 25n],
@@ -508,7 +526,7 @@ describe("Operands - positions", () => {
       );
       assert.equal(
         await evaluate(
-          everyScope,
+          everyPermission,
           call("function fn(uint256[],uint256[])", [
             [10n, 20n],
             [11n, 20n],
@@ -517,13 +535,13 @@ describe("Operands - positions", () => {
         Status.NotGreaterThan,
       );
 
-      const someScope = await storeScopeConfig({
+      const somePermission = await storePermission({
         shape,
         rule: some([mins, actuals], eq(actual, min)),
       });
       assert.equal(
         await evaluate(
-          someScope,
+          somePermission,
           call("function fn(uint256[],uint256[])", [
             [10n, 20n],
             [11n, 20n],
@@ -533,7 +551,7 @@ describe("Operands - positions", () => {
       );
       assert.equal(
         await evaluate(
-          someScope,
+          somePermission,
           call("function fn(uint256[],uint256[])", [
             [10n, 20n],
             [11n, 21n],

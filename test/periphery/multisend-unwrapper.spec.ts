@@ -322,10 +322,11 @@ describe("MultiSendUnwrapper", () => {
 
     assert.equal(result.length, 1);
     assert.equal(
-      getAddress(result[0].to),
+      getAddress(result[0].transaction.to),
       getAddress("0xaaff330000000000000000000aa0000ff0000000"),
     );
-    assert.equal(result[0].value, 999444555n);
+    assert.equal(result[0].transaction.value, 999444555n);
+    assert.equal(result[0].transaction.operation, Operation.DelegateCall);
 
     const { left, right } = location(result[0]);
     assert.equal(data.slice(2).slice(left, right), txData.slice(2));
@@ -375,18 +376,18 @@ describe("MultiSendUnwrapper", () => {
 
     assert.equal(result.length, 2);
     assert.equal(
-      getAddress(result[0].to),
+      getAddress(result[0].transaction.to),
       getAddress("0x0000000000000000000000000000000000000002"),
     );
-    assert.equal(result[0].value, 999444555n);
-    assert.equal(result[0].operation, Operation.DelegateCall);
+    assert.equal(result[0].transaction.value, 999444555n);
+    assert.equal(result[0].transaction.operation, Operation.DelegateCall);
 
     assert.equal(
-      getAddress(result[1].to),
+      getAddress(result[1].transaction.to),
       getAddress("0x0000000000000000000000000000000000000003"),
     );
-    assert.equal(result[1].value, 7654n);
-    assert.equal(result[1].operation, Operation.Call);
+    assert.equal(result[1].transaction.value, 7654n);
+    assert.equal(result[1].transaction.operation, Operation.Call);
 
     let { left, right } = location(result[0]);
     assert.equal(data.slice(2).slice(left, right), txData1.slice(2));
@@ -505,9 +506,9 @@ const encodeMultisendWrongLength = (txs: MetaTransaction[]): Hex => {
       .join("")) as Hex;
 };
 
-function location(result: { dataLocation: bigint; dataSize: bigint }) {
-  const offset = Number(result.dataLocation);
-  const length = Number(result.dataSize);
+function location(result: { offset: bigint; length: bigint }) {
+  const offset = Number(result.offset);
+  const length = Number(result.length);
   const left = offset * 2;
   const right = (offset + length) * 2;
 
