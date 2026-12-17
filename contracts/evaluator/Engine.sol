@@ -29,23 +29,23 @@ import "./EvaluatorTypes.sol";
  */
 library Engine {
     /**
-     * @notice Evaluates `rootRule` against `data` under `ctx`.
-     * @param  data     Calldata to inspect.
-     * @param  rootRule Root of the packed rule tree prepared by `Unpacker`.
-     * @param  ctx      Evaluation context prepared by `Unpacker`.
+     * @notice Evaluates the rule tree against `data` under `ctx`.
+     * @param  data    Calldata to inspect.
+     * @param  rules   Pointer to the first entry in the packed rule table.
+     * @param  ctx     Evaluation context prepared by `Unpacker`.
      * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
      * @return next    Updated consumptions on pass, unchanged on failure.
      */
     function evaluate(
         bytes calldata data,
-        Rule rootRule,
+        Rule rules,
         Context memory ctx
     ) internal view returns (Status status, Consumption[] memory) {
-        if (!AbiScanner.scan(data, ctx.rootShape, ctx.captures.locations)) {
+        if (!AbiScanner.scan(data, ctx.shapes, ctx.captures.locations)) {
             return (Status.Malformed, ctx.consumptions);
         }
 
-        status = _walk(rootRule, ctx);
+        status = _walk(rules, ctx);
         return (status, ctx.consumptions);
     }
 
@@ -166,7 +166,7 @@ library Engine {
             for (uint256 i; i < count; ++i) {
                 uint256 arrayIndex = o.indexOrOffset();
                 AbiScanner.scanArrayElement(
-                    ctx.rootShape.atIndex(arrayIndex),
+                    ctx.shapes.atIndex(arrayIndex),
                     locations.atIndex(arrayIndex),
                     index
                 );

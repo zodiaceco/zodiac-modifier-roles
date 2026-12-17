@@ -40,10 +40,10 @@ library AbiScanner {
      */
     function scan(
         bytes calldata data,
-        Shape rootShape,
+        Shape shapes,
         Location locations
     ) internal pure returns (bool) {
-        return _buffer(data, rootShape, locations);
+        return _buffer(data, shapes, locations);
     }
 
     function _walkDynamic(

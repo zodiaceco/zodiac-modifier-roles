@@ -41,7 +41,7 @@ library Unpacker {
         address to,
         uint256 value,
         Consumption[] memory consumptions
-    ) internal view returns (Rule rootRule, Context memory ctx) {
+    ) internal view returns (Rule rules, Context memory ctx) {
         uint256 header;
         assembly {
             header := mload(add(buffer, 0x20))
@@ -52,7 +52,7 @@ library Unpacker {
 
         uint256 shapeCount;
         bool hasAvatar;
-        Shape rootShape;
+        Shape shapes;
         Operand operands;
         Literal literals;
         assembly {
@@ -71,14 +71,14 @@ library Unpacker {
             let operandCount := and(shr(200, header), 0xffff)
             hasAvatar := iszero(iszero(and(byte(7, header), HAS_FROM)))
 
-            rootShape := add(buffer, add(0x20, HEADER_BYTES))
-            rootRule := add(rootShape, mul(shapeCount, SHAPE_BYTES))
-            operands := add(rootRule, mul(ruleCount, RULE_BYTES))
+            shapes := add(buffer, add(0x20, HEADER_BYTES))
+            rules := add(shapes, mul(shapeCount, SHAPE_BYTES))
+            operands := add(rules, mul(ruleCount, RULE_BYTES))
             literals := add(operands, mul(operandCount, OPERAND_BYTES))
         }
 
         ctx.core = core;
-        ctx.rootShape = rootShape;
+        ctx.shapes = shapes;
         ctx.operands = operands;
         ctx.consumptions = consumptions;
 

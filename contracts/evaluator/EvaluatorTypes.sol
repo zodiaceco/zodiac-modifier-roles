@@ -96,7 +96,7 @@ enum Interpretation {
 /// @dev Evaluation state prepared by `Unpacker` and threaded through `Engine`.
 struct Context {
     address core;
-    Shape rootShape;
+    Shape shapes;
     Operand operands;
     Captures captures;
     Consumption[] consumptions;
