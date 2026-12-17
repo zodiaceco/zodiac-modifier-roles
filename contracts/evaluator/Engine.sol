@@ -34,7 +34,7 @@ library Engine {
      * @param  rootRule Root of the packed rule tree prepared by `Unpacker`.
      * @param  ctx      Evaluation context prepared by `Unpacker`.
      * @return status  `Status.Ok` if the condition passes, otherwise the failure status.
-     * @return next    Updated consumptions on pass, unspecified on failure.
+     * @return next    Updated consumptions on pass, unchanged on failure.
      */
     function evaluate(
         bytes calldata data,
@@ -49,6 +49,10 @@ library Engine {
         return (status, ctx.consumptions);
     }
 
+    /**
+     * @dev Walks the rule subtree rooted at `rule`.
+     *      On failure, `ctx.consumptions` remains unchanged.
+     */
     function _walk(
         Rule rule,
         Context memory ctx
@@ -91,10 +95,9 @@ library Engine {
     /**
      * @dev Evaluates `And` or `Or` over `rule`'s children.
      *
-     *      `And` threads consumptions through its children and reports the
-     *      first failing child. `Or` evaluates each child from the incoming
-     *      consumptions, passes on the first passing child with its updates,
-     *      or reports `OrViolation`.
+     *      `And` threads consumptions through its children, rolling them back
+     *      on failure and reporting the first failing child. `Or` passes on
+     *      the first passing child with its updates, or reports `OrViolation`.
      */
     function _logical(
         Rule rule,
@@ -105,9 +108,15 @@ library Engine {
         Consumption[] memory consumptions = ctx.consumptions;
 
         for (uint256 i; i < count; ++i) {
-            if (!all) ctx.consumptions = consumptions;
             status = _walk(child, ctx);
-            if ((status == Status.Ok) != all) return status;
+            if (all && status != Status.Ok) {
+                ctx.consumptions = consumptions;
+                return status;
+            }
+            if (!all && status == Status.Ok) {
+                return Status.Ok;
+            }
+
             child = child.next();
         }
         return all ? Status.Ok : Status.OrViolation;
@@ -120,9 +129,8 @@ library Engine {
      *      With more than one, behaves like `Zip.some` / `Zip.every`.
      *
      *      `Every` passes on empty Arrays, threads consumptions across
-     *      elements, and reports the first failure. `Some` evaluates each
-     *      element from the incoming consumptions, passes on the first match
-     *      with its updates, or reports `SomeViolation`.
+     *      elements, and rolls them back on the first failure. `Some` passes
+     *      on the first match with its updates, or reports `SomeViolation`.
      */
     function _iterate(
         Rule rule,
@@ -165,10 +173,14 @@ library Engine {
                 o = o.next();
             }
 
-            if (!every) ctx.consumptions = consumptions;
             status = _walk(child, ctx);
-            // Every stops at the first failure, Some at the first pass
-            if ((status == Status.Ok) != every) return status;
+            if (every && status != Status.Ok) {
+                ctx.consumptions = consumptions;
+                return status;
+            }
+            if (!every && status == Status.Ok) {
+                return Status.Ok;
+            }
         }
         return every ? Status.Ok : Status.SomeViolation;
     }
