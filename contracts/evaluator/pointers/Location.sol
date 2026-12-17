@@ -66,16 +66,23 @@ library LocationLib {
         }
     }
 
-    /// @dev Stores `data` with range `[0, end)`. Pass the element count for
-    ///      arrays and `data.length` for all other shapes.
-    function mstore(
+    /// @dev Stores a word, buffer, or tuple with its full byte range.
+    function mstore(Location self, bytes calldata data) internal pure {
+        assembly {
+            let region := or(shl(40, data.offset), data.length)
+            mstore(self, or(IS_SET, or(shl(80, data.length), region)))
+        }
+    }
+
+    /// @dev Stores the full array encoding with element range `[0, count)`.
+    function mstoreArray(
         Location self,
         bytes calldata data,
-        uint256 end
+        uint256 count
     ) internal pure {
         assembly {
             let region := or(shl(40, data.offset), data.length)
-            mstore(self, or(IS_SET, or(shl(80, end), region)))
+            mstore(self, or(IS_SET, or(shl(80, count), region)))
         }
     }
 

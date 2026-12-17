@@ -65,7 +65,7 @@ library AbiScanner {
         Shape shape,
         Location location
     ) private pure {
-        if (shape.hasSelfCapture()) location.mstore(data, data.length);
+        if (shape.hasSelfCapture()) location.mstore(data);
         if (!shape.hasInnerCapture()) return;
 
         (Shape field, Location fieldLoc, uint256 count) = shape.children(
@@ -127,7 +127,7 @@ library AbiScanner {
             }
         }
 
-        if (shape.hasSelfCapture()) location.mstore(data, data.length);
+        if (shape.hasSelfCapture()) location.mstore(data);
         return true;
     }
 
@@ -193,9 +193,7 @@ library AbiScanner {
             fieldLoc = fieldLoc.next();
         }
 
-        if (shape.hasSelfCapture()) {
-            location.mstore(region.slice(0, tail), tail);
-        }
+        if (shape.hasSelfCapture()) location.mstore(region.slice(0, tail));
         return tail;
     }
 
@@ -207,17 +205,17 @@ library AbiScanner {
         if (region.length < 32) return 0;
 
         uint256 count = region.wordAt(0);
-        bytes calldata body = region.slice(32);
 
         (Shape element, Location elementLoc, ) = shape.children(location);
         uint256 inlineSize = element.inlineSize();
         uint256 slotSize = inlineSize > 0 ? inlineSize : 32;
 
         // Bounds check via division prevents `count * slotSize` overflow
-        if (count > body.length / slotSize) return 0;
+        if (count > (region.length - 32) / slotSize) return 0;
 
         uint256 tail = count * slotSize;
         if (inlineSize == 0) {
+            bytes calldata body = region.slice(32);
             for (uint256 i; i < count; ++i) {
                 // Canonical encoding: offset must point directly to `tail`
                 if (body.wordAt(i * 32) != tail) return 0;
@@ -235,8 +233,7 @@ library AbiScanner {
 
         tail += 32;
         if (shape.hasSelfCapture()) {
-            region = region.slice(0, tail);
-            location.mstore(region, count);
+            location.mstoreArray(region.slice(0, tail), count);
         }
         return tail;
     }
