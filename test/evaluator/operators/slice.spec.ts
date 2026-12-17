@@ -31,7 +31,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 describe("Operator - Slice", () => {
   after(async () => {
@@ -45,7 +45,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // 1 byte
-      const oneByte = await storeScopeConfig({
+      const oneByte = await storePermission({
         shape,
         rule: slice(buf, 0, 1, eq(buf, "0xab")),
       });
@@ -59,7 +59,7 @@ describe("Operator - Slice", () => {
       );
 
       // Multi-byte at non-zero offset
-      const fourBytes = await storeScopeConfig({
+      const fourBytes = await storePermission({
         shape,
         rule: slice(buf, 4, 8, eq(buf, "0xdeadbeef")),
       });
@@ -77,7 +77,7 @@ describe("Operator - Slice", () => {
       );
 
       // Full 32 bytes
-      const word32 = await storeScopeConfig({
+      const word32 = await storePermission({
         shape,
         rule: slice(buf, 2, 34, eq(buf, w32(12345))),
       });
@@ -98,7 +98,7 @@ describe("Operator - Slice", () => {
 
       // >32 bytes (40 bytes)
       const forty = `0x${"5a".repeat(40)}` as Hex;
-      const longSlice = await storeScopeConfig({
+      const longSlice = await storePermission({
         shape,
         rule: slice(buf, 1, 41, eq(buf, forty)),
       });
@@ -117,17 +117,17 @@ describe("Operator - Slice", () => {
 
     it("slices [start, len) when end is omitted", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 4, eq(buf, "0xdeadbeef")),
       });
       const fn = "function fn(bytes)";
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11223344deadbeef"])),
+        await evaluate(permission, call(fn, ["0x11223344deadbeef"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11223344deadbeef00"])),
+        await evaluate(permission, call(fn, ["0x11223344deadbeef00"])),
         Status.NotEqual,
       );
     });
@@ -135,7 +135,7 @@ describe("Operator - Slice", () => {
     it("slices a Word (packed sub-fields) and a normal Buffer (incl. leadingBytes)", async () => {
       // Packed uint256 word: bytes [24..28) = 0xdeadbeef, bytes [28..32) = 0x00000064
       const packedWord = capture();
-      const wordScope = await storeScopeConfig({
+      const wordPermission = await storePermission({
         shape: calldata(tuple(word({ as: packedWord }))),
         rule: and(
           slice(packedWord, 24, 28, eq(packedWord, "0xdeadbeef")),
@@ -144,11 +144,14 @@ describe("Operator - Slice", () => {
       });
       const wordVal = BigInt(`0x${"00".repeat(24)}deadbeef00000064`);
       assert.equal(
-        await evaluate(wordScope, call("function fn(uint256)", [wordVal])),
+        await evaluate(wordPermission, call("function fn(uint256)", [wordVal])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(wordScope, call("function fn(uint256)", [wordVal + 1n])),
+        await evaluate(
+          wordPermission,
+          call("function fn(uint256)", [wordVal + 1n]),
+        ),
         Status.NotEqual,
       );
 
@@ -157,13 +160,13 @@ describe("Operator - Slice", () => {
       const arg = capture();
       const innerCall = call("function fn(uint256)", [7n]);
       const selector = innerCall.slice(0, 10) as Hex;
-      const normalScope = await storeScopeConfig({
+      const normalPermission = await storePermission({
         shape: calldata({ as: root }, tuple(word({ as: arg }))),
         rule: and(slice(root, 0, 4, eq(root, selector)), eq(arg, w32(7))),
       });
-      assert.equal(await evaluate(normalScope, innerCall), Status.Ok);
+      assert.equal(await evaluate(normalPermission, innerCall), Status.Ok);
       assert.equal(
-        await evaluate(normalScope, call("function other(uint256)", [7n])),
+        await evaluate(normalPermission, call("function other(uint256)", [7n])),
         Status.NotEqual,
       );
     });
@@ -175,22 +178,22 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes,uint256)";
 
       // Slice 2 bytes in the middle of a 6-byte buffer; surrounding 0xff bytes must not affect gt/lt
-      const midScope = await storeScopeConfig({
+      const midPermission = await storePermission({
         shape,
         rule: slice(buf, 2, 4, and(gt(buf, 9n), lt(buf, 11n))),
       });
       assert.equal(
-        await evaluate(midScope, call(fn, ["0xffff000affff", maxUint256])),
+        await evaluate(midPermission, call(fn, ["0xffff000affff", maxUint256])),
         Status.Ok,
       );
 
       // Slice ending right at payload end does not read trailing ABI padding or next param
-      const endScope = await storeScopeConfig({
+      const endPermission = await storePermission({
         shape,
         rule: slice(buf, 2, 4, eq(buf, "0x000a")),
       });
       assert.equal(
-        await evaluate(endScope, call(fn, ["0xffff000a", maxUint256])),
+        await evaluate(endPermission, call(fn, ["0xffff000a", maxUint256])),
         Status.Ok,
       );
     });
@@ -201,64 +204,64 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // Unsigned 4-byte eq, gt & lt
-      const unsignedScope = await storeScopeConfig({
+      const unsignedPermission = await storePermission({
         shape,
         rule: slice(buf, 1, 5, and(gt(buf, 100n), lt(buf, 200n))),
       });
       assert.equal(
-        await evaluate(unsignedScope, call(fn, ["0xff00000065ff"])),
+        await evaluate(unsignedPermission, call(fn, ["0xff00000065ff"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(unsignedScope, call(fn, ["0xff00000064ff"])),
+        await evaluate(unsignedPermission, call(fn, ["0xff00000064ff"])),
         Status.NotGreaterThan,
       );
       assert.equal(
-        await evaluate(unsignedScope, call(fn, ["0xff000000c8ff"])),
+        await evaluate(unsignedPermission, call(fn, ["0xff000000c8ff"])),
         Status.NotLessThan,
       );
 
-      const unsignedEqScope = await storeScopeConfig({
+      const unsignedEqPermission = await storePermission({
         shape,
         rule: slice(buf, 1, 2, eq(uint(buf), 254n)),
       });
       assert.equal(
-        await evaluate(unsignedEqScope, call(fn, ["0x00fe00"])),
+        await evaluate(unsignedEqPermission, call(fn, ["0x00fe00"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(unsignedEqScope, call(fn, ["0x00ff00"])),
+        await evaluate(unsignedEqPermission, call(fn, ["0x00ff00"])),
         Status.NotEqual,
       );
 
       // Signed 1-byte slice: 0xfe = -2, 0x01 = +1
-      const signedScope = await storeScopeConfig({
+      const signedPermission = await storePermission({
         shape,
         rule: slice(buf, 1, 2, and(gt(int(buf), -5n), lt(int(buf), 0n))),
       });
       assert.equal(
-        await evaluate(signedScope, call(fn, ["0x00fe00"])),
+        await evaluate(signedPermission, call(fn, ["0x00fe00"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(signedScope, call(fn, ["0x000100"])),
+        await evaluate(signedPermission, call(fn, ["0x000100"])),
         Status.NotLessThan,
       );
       assert.equal(
-        await evaluate(signedScope, call(fn, ["0x00fb00"])),
+        await evaluate(signedPermission, call(fn, ["0x00fb00"])),
         Status.NotGreaterThan,
       );
 
-      const signedEqScope = await storeScopeConfig({
+      const signedEqPermission = await storePermission({
         shape,
         rule: slice(buf, 1, 2, eq(int(buf), -2n)),
       });
       assert.equal(
-        await evaluate(signedEqScope, call(fn, ["0x00fe00"])),
+        await evaluate(signedEqPermission, call(fn, ["0x00fe00"])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(signedEqScope, call(fn, ["0x00ff00"])),
+        await evaluate(signedEqPermission, call(fn, ["0x00ff00"])),
         Status.NotEqual,
       );
     });
@@ -268,7 +271,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const zeroLen = await storeScopeConfig({
+      const zeroLen = await storePermission({
         shape,
         rule: slice(buf, 2, 2, gt(buf, 0n)),
       });
@@ -277,7 +280,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const over32 = await storeScopeConfig({
+      const over32 = await storePermission({
         shape,
         rule: slice(buf, 0, 33, lt(buf, maxUint256)),
       });
@@ -286,7 +289,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const signedOver32 = await storeScopeConfig({
+      const signedOver32 = await storePermission({
         shape,
         rule: slice(buf, 0, 33, gt(int(buf), -1n)),
       });
@@ -301,7 +304,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const midEmpty = await storeScopeConfig({
+      const midEmpty = await storePermission({
         shape,
         rule: slice(buf, 2, 2, eq(buf, "0x")),
       });
@@ -310,7 +313,7 @@ describe("Operator - Slice", () => {
         Status.Ok,
       );
 
-      const endEmpty = await storeScopeConfig({
+      const endEmpty = await storePermission({
         shape,
         rule: slice(buf, 4, eq(buf, "0x")),
       });
@@ -333,7 +336,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(uint256[])";
 
       // Open tail [1, len) with Every (replaces ArrayTailMatches)
-      const tailEvery = await storeScopeConfig({
+      const tailEvery = await storePermission({
         shape,
         rule: slice(xs, 1, every(xs, gt(x, 10n))),
       });
@@ -347,7 +350,7 @@ describe("Operator - Slice", () => {
       );
 
       // Middle window [1, 3) with Some (ignores matching values outside [1, 3))
-      const midSome = await storeScopeConfig({
+      const midSome = await storePermission({
         shape,
         rule: slice(xs, 1, 3, some(xs, eq(x, w32(99)))),
       });
@@ -365,20 +368,20 @@ describe("Operator - Slice", () => {
       // bytes[]
       const bs = capture();
       const b = capture();
-      const bytesScope = await storeScopeConfig({
+      const bytesPermission = await storePermission({
         shape: calldata(tuple(array({ as: bs }, buffer({ as: b })))),
         rule: slice(bs, 1, 3, every(bs, eq(b, "0xdead"))),
       });
       assert.equal(
         await evaluate(
-          bytesScope,
+          bytesPermission,
           call("function fn(bytes[])", [["0x11", "0xdead", "0xdead", "0x22"]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          bytesScope,
+          bytesPermission,
           call("function fn(bytes[])", [
             ["0xdead", "0xdead", "0xbeef", "0xdead"],
           ]),
@@ -390,7 +393,7 @@ describe("Operator - Slice", () => {
       const items = capture();
       const num = capture();
       const data = capture();
-      const tupleScope = await storeScopeConfig({
+      const tuplePermission = await storePermission({
         shape: calldata(
           tuple(
             array(
@@ -404,7 +407,7 @@ describe("Operator - Slice", () => {
       const tupleFn = "function fn((uint256,bytes)[])";
       assert.equal(
         await evaluate(
-          tupleScope,
+          tuplePermission,
           call(tupleFn, [
             [
               [0n, "0xff"],
@@ -417,7 +420,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          tupleScope,
+          tuplePermission,
           call(tupleFn, [
             [
               [9n, "0xaa"],
@@ -444,13 +447,13 @@ describe("Operator - Slice", () => {
       const fn = "function fn(uint256[],uint256[])";
 
       // Slice xs[1:] (len 2) and ys[0:2] (len 2) from arrays of different original lengths
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: slice(xs, 1, slice(ys, 0, 2, every([xs, ys], eq(x, y)))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [999n, 10n, 20n],
             [10n, 20n, 888n, 777n],
@@ -461,7 +464,7 @@ describe("Operator - Slice", () => {
       // xs[1:] has len 3, ys[0:2] has len 2 -> ArrayLengthMismatch
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [999n, 10n, 20n, 30n],
             [10n, 20n, 30n],
@@ -477,19 +480,19 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(array({ as: xs }, word({ as: x }))));
       const fn = "function fn(uint256[])";
 
-      const tailEvery = await storeScopeConfig({
+      const tailEvery = await storePermission({
         shape,
         rule: slice(xs, 1, every(xs, eq(x, w32(999)))),
       });
       assert.equal(await evaluate(tailEvery, call(fn, [[1n]])), Status.Ok);
 
-      const negEndEvery = await storeScopeConfig({
+      const negEndEvery = await storePermission({
         shape,
         rule: slice(xs, 0, -1, every(xs, eq(x, w32(999)))),
       });
       assert.equal(await evaluate(negEndEvery, call(fn, [[1n]])), Status.Ok);
 
-      const tailSome = await storeScopeConfig({
+      const tailSome = await storePermission({
         shape,
         rule: slice(xs, 1, some(xs, eq(x, w32(1)))),
       });
@@ -504,7 +507,7 @@ describe("Operator - Slice", () => {
       const inner = capture();
       const elem = capture();
 
-      const uintScope = await storeScopeConfig({
+      const uintPermission = await storePermission({
         shape: calldata(
           tuple(array({ as: outer }, array({ as: inner }, word({ as: elem })))),
         ),
@@ -512,7 +515,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          uintScope,
+          uintPermission,
           call("function fn(uint256[][])", [
             [
               [0n, 11n, 12n],
@@ -524,7 +527,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          uintScope,
+          uintPermission,
           call("function fn(uint256[][])", [
             [
               [0n, 11n],
@@ -535,7 +538,7 @@ describe("Operator - Slice", () => {
         Status.NotGreaterThan,
       );
 
-      const bytesScope = await storeScopeConfig({
+      const bytesPermission = await storePermission({
         shape: calldata(
           tuple(
             array({ as: outer }, array({ as: inner }, buffer({ as: elem }))),
@@ -545,7 +548,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          bytesScope,
+          bytesPermission,
           call("function fn(bytes[][])", [
             [
               ["0xbb", "0xcc"],
@@ -557,7 +560,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          bytesScope,
+          bytesPermission,
           call("function fn(bytes[][])", [
             [
               ["0xaa", "0xbb"],
@@ -572,20 +575,20 @@ describe("Operator - Slice", () => {
     it("slices an element capture (Word / Buffer) inside Every / Some", async () => {
       const bs = capture();
       const b = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(array({ as: bs }, buffer({ as: b })))),
         rule: every(bs, slice(b, 0, 2, eq(b, "0xabcd"))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[])", [["0xabcd01", "0xabcd9999"]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[])", [["0xabcd01", "0xabce9999"]]),
         ),
         Status.NotEqual,
@@ -599,7 +602,7 @@ describe("Operator - Slice", () => {
       const bufShape = calldata(tuple(buffer({ as: buf })));
       const bufFn = "function fn(bytes)";
 
-      const wholeBuf = await storeScopeConfig({
+      const wholeBuf = await storePermission({
         shape: bufShape,
         rule: slice(buf, 0, 4, eq(buf, "0x11223344")),
       });
@@ -608,7 +611,7 @@ describe("Operator - Slice", () => {
         Status.Ok,
       );
 
-      const emptyAtEnd = await storeScopeConfig({
+      const emptyAtEnd = await storePermission({
         shape: bufShape,
         rule: and(
           slice(buf, 4, eq(buf, "0x")),
@@ -621,7 +624,7 @@ describe("Operator - Slice", () => {
       );
 
       // Empty buffer with (0), (0, 0)
-      const emptyBuf = await storeScopeConfig({
+      const emptyBuf = await storePermission({
         shape: bufShape,
         rule: and(
           slice(buf, 0, eq(buf, "0x")),
@@ -635,7 +638,7 @@ describe("Operator - Slice", () => {
       const x = capture();
       const arrShape = calldata(tuple(array({ as: xs }, word({ as: x }))));
       const arrFn = "function fn(uint256[])";
-      const arrEdges = await storeScopeConfig({
+      const arrEdges = await storePermission({
         shape: arrShape,
         rule: and(
           slice(xs, 0, 3, every(xs, gt(x, 0n))),
@@ -651,7 +654,7 @@ describe("Operator - Slice", () => {
 
     it("resolves negative start, negative end, and both negative on bytes and arrays", async () => {
       const buf = capture();
-      const bufScope = await storeScopeConfig({
+      const bufPermission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(buf, -2, eq(buf, "0x5566")),
@@ -661,7 +664,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          bufScope,
+          bufPermission,
           call("function fn(bytes)", ["0x112233445566"]),
         ),
         Status.Ok,
@@ -669,7 +672,7 @@ describe("Operator - Slice", () => {
 
       const xs = capture();
       const x = capture();
-      const arrScope = await storeScopeConfig({
+      const arrPermission = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: and(
           slice(xs, -1, every(xs, eq(x, w32(50)))),
@@ -679,7 +682,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          arrScope,
+          arrPermission,
           call("function fn(uint256[])", [[10n, 20n, 30n, 40n, 50n]]),
         ),
         Status.Ok,
@@ -693,7 +696,7 @@ describe("Operator - Slice", () => {
       const arrFn = "function fn(uint256[])";
 
       // slice([], 1) must be Malformed, never vacuous Every Ok
-      const emptyTail = await storeScopeConfig({
+      const emptyTail = await storePermission({
         shape: arrShape,
         rule: slice(xs, 1, every(xs, eq(x, w32(1)))),
       });
@@ -703,7 +706,7 @@ describe("Operator - Slice", () => {
       );
 
       // end = len + 1
-      const arrEndOver = await storeScopeConfig({
+      const arrEndOver = await storePermission({
         shape: arrShape,
         rule: slice(xs, 0, 4, every(xs, gt(x, 0n))),
       });
@@ -714,7 +717,7 @@ describe("Operator - Slice", () => {
 
       // Truncated buffer under lt: 5-byte buffer must not clamp [4, 8) to 1 byte and pass lt(1000)
       const buf = capture();
-      const truncated = await storeScopeConfig({
+      const truncated = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 4, 8, lt(buf, 1000n)),
       });
@@ -731,7 +734,7 @@ describe("Operator - Slice", () => {
       const arrFn = "function fn(uint256[])";
       const ten = [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n];
 
-      const negEnd = await storeScopeConfig({
+      const negEnd = await storePermission({
         shape: arrShape,
         rule: slice(xs, 0, -20, every(xs, eq(x, w32(999)))),
       });
@@ -740,7 +743,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const negStart = await storeScopeConfig({
+      const negStart = await storePermission({
         shape: arrShape,
         rule: slice(xs, -11, every(xs, gt(x, 0n))),
       });
@@ -750,7 +753,7 @@ describe("Operator - Slice", () => {
       );
 
       const buf = capture();
-      const bufNegStart = await storeScopeConfig({
+      const bufNegStart = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, -5, eq(buf, "0x")),
       });
@@ -765,7 +768,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const posInverted = await storeScopeConfig({
+      const posInverted = await storePermission({
         shape,
         rule: slice(buf, 3, 2, eq(buf, "0x")),
       });
@@ -774,7 +777,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const negInverted = await storeScopeConfig({
+      const negInverted = await storePermission({
         shape,
         rule: slice(buf, -1, -3, eq(buf, "0x")),
       });
@@ -783,7 +786,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const mixedInverted = await storeScopeConfig({
+      const mixedInverted = await storePermission({
         shape,
         rule: slice(buf, 3, -2, eq(buf, "0x")),
       });
@@ -798,7 +801,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const minStart = await storeScopeConfig({
+      const minStart = await storePermission({
         shape,
         rule: slice(buf, minInt256, eq(buf, "0x")),
       });
@@ -807,7 +810,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const minEnd = await storeScopeConfig({
+      const minEnd = await storePermission({
         shape,
         rule: slice(buf, 0, minInt256, eq(buf, "0x")),
       });
@@ -816,7 +819,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const maxEnd = await storeScopeConfig({
+      const maxEnd = await storePermission({
         shape,
         rule: slice(buf, 0, maxInt256, eq(buf, "0x")),
       });
@@ -832,7 +835,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // 0x05 -> +5, 0xff -> -1 on 8-byte buffer -> [5, 7)
-      const shortNeg = await storeScopeConfig({
+      const shortNeg = await storePermission({
         shape,
         rule: slice(buf, "0x05", "0xff", eq(buf, "0x6677")),
       });
@@ -843,7 +846,7 @@ describe("Operator - Slice", () => {
 
       // 0x00ff -> +255 (2 bytes, top bit 0), so [255, 256) on a 256-byte buffer
       const longBuf = `0x${"00".repeat(255)}ab` as Hex;
-      const twoBytePos = await storeScopeConfig({
+      const twoBytePos = await storePermission({
         shape,
         rule: slice(buf, "0x00ff", eq(buf, "0xab")),
       });
@@ -856,14 +859,14 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // Int 0xff -> -1 (last byte of a 4-byte buffer)
-      const intNeg = await storeScopeConfig({
+      const intNeg = await storePermission({
         shape,
         rule: slice(buf, int("0xff"), eq(buf, "0x44")),
       });
       assert.equal(await evaluate(intNeg, call(fn, ["0x11223344"])), Status.Ok);
 
       // Uint 0xff -> +255 (out of bounds on 4-byte buffer, last byte of 256-byte buffer)
-      const uintPos = await storeScopeConfig({
+      const uintPos = await storePermission({
         shape,
         rule: slice(buf, uint("0xff"), eq(buf, "0xab")),
       });
@@ -890,7 +893,7 @@ describe("Operator - Slice", () => {
       );
       const fn = "function fn(bytes,int256,int256)";
 
-      const bothCaps = await storeScopeConfig({
+      const bothCaps = await storePermission({
         shape,
         rule: slice(buf, startCap, endCap, eq(buf, "0xdeadbeef")),
       });
@@ -912,7 +915,7 @@ describe("Operator - Slice", () => {
       );
 
       // Start only (open end)
-      const startOnly = await storeScopeConfig({
+      const startOnly = await storePermission({
         shape,
         rule: slice(buf, startCap, eq(buf, "0xbeef")),
       });
@@ -922,7 +925,7 @@ describe("Operator - Slice", () => {
       );
 
       // End only (literal start)
-      const endOnly = await storeScopeConfig({
+      const endOnly = await storePermission({
         shape,
         rule: slice(buf, 0, endCap, eq(buf, "0xdead")),
       });
@@ -938,7 +941,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf }), word({ as: bound })));
       const fn = "function fn(bytes,uint256)";
 
-      const uintBound = await storeScopeConfig({
+      const uintBound = await storePermission({
         shape,
         rule: slice(buf, 0, uint(bound), eq(buf, "0x112233")),
       });
@@ -951,13 +954,13 @@ describe("Operator - Slice", () => {
     it("reads a captured Int word with the top bit set as negative (maxUint256 is -1)", async () => {
       const buf = capture();
       const bound = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }), word({ as: bound }))),
         rule: slice(buf, 0, bound, eq(buf, "0x112233")),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,uint256)", ["0x11223344", maxUint256]),
         ),
         Status.Ok,
@@ -967,13 +970,13 @@ describe("Operator - Slice", () => {
     it("sign-extends a short captured bound (1-byte buffer 0xff is -1)", async () => {
       const buf = capture();
       const bound = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }), buffer({ as: bound }))),
         rule: slice(buf, bound, eq(buf, "0x44")),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", ["0x11223344", "0xff"]),
         ),
         Status.Ok,
@@ -984,7 +987,7 @@ describe("Operator - Slice", () => {
       const items = capture();
       const len = capture();
       const data = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(
           tuple(
             array(
@@ -998,7 +1001,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn((uint256,bytes)[])";
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xaa1122"],
@@ -1010,7 +1013,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xaa1122"],
@@ -1022,45 +1025,33 @@ describe("Operator - Slice", () => {
       );
       // Per-element bound exceeding element buffer -> Malformed
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[[5n, "0xaa"]]])),
+        await evaluate(permission, call(fn, [[[5n, "0xaa"]]])),
         Status.Malformed,
       );
     });
 
     it("uses etherValue as a bound", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 0, etherValue, eq(buf, "0xdead")),
       });
       assert.equal(
-        await evaluate(
-          scopeConfig,
-          call("function fn(bytes)", ["0xdeadbeef"]),
-          {
-            value: 2n,
-          },
-        ),
+        await evaluate(permission, call("function fn(bytes)", ["0xdeadbeef"]), {
+          value: 2n,
+        }),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(
-          scopeConfig,
-          call("function fn(bytes)", ["0xdeadbeef"]),
-          {
-            value: 3n,
-          },
-        ),
+        await evaluate(permission, call("function fn(bytes)", ["0xdeadbeef"]), {
+          value: 3n,
+        }),
         Status.NotEqual,
       );
       assert.equal(
-        await evaluate(
-          scopeConfig,
-          call("function fn(bytes)", ["0xdeadbeef"]),
-          {
-            value: 10n,
-          },
-        ),
+        await evaluate(permission, call("function fn(bytes)", ["0xdeadbeef"]), {
+          value: 10n,
+        }),
         Status.Malformed,
       );
     });
@@ -1070,7 +1061,7 @@ describe("Operator - Slice", () => {
       const bound = capture();
 
       // Empty or >32-byte bound buffer
-      const bufBound = await storeScopeConfig({
+      const bufBound = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }), buffer({ as: bound }))),
         rule: slice(buf, bound, eq(buf, "0x11")),
       });
@@ -1092,7 +1083,7 @@ describe("Operator - Slice", () => {
       // Zero capture bound (from non-matching variant branch)
       const live = capture();
       const deadBound = capture();
-      const zeroBound = await storeScopeConfig({
+      const zeroBound = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(buffer(), word({ as: deadBound }))),
@@ -1111,7 +1102,7 @@ describe("Operator - Slice", () => {
         "function multiWords(uint256,uint256,uint256)",
       );
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: staticcall(
           target.address,
@@ -1122,14 +1113,14 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", ["0x1122deadbeef3344"]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", ["0x1122cafebabe3344"]),
         ),
         Status.NotEqual,
@@ -1140,30 +1131,30 @@ describe("Operator - Slice", () => {
       const buf = capture();
       const bound = capture();
       const shape = calldata(tuple(buffer({ as: buf }), buffer({ as: bound })));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: slice(buf, uint(bound), eq(buf, "0x3344")),
       });
       const fn = "function fn(bytes,bytes)";
       // 32-byte bound = 2 succeeds
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11223344", w32(2)])),
+        await evaluate(permission, call(fn, ["0x11223344", w32(2)])),
         Status.Ok,
       );
       // 1-byte bound = 2 succeeds, widened to a word
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11223344", "0x02"])),
+        await evaluate(permission, call(fn, ["0x11223344", "0x02"])),
         Status.Ok,
       );
       // Empty bound fails as Malformed
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x11223344", "0x"])),
+        await evaluate(permission, call(fn, ["0x11223344", "0x"])),
         Status.Malformed,
       );
       // 33-byte bound fails as Malformed
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, ["0x11223344", concat(["0x00", w32(2)])]),
         ),
         Status.Malformed,
@@ -1174,7 +1165,7 @@ describe("Operator - Slice", () => {
   describe("Composition & scope", () => {
     it("restores original span after a passing Slice (sibling slices in And, unsliced check after Slice)", async () => {
       const buf = capture();
-      const bufScope = await storeScopeConfig({
+      const bufPermission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(buf, 0, 2, eq(buf, "0x1122")),
@@ -1183,13 +1174,16 @@ describe("Operator - Slice", () => {
         ),
       });
       assert.equal(
-        await evaluate(bufScope, call("function fn(bytes)", ["0x11223344"])),
+        await evaluate(
+          bufPermission,
+          call("function fn(bytes)", ["0x11223344"]),
+        ),
         Status.Ok,
       );
 
       const xs = capture();
       const x = capture();
-      const arrScope = await storeScopeConfig({
+      const arrPermission = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: and(
           slice(xs, 1, every(xs, gt(x, 10n))),
@@ -1199,7 +1193,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          arrScope,
+          arrPermission,
           call("function fn(uint256[])", [[1n, 20n, 30n]]),
         ),
         Status.Ok,
@@ -1208,18 +1202,21 @@ describe("Operator - Slice", () => {
 
     it("restores original span after a failing Slice (next Or branch reads the full capture)", async () => {
       const buf = capture();
-      const bufScope = await storeScopeConfig({
+      const bufPermission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: or(slice(buf, 0, 2, eq(buf, "0xaaaa")), eq(buf, "0x11223344")),
       });
       assert.equal(
-        await evaluate(bufScope, call("function fn(bytes)", ["0x11223344"])),
+        await evaluate(
+          bufPermission,
+          call("function fn(bytes)", ["0x11223344"]),
+        ),
         Status.Ok,
       );
 
       const xs = capture();
       const x = capture();
-      const arrScope = await storeScopeConfig({
+      const arrPermission = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: or(
           slice(xs, 1, every(xs, eq(x, w32(999)))),
@@ -1227,7 +1224,10 @@ describe("Operator - Slice", () => {
         ),
       });
       assert.equal(
-        await evaluate(arrScope, call("function fn(uint256[])", [[1n, 2n]])),
+        await evaluate(
+          arrPermission,
+          call("function fn(uint256[])", [[1n, 2n]]),
+        ),
         Status.Ok,
       );
     });
@@ -1235,7 +1235,7 @@ describe("Operator - Slice", () => {
     it("composes nested Slices on bytes and on arrays (relative to active window, restores each level)", async () => {
       // Bytes: [1..7) -> "0x223344556677", then inner [1..-1) -> "0x33445566", then outer sibling still sees [1..7)
       const buf = capture();
-      const bufScope = await storeScopeConfig({
+      const bufPermission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(
           buf,
@@ -1250,7 +1250,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          bufScope,
+          bufPermission,
           call("function fn(bytes)", ["0x1122334455667788"]),
         ),
         Status.Ok,
@@ -1259,7 +1259,7 @@ describe("Operator - Slice", () => {
       // Arrays: [1..5) -> [20, 30, 40, 50], then inner [1..-1) -> [30, 40], then outer sibling still sees [20, 30, 40, 50]
       const xs = capture();
       const x = capture();
-      const arrScope = await storeScopeConfig({
+      const arrPermission = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: slice(
           xs,
@@ -1280,7 +1280,7 @@ describe("Operator - Slice", () => {
       });
       assert.equal(
         await evaluate(
-          arrScope,
+          arrPermission,
           call("function fn(uint256[])", [[10n, 20n, 30n, 40n, 50n, 60n]]),
         ),
         Status.Ok,
@@ -1298,13 +1298,13 @@ describe("Operator - Slice", () => {
         4,
         slice(items, 1, -1, some(items, middleByte)),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
 
       const data = (third: Hex) =>
         call("function fn(bytes[])", [["0x", "0x1122", third, "0x3344"]]);
-      assert.equal(await evaluate(scopeConfig, data("0xaabbcc")), Status.Ok);
+      assert.equal(await evaluate(permission, data("0xaabbcc")), Status.Ok);
       assert.equal(
-        await evaluate(scopeConfig, data("0xbbccdd")),
+        await evaluate(permission, data("0xbbccdd")),
         Status.SomeViolation,
       );
     });
@@ -1312,21 +1312,21 @@ describe("Operator - Slice", () => {
     it("compares two independently sliced captures against each other", async () => {
       const a = capture();
       const b = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: a }), buffer({ as: b }))),
         rule: slice(a, 1, 5, slice(b, 2, 6, eq(a, b))),
       });
       const fn = "function fn(bytes,bytes)";
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, ["0x00deadbeef99", "0x1122deadbeef33"]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, ["0x00deadbeef99", "0x1122cafebabe33"]),
         ),
         Status.NotEqual,
@@ -1340,7 +1340,7 @@ describe("Operator - Slice", () => {
 
       assert.equal(
         await evaluate(
-          await storeScopeConfig({
+          await storePermission({
             shape: bufShape,
             rule: slice(buf, 0, 2, eq(buf, "0xffff")),
           }),
@@ -1350,7 +1350,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storeScopeConfig({
+          await storePermission({
             shape: bufShape,
             rule: slice(buf, 0, 2, gt(buf, 10n)),
           }),
@@ -1360,7 +1360,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storeScopeConfig({
+          await storePermission({
             shape: bufShape,
             rule: slice(buf, 0, 2, lt(buf, 10n)),
           }),
@@ -1370,7 +1370,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storeScopeConfig({
+          await storePermission({
             shape: bufShape,
             rule: slice(buf, 0, 2, or(eq(buf, "0xaaaa"), eq(buf, "0xbbbb"))),
           }),
@@ -1383,7 +1383,7 @@ describe("Operator - Slice", () => {
       const x = capture();
       assert.equal(
         await evaluate(
-          await storeScopeConfig({
+          await storePermission({
             shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
             rule: slice(xs, 1, some(xs, eq(x, w32(99)))),
           }),
@@ -1401,7 +1401,7 @@ describe("Operator - Slice", () => {
       const deadElem = capture();
       const live = capture();
 
-      const bufScope = await storeScopeConfig({
+      const bufPermission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: deadBuf }))),
@@ -1409,11 +1409,11 @@ describe("Operator - Slice", () => {
         rule: slice(deadBuf, 0, 0, eq(deadBuf, "0x")),
       });
       assert.equal(
-        await evaluate(bufScope, call("function fn(uint256)", [1n])),
+        await evaluate(bufPermission, call("function fn(uint256)", [1n])),
         Status.Malformed,
       );
 
-      const arrScope = await storeScopeConfig({
+      const arrPermission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer(
@@ -1424,7 +1424,7 @@ describe("Operator - Slice", () => {
         rule: slice(deadArr, 0, every(deadArr, eq(deadElem, w32(1)))),
       });
       assert.equal(
-        await evaluate(arrScope, call("function fn(uint256)", [1n])),
+        await evaluate(arrPermission, call("function fn(uint256)", [1n])),
         Status.Malformed,
       );
     });
@@ -1433,7 +1433,7 @@ describe("Operator - Slice", () => {
       // Zero capture in first Or branch, valid second branch
       const branchA = capture();
       const branchB = capture();
-      const variantScope = await storeScopeConfig({
+      const variantPermission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: branchA }))),
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: branchB }))),
@@ -1444,13 +1444,16 @@ describe("Operator - Slice", () => {
         ),
       });
       assert.equal(
-        await evaluate(variantScope, call("function fn(bytes)", ["0xbeef00"])),
+        await evaluate(
+          variantPermission,
+          call("function fn(bytes)", ["0xbeef00"]),
+        ),
         Status.Ok,
       );
 
       // Out-of-bounds Slice in first Or branch, valid shorter Slice in second branch
       const buf = capture();
-      const oobOrScope = await storeScopeConfig({
+      const oobOrPermission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: or(
           slice(buf, 0, 10, eq(buf, `0x${"aa".repeat(10)}`)),
@@ -1458,7 +1461,7 @@ describe("Operator - Slice", () => {
         ),
       });
       assert.equal(
-        await evaluate(oobOrScope, call("function fn(bytes)", ["0xdead"])),
+        await evaluate(oobOrPermission, call("function fn(bytes)", ["0xdead"])),
         Status.Ok,
       );
     });
@@ -1467,7 +1470,7 @@ describe("Operator - Slice", () => {
       const a = capture();
       const b = capture();
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: a }))),
           buffer(
@@ -1481,19 +1484,19 @@ describe("Operator - Slice", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", ["0x00dead00"])),
+        await evaluate(permission, call("function fn(bytes)", ["0x00dead00"])),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256[])", [0n, [1n, 20n, 30n]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,uint256[])", [0n, [1n, 5n, 30n]]),
         ),
         Status.OrViolation,

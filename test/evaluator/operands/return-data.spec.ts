@@ -9,7 +9,7 @@ import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
 
@@ -29,7 +29,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("eq(ret(0), literal) passes on the returned word", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -38,11 +38,11 @@ describe("Operands - ReturnData", () => {
         eq(ret(0), w32(42)),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
   });
 
   it("eq(ret(0), literal) fails as NotEqual on another word", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -51,11 +51,11 @@ describe("Operands - ReturnData", () => {
         eq(ret(0), w32(43)),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.NotEqual);
+    assert.equal(await evaluate(permission, "0x"), Status.NotEqual);
   });
 
   it("eq(literal, ret(0)) with the return on the right", async () => {
-    const okConfig = await storeScopeConfig({
+    const okConfig = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -66,7 +66,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(okConfig, "0x"), Status.Ok);
 
-    const failConfig = await storeScopeConfig({
+    const failConfig = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -80,7 +80,7 @@ describe("Operands - ReturnData", () => {
 
   it("eq(ret(0), capture) compares a return word with a calldata word", async () => {
     const x = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word({ as: x }))),
       rule: staticcall(
         target.address,
@@ -89,15 +89,15 @@ describe("Operands - ReturnData", () => {
         eq(ret(0), x),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, call(FN_UINT, [500n])), Status.Ok);
+    assert.equal(await evaluate(permission, call(FN_UINT, [500n])), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, call(FN_UINT, [501n])),
+      await evaluate(permission, call(FN_UINT, [501n])),
       Status.NotEqual,
     );
   });
 
   it("eq(ret(0), ret(1)) compares two return words", async () => {
-    const equalCfg = await storeScopeConfig({
+    const equalCfg = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -108,7 +108,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(equalCfg, "0x"), Status.Ok);
 
-    const diffCfg = await storeScopeConfig({
+    const diffCfg = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -121,7 +121,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("gt / lt read the word as Uint", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -130,9 +130,9 @@ describe("Operands - ReturnData", () => {
         and(gt(ret(0), 99n), lt(ret(0), 101n)),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
-    const gtFail = await storeScopeConfig({
+    const gtFail = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -143,7 +143,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(gtFail, "0x"), Status.NotGreaterThan);
 
-    const ltFail = await storeScopeConfig({
+    const ltFail = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -156,7 +156,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("signed gt / lt read a negative return word as Int", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -165,9 +165,9 @@ describe("Operands - ReturnData", () => {
         and(gt(int(ret(0)), -100n), lt(int(ret(0)), -10n)),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
-    const failCfg = await storeScopeConfig({
+    const failCfg = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -180,7 +180,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("a word with the top bit set is large as Uint and negative as Int", async () => {
-    const asUint = await storeScopeConfig({
+    const asUint = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -191,7 +191,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(asUint, "0x"), Status.Ok);
 
-    const asInt = await storeScopeConfig({
+    const asInt = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -208,7 +208,7 @@ describe("Operands - ReturnData", () => {
     const buf = capture();
     const shape = calldata(tuple(buffer({ as: buf })));
 
-    const rawCfg = await storeScopeConfig({
+    const rawCfg = await storePermission({
       shape,
       rule: staticcall(
         target.address,
@@ -222,7 +222,7 @@ describe("Operands - ReturnData", () => {
       Status.NotEqual,
     );
 
-    const uintCfg = await storeScopeConfig({
+    const uintCfg = await storePermission({
       shape,
       rule: staticcall(
         target.address,
@@ -235,7 +235,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("ret(n) reads the last word", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -244,11 +244,11 @@ describe("Operands - ReturnData", () => {
         eq(uint(ret(2)), 3n),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
   });
 
   it("an index past the last word is Malformed", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -257,11 +257,11 @@ describe("Operands - ReturnData", () => {
         eq(uint(ret(3)), 0n),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Malformed);
+    assert.equal(await evaluate(permission, "0x"), Status.Malformed);
   });
 
   it("an index past the last word lets an enclosing Or pass on another branch", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -270,6 +270,6 @@ describe("Operands - ReturnData", () => {
         or(eq(uint(ret(1)), 0n), eq(uint(ret(0)), 55n)),
       ),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
   });
 });

@@ -18,7 +18,7 @@ import {
 } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 /**
  * Whether `data` fits `shape`: its root is made to capture the whole calldata,
@@ -27,11 +27,11 @@ const { storeScopeConfig, evaluate } = await setup(connection);
 const scan = async (shape: AbiShape, data: Hex) => {
   const root = capture();
   const rule = eq(root, data);
-  const scopeConfig = await storeScopeConfig({
+  const permission = await storePermission({
     shape: { ...shape, as: root },
     rule,
   });
-  return evaluate(scopeConfig, data);
+  return evaluate(permission, data);
 };
 
 const zeros = (count: number): Hex => `0x${"00".repeat(count)}`;
@@ -682,17 +682,17 @@ describe("AbiScanner - malformed calldata", () => {
         const buf = capture();
         const shape = calldata(tuple(buffer({ as: buf })));
         const rule = eq(buf, five);
-        const scopeConfig = await storeScopeConfig({ shape, rule });
+        const permission = await storePermission({ shape, rule });
         assert.equal(
           await evaluate(
-            scopeConfig,
+            permission,
             concat(["0xaabbccdd", w32(0x20), ...dirtyLast]),
           ),
           Status.Malformed,
         );
         assert.equal(
           await evaluate(
-            scopeConfig,
+            permission,
             concat(["0xaabbccdd", w32(0x20), w32(5), five]),
           ),
           Status.Malformed,
@@ -779,8 +779,8 @@ describe("AbiScanner - malformed calldata", () => {
           eq(a, "0xaa"),
           eq(b, "0xaa"),
         );
-        let scopeConfig = await storeScopeConfig({ shape: normal, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        let permission = await storePermission({ shape: normal, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
 
         // Opaque buffer does not inspect its payload
         const raw = capture();
@@ -792,8 +792,8 @@ describe("AbiScanner - malformed calldata", () => {
           eq(outer, concat([w32(0x20), tail(payload)])),
           eq(raw, payload),
         );
-        scopeConfig = await storeScopeConfig({ shape: opaque, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+        permission = await storePermission({ shape: opaque, rule });
+        assert.equal(await evaluate(permission, data), Status.Ok);
       });
     });
 
@@ -803,8 +803,8 @@ describe("AbiScanner - malformed calldata", () => {
         const x = capture();
         let shape = calldata(tuple(word({ as: x })));
         let rule = eq(x, w32(7));
-        let scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        let permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
         const withTuple = concat([
           call("function fn((uint256,bytes))", [[7n, "0xaa"]]),
           "0xdeadbeef",
@@ -813,8 +813,8 @@ describe("AbiScanner - malformed calldata", () => {
         const tup = capture();
         shape = calldata(tuple(tuple({ as: tup }, word(), buffer())));
         rule = eq(tup, encode("(uint256,bytes)", [7n, "0xaa"]));
-        scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, withTuple), Status.Malformed);
+        permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, withTuple), Status.Malformed);
       });
 
       it("rejects trailing bytes inside a nested normal buffer", async () => {
@@ -825,8 +825,8 @@ describe("AbiScanner - malformed calldata", () => {
           tuple(buffer({ leadingBytes: 0 }, tuple(word({ as: x })))),
         );
         const rule = eq(x, w32(7));
-        const scopeConfig = await storeScopeConfig({ shape, rule });
-        assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+        const permission = await storePermission({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
       });
     });
   });
@@ -853,19 +853,19 @@ describe("AbiScanner - malformed calldata", () => {
           [and(live, rule), Status.Malformed],
           [or(rule, live), Status.Ok],
         ] as const) {
-          const scopeConfig = await storeScopeConfig({
+          const permission = await storePermission({
             shape: variantShape,
             rule: combined,
           });
-          assert.equal(await evaluate(scopeConfig, data), expected);
+          assert.equal(await evaluate(permission, data), expected);
         }
       }
 
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: variantShape,
         rule: live,
       });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     }
 
     it("zeroes a field captured before a later field overflows its offset", async () => {
@@ -879,12 +879,12 @@ describe("AbiScanner - malformed calldata", () => {
       // Sanity: the field is captured when the branch fits
       const good = concat([w32(7), w32(0x40), tail("0xaa")]);
       const rule = eq(a, w32(7));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: variant(branch),
         rule,
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [good])),
+        await evaluate(permission, call("function fn(bytes)", [good])),
         Status.Ok,
       );
 
@@ -982,15 +982,12 @@ describe("AbiScanner - malformed calldata", () => {
 
       const good = concat([w32(1), w32(2)]);
       const rule = and(eq(tup, captured(good)), eq(innerWord, w32(1)));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: variant(branch),
         rule,
       });
       assert.equal(
-        await evaluate(
-          scopeConfig,
-          call("function fn(bytes)", [payload(good)]),
-        ),
+        await evaluate(permission, call("function fn(bytes)", [payload(good)])),
         Status.Ok,
       );
 
@@ -1059,8 +1056,8 @@ describe("AbiScanner - malformed calldata", () => {
       );
       const data = concat(["0xaabbccdd", w32(0x40), zeros(16)]);
       const rule = eq(raw, "0x");
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Malformed);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Malformed);
     });
   });
 });

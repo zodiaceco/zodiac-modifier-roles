@@ -25,7 +25,7 @@ enum Clearance {
     Function
 }
 
-/// @dev `scopeConfig` stores `Send` at bit 160 and `DelegateCall` at bit 161.
+/// @dev `permissions` stores `Send` at bit 160 and `DelegateCall` at bit 161.
 enum ExecutionOptions {
     None,
     Send,
@@ -42,7 +42,7 @@ enum ExecutionOptions {
  *         │ start │  end  │  usesLeft  │
  *         └───────┴───────┴────────────┘
  *
- *         `scopeConfig` key (bits)
+ *         `permissions` key (bits)
  *             160        32        63        1
  *         ┌─────────┬──────────┬────────┬──────────┐
  *         │ address │ selector │ unused │ isTarget │
@@ -51,7 +51,7 @@ enum ExecutionOptions {
  *           - `target:selector`  target, selector, isTarget = 0
  *           - `*:selector`       0, selector, isTarget = 0
  *
- *         `scopeConfig` value (bits)
+ *         `permissions` value (bits)
  *             94        2        160
  *         ┌────────┬─────────┬─────────┐
  *         │ unused │ options │ pointer │
@@ -63,13 +63,13 @@ enum ExecutionOptions {
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member clearance Permission lookup mode per target.
- * @custom:member scopeConfig Execution options and condition pointer per
+ * @custom:member permissions Execution options and condition pointer per
  *                target, function, or global function.
  */
 struct Role {
     mapping(address => uint256) members;
     mapping(address => Clearance) clearance;
-    mapping(bytes32 => uint256) scopeConfig;
+    mapping(bytes32 => uint256) permissions;
 }
 
 /*//////////////////////////////////////////////////////////////

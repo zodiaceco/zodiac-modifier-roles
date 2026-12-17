@@ -13,7 +13,7 @@ import { and, eq, every, from, to, uint, value } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { core, storeScopeConfig, evaluate } = await setup(connection);
+const { core, storePermission, evaluate } = await setup(connection);
 
 describe("AbiScanner - captures", () => {
   after(async () => {
@@ -28,24 +28,24 @@ describe("AbiScanner - captures", () => {
       const a = capture();
       const shape = calldata(tuple(word({ as: a }), word(), word()));
       const rule = eq(a, w32(1));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("captures a middle parameter", async () => {
       const b = capture();
       const shape = calldata(tuple(word(), word({ as: b }), word()));
       const rule = eq(b, w32(2));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("captures the last parameter", async () => {
       const c = capture();
       const shape = calldata(tuple(word(), word(), word({ as: c })));
       const rule = eq(c, w32(3));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("captures a word inside a static tuple", async () => {
@@ -55,10 +55,10 @@ describe("AbiScanner - captures", () => {
         tuple(tuple(word(), word({ as: inner })), word({ as: outer })),
       );
       const rule = and(eq(inner, w32(2)), eq(outer, w32(3)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((uint256,uint256),uint256)", [[1n, 2n], 3n]),
         ),
         Status.Ok,
@@ -72,10 +72,10 @@ describe("AbiScanner - captures", () => {
         tuple(tuple(buffer(), word({ as: inner })), word({ as: outer })),
       );
       const rule = and(eq(inner, w32(2)), eq(outer, w32(3)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((bytes,uint256),uint256)", [["0xaabb", 2n], 3n]),
         ),
         Status.Ok,
@@ -96,13 +96,13 @@ describe("AbiScanner - captures", () => {
       );
       const encoded = encode("((uint256,uint256),uint256)", [[1n, 2n], 3n]);
       const rule = and(eq(group, encoded), eq(last, w32(3)), eq(memo, "0xaa"));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
 
       const data = call("function fn(((uint256,uint256),uint256),bytes)", [
         [[1n, 2n], 3n],
         "0xaa",
       ]);
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
     });
 
     it("captures a static tuple in place", async () => {
@@ -111,10 +111,10 @@ describe("AbiScanner - captures", () => {
         tuple(word(), tuple({ as: pair }, word(), word()), word()),
       );
       const rule = eq(pair, encode("(uint256,uint256)", [2n, 3n]));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256,(uint256,uint256),uint256)", [
             1n,
             [2n, 3n],
@@ -131,10 +131,10 @@ describe("AbiScanner - captures", () => {
         tuple(tuple({ as: pair }, word(), buffer()), word()),
       );
       const rule = eq(pair, encode("(uint256,bytes)", [1n, "0xdeadbeef"]));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((uint256,bytes),uint256)", [
             [1n, "0xdeadbeef"],
             2n,
@@ -170,10 +170,10 @@ describe("AbiScanner - captures", () => {
           ]),
         ),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(((uint256,uint256),bytes,(bytes,uint256)))", [
             [[1n, 2n], "0xaa", ["0xbbbb", 3n]],
           ]),
@@ -194,10 +194,10 @@ describe("AbiScanner - captures", () => {
         eq(b, "0xdeadbeef"),
         eq(whole, encode("(uint256,bytes)", [7n, "0xdeadbeef"])),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((uint256,bytes))", [[7n, "0xdeadbeef"]]),
         ),
         Status.Ok,
@@ -210,10 +210,10 @@ describe("AbiScanner - captures", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, word()), word()));
       const rule = eq(xs, encode("uint256[]", [1n, 2n, 3n]));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[],uint256)", [[1n, 2n, 3n], 4n]),
         ),
         Status.Ok,
@@ -230,10 +230,10 @@ describe("AbiScanner - captures", () => {
           [3n, 4n],
         ]),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((uint256,uint256)[])", [
             [
               [1n, 2n],
@@ -249,10 +249,10 @@ describe("AbiScanner - captures", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, buffer()), word()));
       const rule = eq(xs, encode("bytes[]", ["0xaa", "0x", "0xbbbb"]));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[],uint256)", [["0xaa", "0x", "0xbbbb"], 4n]),
         ),
         Status.Ok,
@@ -269,10 +269,10 @@ describe("AbiScanner - captures", () => {
           [2n, "0xbbbb"],
         ]),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn((uint256,bytes)[])", [
             [
               [1n, "0xaa"],
@@ -288,20 +288,20 @@ describe("AbiScanner - captures", () => {
       const xs = capture();
       let shape = calldata(tuple(array({ as: xs }, word()), word()));
       const rule = eq(xs, w32(0));
-      let scopeConfig = await storeScopeConfig({ shape, rule });
+      let permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[],uint256)", [[], 4n]),
         ),
         Status.Ok,
       );
 
       shape = calldata(tuple(array({ as: xs }, buffer()), word()));
-      scopeConfig = await storeScopeConfig({ shape, rule });
+      permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[],uint256)", [[], 4n]),
         ),
         Status.Ok,
@@ -316,46 +316,43 @@ describe("AbiScanner - captures", () => {
 
     it("captures the payload without length word or padding", async () => {
       const rule = eq(payload, "0xdeadbeef");
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0xdeadbeef", 1n])),
+        await evaluate(permission, call(fn, ["0xdeadbeef", 1n])),
         Status.Ok,
       );
     });
 
     it("captures an empty payload", async () => {
       const rule = eq(payload, "0x");
-      const scopeConfig = await storeScopeConfig({ shape, rule });
-      assert.equal(
-        await evaluate(scopeConfig, call(fn, ["0x", 1n])),
-        Status.Ok,
-      );
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, call(fn, ["0x", 1n])), Status.Ok);
     });
 
     it("captures a 32-byte payload", async () => {
       const rule = eq(payload, `0x${"ab".repeat(32)}`);
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0x${"ab".repeat(32)}`, 1n])),
+        await evaluate(permission, call(fn, [`0x${"ab".repeat(32)}`, 1n])),
         Status.Ok,
       );
     });
 
     it("captures a 33-byte payload", async () => {
       const rule = eq(payload, `0x${"ab".repeat(33)}`);
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [`0x${"ab".repeat(33)}`, 1n])),
+        await evaluate(permission, call(fn, [`0x${"ab".repeat(33)}`, 1n])),
         Status.Ok,
       );
     });
 
     it("captures a string", async () => {
       const rule = eq(payload, stringToHex("hello"));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(string,uint256)", ["hello", 1n]),
         ),
         Status.Ok,
@@ -388,10 +385,10 @@ describe("AbiScanner - captures", () => {
         eq(arr, encode("uint256[]", [5n, 6n])),
         eq(buf, "0xbbbb"),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(
             "function fn((uint256,(uint256,uint256),(uint256,bytes),uint256[],bytes))",
             [[1n, [2n, 3n], [4n, "0xaa"], [5n, 6n], "0xbbbb"]],
@@ -423,10 +420,10 @@ describe("AbiScanner - captures", () => {
         eq(a4, encode("uint256[][]", [[5n], [6n, 7n]])),
         eq(a5, encode("bytes[]", ["0xbbbb"])),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(
             "function fn(uint256[],(uint256,uint256)[],(uint256,bytes)[],uint256[][],bytes[])",
             [[1n], [[2n, 3n]], [[4n, "0xaa"]], [[5n], [6n, 7n]], ["0xbbbb"]],
@@ -471,9 +468,9 @@ describe("AbiScanner - captures", () => {
         eq(buf, "0xbbbb"),
         eq(whole, inner),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", [inner])),
+        await evaluate(permission, call("function fn(bytes)", [inner])),
         Status.Ok,
       );
     });
@@ -505,10 +502,10 @@ describe("AbiScanner - captures", () => {
         eq(arr, encode("uint256[]", [3n, 4n])),
         eq(tup, encode("(uint256,bytes)", [5n, "0xbbbb"])),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [address, 2n, "0xaa", [3n, 4n], [5n, "0xbbbb"]]),
         ),
         Status.Ok,
@@ -527,13 +524,13 @@ describe("AbiScanner - captures", () => {
         ),
       );
       const rule = eq(num, w32(2));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       for (const args of [
         [address, 2n, "0xaa", [3n, 4n], [5n, "0xbbbb"]],
         [address, 2n, "0x", [], [0n, "0x"]],
         [address, 2n, "0xffffff", [9n], [9n, "0x99"]],
       ]) {
-        assert.equal(await evaluate(scopeConfig, call(fn, args)), Status.Ok);
+        assert.equal(await evaluate(permission, call(fn, args)), Status.Ok);
       }
     });
   });
@@ -541,16 +538,16 @@ describe("AbiScanner - captures", () => {
   describe("Capture slots", () => {
     it("a shape with no captures evaluates a rule of context operands only", async () => {
       const currentAvatar = await core.read.avatar();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: and(eq(to, from), eq(uint(value), 5n)),
       });
       assert.equal(
-        await evaluate(scopeConfig, "0x", { to: currentAvatar, value: 5n }),
+        await evaluate(permission, "0x", { to: currentAvatar, value: 5n }),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, "0x", { to: currentAvatar, value: 6n }),
+        await evaluate(permission, "0x", { to: currentAvatar, value: 6n }),
         Status.NotEqual,
       );
     });
@@ -559,7 +556,7 @@ describe("AbiScanner - captures", () => {
       const caps = Array.from({ length: 255 }, () => capture());
       const [firstWord, ...restWords] = caps.map((c) => word({ as: c }));
       const shape = calldata(tuple(firstWord, ...restWords));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(eq(caps[0], w32(1)), eq(caps[254], w32(255))),
       });
@@ -567,29 +564,29 @@ describe("AbiScanner - captures", () => {
         "0x11223344",
         ...Array.from({ length: 255 }, (_, i) => w32(i + 1)),
       ]);
-      assert.equal(await evaluate(scopeConfig, data), Status.Ok);
+      assert.equal(await evaluate(permission, data), Status.Ok);
 
       const badData = concat([
         "0x11223344",
         ...Array.from({ length: 254 }, (_, i) => w32(i + 1)),
         w32(256),
       ]);
-      assert.equal(await evaluate(scopeConfig, badData), Status.NotEqual);
+      assert.equal(await evaluate(permission, badData), Status.NotEqual);
     });
 
     it("a capture inside an array element is bound per element", async () => {
       const xs = capture();
       const elem = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: elem })))),
         rule: every(xs, eq(elem, w32(7))),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[7n, 7n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[7n, 7n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[7n, 8n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[7n, 8n]])),
         Status.NotEqual,
       );
     });
@@ -597,7 +594,7 @@ describe("AbiScanner - captures", () => {
     it("a capture sits in a failed variant branch, other captures still read", async () => {
       const live = capture();
       const dead = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
@@ -605,11 +602,11 @@ describe("AbiScanner - captures", () => {
         rule: eq(live, w32(42)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [42n])),
+        await evaluate(permission, call("function fn(uint256)", [42n])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256)", [43n])),
+        await evaluate(permission, call("function fn(uint256)", [43n])),
         Status.NotEqual,
       );
     });

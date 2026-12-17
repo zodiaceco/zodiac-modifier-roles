@@ -9,7 +9,7 @@ import { eq, or } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const x = capture();
 const shape = calldata(tuple(word({ as: x })));
@@ -21,27 +21,27 @@ describe("Operator - Or", () => {
 
   it("passes when the first child passes", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [1n])),
+      await evaluate(permission, call("function fn(uint256)", [1n])),
       Status.Ok,
     );
   });
 
   it("passes when the second child passes after the first fails", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [2n])),
+      await evaluate(permission, call("function fn(uint256)", [2n])),
       Status.Ok,
     );
   });
 
   it("fails with OrViolation when all children fail", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [3n])),
+      await evaluate(permission, call("function fn(uint256)", [3n])),
       Status.OrViolation,
     );
   });
@@ -57,9 +57,9 @@ describe("Operator - Or", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+      await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Ok,
     );
   });
@@ -74,8 +74,8 @@ describe("Operator - Or", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
-    assert.equal(await evaluate(scopeConfig, "0xaabbccdd"), Status.OrViolation);
+    const permission = await storePermission({ shape, rule });
+    assert.equal(await evaluate(permission, "0xaabbccdd"), Status.OrViolation);
   });
 
   it("does not fall through malformed calldata outside a variant", async () => {
@@ -83,9 +83,9 @@ describe("Operator - Or", () => {
     const b = capture();
     const shape = calldata(tuple(word({ as: a }), word({ as: b })));
     const rule = or(eq(a, w32(7)), eq(a, w32(8)));
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+      await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,
     );
   });

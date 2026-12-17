@@ -29,7 +29,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { core, storeScopeConfig, evaluate, evaluateResult } =
+const { core, storePermission, evaluate, evaluateResult } =
   await setup(connection);
 
 const FN_ONE = "function fn(uint256)";
@@ -42,7 +42,7 @@ const nextKey = (): Hex => w32(keySeq++);
 
 const oneWord = (key: Hex, options: WithinAllowanceOptions = {}) => {
   const amount = capture();
-  return storeScopeConfig({
+  return storePermission({
     shape: calldata(tuple(word({ as: amount }))),
     rule: withinAllowance(key, amount, options),
   });
@@ -109,7 +109,7 @@ describe("Operator - WithinAllowance", () => {
 
       const keyCap = capture();
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: keyCap }), word({ as: amount }))),
         rule: withinAllowance(keyCap, amount),
       });
@@ -133,7 +133,7 @@ describe("Operator - WithinAllowance", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 2n, 7n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: withinAllowance(key, 1n),
       });
@@ -162,11 +162,11 @@ describe("Operator - WithinAllowance", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 5n, 3n]);
 
-      const opaqueCfg = await storeScopeConfig({
+      const opaqueCfg = await storePermission({
         shape: buffer(),
         rule: withinAllowance(key, 1n),
       });
-      const typedCfg = await storeScopeConfig({
+      const typedCfg = await storePermission({
         shape: calldata(tuple(word())),
         rule: withinAllowance(key, 1n),
       });
@@ -191,7 +191,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([amountKey, 1000n, 20n]);
 
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }))),
         rule: and(
           withinAllowance(callKey, 1n),
@@ -224,7 +224,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 3n, 5n]);
 
       const xs = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word()))),
         rule: every(xs, withinAllowance(key, 1n)),
       });
@@ -320,7 +320,7 @@ describe("Operator - WithinAllowance", () => {
 
       const a = capture();
       const b = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: a }), word({ as: b }))),
         rule: and(withinAllowance(targetKey, a), withinAllowance(newKey, b)),
       });
@@ -630,7 +630,7 @@ describe("Operator - WithinAllowance", () => {
       // Captured params
       const token = capture();
       const amount = capture();
-      const captureCfg = await storeScopeConfig({
+      const captureCfg = await storePermission({
         shape: calldata(tuple(word({ as: token }), word({ as: amount }))),
         rule: withinAllowance(key, amount, {
           adapter: adapter.address,
@@ -663,7 +663,7 @@ describe("Operator - WithinAllowance", () => {
 
       const amount = capture();
       const adapter = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }), word({ as: adapter }))),
         rule: withinAllowance(key, amount, { adapter }),
       });
@@ -738,7 +738,7 @@ describe("Operator - WithinAllowance", () => {
 
       const keyBuf = capture();
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(buffer({ as: keyBuf }), word({ as: amount }))),
         rule: withinAllowance(keyBuf, amount),
       });
@@ -800,7 +800,7 @@ describe("Operator - WithinAllowance", () => {
       ] as const;
 
       for (const [label, rule] of cases) {
-        const cfg = await storeScopeConfig({ shape, rule });
+        const cfg = await storePermission({ shape, rule });
         assert.equal(
           await evaluate(cfg, call(FN_ONE, [100n])),
           Status.Malformed,
@@ -814,7 +814,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 1000n, 1n]);
 
       const raw = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(buffer({ as: raw }))),
         rule: withinAllowance(key, raw),
       });
@@ -876,7 +876,7 @@ describe("Operator - WithinAllowance", () => {
 
       const amount = capture();
       const flag = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }), word({ as: flag }))),
         rule: or(
           withinAllowance(key, amount, { adapter: doublePrice.address }),
@@ -899,7 +899,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const b = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: b }))),
           rule: and(withinAllowance(key, a), withinAllowance(key, b)),
         });
@@ -917,7 +917,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const b = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: b }))),
           rule: and(withinAllowance(key, a), withinAllowance(key, b)),
         });
@@ -935,7 +935,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const b = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: b }))),
           rule: and(withinAllowance(key1, a), withinAllowance(key2, b)),
         });
@@ -956,7 +956,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const b = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: b }))),
           rule: and(
             withinAllowance(key1, a),
@@ -980,7 +980,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: flag }))),
           rule: or(
             and(withinAllowance(key1, a), eq(flag, w32(1))),
@@ -1007,7 +1007,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: flag }))),
           rule: or(
             // Branch 1 consumes 800 on key, then fails on flag
@@ -1034,7 +1034,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: flag }))),
           rule: or(
             // Consumes +500 (to 900) on the incoming entry, then fails on flag
@@ -1061,7 +1061,7 @@ describe("Operator - WithinAllowance", () => {
 
         const a = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: a }), word({ as: flag }))),
           rule: or(
             and(withinAllowance(key1, a), eq(flag, w32(1))),
@@ -1082,7 +1082,7 @@ describe("Operator - WithinAllowance", () => {
 
         const xs = capture();
         const x = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
           rule: every(xs, withinAllowance(key, x)),
         });
@@ -1103,7 +1103,7 @@ describe("Operator - WithinAllowance", () => {
 
         const xs = capture();
         const x = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
           rule: every(xs, withinAllowance(key, x)),
         });
@@ -1121,7 +1121,7 @@ describe("Operator - WithinAllowance", () => {
         const x = capture();
         const shape = calldata(tuple(array({ as: xs }, word({ as: x }))));
 
-        const standalone = await storeScopeConfig({
+        const standalone = await storePermission({
           shape,
           rule: every(xs, withinAllowance(key, x)),
         });
@@ -1136,7 +1136,7 @@ describe("Operator - WithinAllowance", () => {
         const incoming: Consumption[] = [
           { allowanceKey: key, balance: 100n, consumed: 40n },
         ];
-        const fallback = await storeScopeConfig({
+        const fallback = await storePermission({
           shape,
           rule: or(
             every(xs, withinAllowance(key, x)),
@@ -1166,7 +1166,7 @@ describe("Operator - WithinAllowance", () => {
         const amt = capture();
         const flags = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(
             tuple(
               array({ as: amounts }, word({ as: amt })),
@@ -1202,7 +1202,7 @@ describe("Operator - WithinAllowance", () => {
         const amt = capture();
         const flags = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(
             tuple(
               array({ as: amounts }, word({ as: amt })),
@@ -1235,7 +1235,7 @@ describe("Operator - WithinAllowance", () => {
 
         const extra = capture();
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: extra }), word({ as: flag }))),
           rule: and(
             or(
@@ -1266,7 +1266,7 @@ describe("Operator - WithinAllowance", () => {
         await core.write.setAllowance([key2, 1000n, 2n]);
 
         const flag = capture();
-        const cfg = await storeScopeConfig({
+        const cfg = await storePermission({
           shape: calldata(tuple(word({ as: flag }))),
           rule: or(
             and(
@@ -1293,7 +1293,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 0x0100n, 4n]);
 
       const raw = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(buffer({ as: raw }))),
         rule: and(
           slice(raw, 1, 3, withinAllowance(key, raw)),
@@ -1321,7 +1321,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 1000n, 11n]);
 
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }))),
         rule: staticcall(
           target.address,
@@ -1349,7 +1349,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 500n, 12n]);
 
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }))),
         rule: staticcall(
           target.address,
@@ -1376,7 +1376,7 @@ describe("Operator - WithinAllowance", () => {
       await core.write.setAllowance([key, 1000n, 13n]);
 
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }))),
         rule: staticcall(
           target.address,
@@ -1411,7 +1411,7 @@ describe("Operator - WithinAllowance", () => {
       // The call echoes `found`, standing in for a registry lookup
       const amount = capture();
       const found = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }), word({ as: found }))),
         rule: staticcall(
           registry.address,
@@ -1440,7 +1440,7 @@ describe("Operator - WithinAllowance", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 14n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,

@@ -37,7 +37,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storeScopeConfig, evaluate, evaluateResult } =
+const { evaluator, core, storePermission, evaluate, evaluateResult } =
   await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
@@ -90,7 +90,7 @@ describe("Operator - Call", () => {
 
   describe("raw calldata (2 operands)", () => {
     it("sends literal calldata as-is and the child reads the return word", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -98,9 +98,9 @@ describe("Operator - Call", () => {
           eq(uint(ret(0)), 777n),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
-      const failConfig = await storeScopeConfig({
+      const failConfig = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -112,29 +112,29 @@ describe("Operator - Call", () => {
     });
 
     it("a no-argument call is a 4-byte calldata literal", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(target.address, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("forwards a captured Buffer as the calldata", async () => {
       const innerData = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: innerData }))),
         rule: staticcall(target.address, innerData, eq(uint(ret(0)), 123n)),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(FN_BYTES, [call("function echoUint(uint256)", [123n])]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(FN_BYTES, [call("function echoUint(uint256)", [124n])]),
         ),
         Status.NotEqual,
@@ -142,7 +142,7 @@ describe("Operator - Call", () => {
     });
 
     it("empty calldata reaches the fallback", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           fallbackTarget.address,
@@ -150,13 +150,13 @@ describe("Operator - Call", () => {
           eq(uint(ret(0)), 0xfa11bac0n),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("an uncaptured calldata operand is Malformed", async () => {
       const live = capture();
       const dead = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: dead }))),
@@ -164,7 +164,7 @@ describe("Operator - Call", () => {
         rule: staticcall(target.address, dead, eq(uint(ret(0)), 42n)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [1n])),
+        await evaluate(permission, call(FN_UINT, [1n])),
         Status.Malformed,
       );
     });
@@ -173,7 +173,7 @@ describe("Operator - Call", () => {
   describe("encoded arguments (selector + args)", () => {
     it("a Uint argument is one static word", async () => {
       const x = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -183,13 +183,13 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [999n])),
+        await evaluate(permission, call(FN_UINT, [999n])),
         Status.Ok,
       );
     });
 
     it("a short Uint literal is zero-extended into its word", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -198,11 +198,11 @@ describe("Operator - Call", () => {
           eq(uint(ret(0)), 255n),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("an Int argument is sign-extended into its word", async () => {
-      const shortNeg = await storeScopeConfig({
+      const shortNeg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -214,7 +214,7 @@ describe("Operator - Call", () => {
       assert.equal(await evaluate(shortNeg, "0x"), Status.Ok);
 
       const x = capture();
-      const fullNeg = await storeScopeConfig({
+      const fullNeg = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -232,7 +232,7 @@ describe("Operator - Call", () => {
 
     it("a Raw argument is a dynamic bytes, with offset, length and padding", async () => {
       const payload = "0xdeadbeef01" as Hex;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -241,11 +241,11 @@ describe("Operator - Call", () => {
           and(eq(ret(0), keccak256(payload)), eq(uint(ret(1)), 5n)),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("an empty Raw argument encodes as empty bytes", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -254,14 +254,14 @@ describe("Operator - Call", () => {
           and(eq(ret(0), keccak256("0x")), eq(uint(ret(1)), 0n)),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("a Raw argument of 32 and of 33 bytes pads to the next word", async () => {
       const b32 = `0x${"ab".repeat(32)}` as Hex;
       const b33 = `0x${"cd".repeat(33)}` as Hex;
 
-      const cfg32 = await storeScopeConfig({
+      const cfg32 = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -272,7 +272,7 @@ describe("Operator - Call", () => {
       });
       assert.equal(await evaluate(cfg32, "0x"), Status.Ok);
 
-      const cfg33 = await storeScopeConfig({
+      const cfg33 = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -289,7 +289,7 @@ describe("Operator - Call", () => {
       const b = capture();
       const first = "0x112233" as Hex;
       const second = `0x${"44".repeat(33)}` as Hex;
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: a }), buffer({ as: b }))),
         rule: staticcall(
           target.address,
@@ -304,7 +304,7 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_TWO_BYTES, [first, second])),
+        await evaluate(permission, call(FN_TWO_BYTES, [first, second])),
         Status.Ok,
       );
     });
@@ -314,7 +314,7 @@ describe("Operator - Call", () => {
       const b2 = `0x${"77".repeat(40)}` as Hex;
       const addr: Address = "0x000000000000000000000000000000000000beef";
 
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -329,7 +329,7 @@ describe("Operator - Call", () => {
           ),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("the calldata sent is byte-identical to the canonical ABI encoding", async () => {
@@ -359,7 +359,7 @@ describe("Operator - Call", () => {
 
       for (const [signature, args, values] of cases) {
         const expected = call(signature, values);
-        const scopeConfig = await storeScopeConfig({
+        const permission = await storePermission({
           shape: buffer(),
           rule: staticcall(
             hasher.address,
@@ -372,7 +372,7 @@ describe("Operator - Call", () => {
           ),
         });
         assert.equal(
-          await evaluate(scopeConfig, "0x"),
+          await evaluate(permission, "0x"),
           Status.Ok,
           `${signature} with ${JSON.stringify(values, (_, v) =>
             typeof v === "bigint" ? v.toString() : v,
@@ -384,7 +384,7 @@ describe("Operator - Call", () => {
     it("a Raw Word capture is sent as 32 bytes of dynamic data, not as a static word", async () => {
       const w = capture();
       const expected = w32(0x123456);
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: w }))),
         rule: staticcall(
           target.address,
@@ -394,7 +394,7 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [0x123456n])),
+        await evaluate(permission, call(FN_UINT, [0x123456n])),
         Status.Ok,
       );
     });
@@ -404,7 +404,7 @@ describe("Operator - Call", () => {
       const dest: Address = "0x000000000000000000000000000000000000cafe";
       const cap = capture();
 
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: cap }))),
         rule: staticcall(
           target.address,
@@ -420,14 +420,14 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [11n]), {
+        await evaluate(permission, call(FN_UINT, [11n]), {
           to: dest,
           value: 555n,
         }),
         Status.Ok,
       );
       // Confirm From matched avatar and To matched dest explicitly
-      const verifyExact = await storeScopeConfig({
+      const verifyExact = await storePermission({
         shape: calldata(tuple(word({ as: cap }))),
         rule: staticcall(
           target.address,
@@ -450,7 +450,7 @@ describe("Operator - Call", () => {
 
     it("a sliced capture is a narrowed argument", async () => {
       const buf = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(
           buf,
@@ -465,7 +465,7 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_BYTES, ["0x1122beef3344"])),
+        await evaluate(permission, call(FN_BYTES, ["0x1122beef3344"])),
         Status.Ok,
       );
     });
@@ -474,7 +474,7 @@ describe("Operator - Call", () => {
       const buf = capture();
       const shape = calldata(tuple(buffer({ as: buf })));
 
-      const uintCfg = await storeScopeConfig({
+      const uintCfg = await storePermission({
         shape,
         rule: staticcall(
           target.address,
@@ -492,7 +492,7 @@ describe("Operator - Call", () => {
         Status.Malformed,
       );
 
-      const intCfg = await storeScopeConfig({
+      const intCfg = await storePermission({
         shape,
         rule: staticcall(
           target.address,
@@ -514,7 +514,7 @@ describe("Operator - Call", () => {
     it("an uncaptured argument is Malformed", async () => {
       const live = capture();
       const dead = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
@@ -527,7 +527,7 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [1n])),
+        await evaluate(permission, call(FN_UINT, [1n])),
         Status.Malformed,
       );
     });
@@ -536,7 +536,7 @@ describe("Operator - Call", () => {
   describe("selector", () => {
     it("a 4-byte selector sliced from calldata", async () => {
       const packed = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: packed }))),
         rule: slice(
           packed,
@@ -552,14 +552,14 @@ describe("Operator - Call", () => {
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(FN_BYTES, [concat([SEL_ECHO_UINT, "0x1122"])]),
         ),
         Status.Ok,
       );
       // A selector the target does not have
       assert.equal(
-        await evaluate(scopeConfig, call(FN_BYTES, ["0xdeadbeef1122"])),
+        await evaluate(permission, call(FN_BYTES, ["0xdeadbeef1122"])),
         Status.CallReverted,
       );
     });
@@ -571,7 +571,7 @@ describe("Operator - Call", () => {
         concat([SEL_ECHO_UINT, "0x00"]),
       ];
       for (const selector of selectors) {
-        const scopeConfig = await storeScopeConfig({
+        const permission = await storePermission({
           shape: buffer(),
           rule: staticcall(
             target.address,
@@ -580,13 +580,13 @@ describe("Operator - Call", () => {
             eq(uint(ret(0)), 999n),
           ),
         });
-        assert.equal(await evaluate(scopeConfig, "0x"), Status.Malformed);
+        assert.equal(await evaluate(permission, "0x"), Status.Malformed);
       }
     });
 
     it("Malformed when a captured selector is not exactly 4 bytes", async () => {
       const selector = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: selector }))),
         rule: staticcall(
           target.address,
@@ -596,7 +596,7 @@ describe("Operator - Call", () => {
         ),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_BYTES, [SEL_ECHO_UINT])),
+        await evaluate(permission, call(FN_BYTES, [SEL_ECHO_UINT])),
         Status.Ok,
       );
       for (const bytes of [
@@ -605,14 +605,14 @@ describe("Operator - Call", () => {
         concat([SEL_ECHO_UINT, "0x00"]),
       ]) {
         assert.equal(
-          await evaluate(scopeConfig, call(FN_BYTES, [bytes])),
+          await evaluate(permission, call(FN_BYTES, [bytes])),
           Status.Malformed,
         );
       }
     });
 
     it("Malformed when the selector is a 32-byte word (To)", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -621,34 +621,34 @@ describe("Operator - Call", () => {
           eq(uint(ret(0)), 999n),
         ),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Malformed);
+      assert.equal(await evaluate(permission, "0x"), Status.Malformed);
     });
   });
 
   describe("target", () => {
     it("a 20-byte Uint literal", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(target.address, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
-      assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+      assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
     it("a captured address word", async () => {
       const addr = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: addr }))),
         rule: staticcall(addr, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_ADDR, [target.address])),
+        await evaluate(permission, call(FN_ADDR, [target.address])),
         Status.Ok,
       );
     });
 
     it("Malformed when a captured word has dirty upper bytes (never its low 20 bytes)", async () => {
       const addr = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(word({ as: addr }))),
         rule: staticcall(addr, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
@@ -656,19 +656,19 @@ describe("Operator - Call", () => {
       for (const prefix of [1n, 0xdeadbeefn]) {
         const dirty = (prefix << 160n) | BigInt(target.address);
         assert.equal(
-          await evaluate(scopeConfig, call(FN_UINT, [dirty])),
+          await evaluate(permission, call(FN_UINT, [dirty])),
           Status.Malformed,
         );
       }
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [BigInt(target.address)])),
+        await evaluate(permission, call(FN_UINT, [BigInt(target.address)])),
         Status.Ok,
       );
     });
 
     it("a 20-byte address sliced from a packed buffer", async () => {
       const packed = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: calldata(tuple(buffer({ as: packed }))),
         rule: slice(
           packed,
@@ -679,7 +679,7 @@ describe("Operator - Call", () => {
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(FN_BYTES, [concat(["0x11223344", target.address, "0x5566"])]),
         ),
         Status.Ok,
@@ -687,29 +687,29 @@ describe("Operator - Call", () => {
     });
 
     it("To: calls the destination of the transaction", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(to, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
       assert.equal(
-        await evaluate(scopeConfig, "0x", { to: target.address }),
+        await evaluate(permission, "0x", { to: target.address }),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, "0x", { to: fallbackTarget.address }),
+        await evaluate(permission, "0x", { to: fallbackTarget.address }),
         Status.NotEqual,
       );
     });
 
     it("From: calls the avatar", async () => {
       const originalAvatar = await core.read.avatar();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(),
         rule: staticcall(from, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
       try {
         await core.write.setAvatar([target.address]);
-        assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+        assert.equal(await evaluate(permission, "0x"), Status.Ok);
       } finally {
         await core.write.setAvatar([originalAvatar]);
       }
@@ -724,18 +724,18 @@ describe("Operator - Call", () => {
         ["0x", Status.Malformed],
       ];
       for (const [literal, expected] of targets) {
-        const scopeConfig = await storeScopeConfig({
+        const permission = await storePermission({
           shape: buffer(),
           rule: staticcall(uint(literal), SEL_CONSTANT, eq(uint(ret(0)), 42n)),
         });
-        assert.equal(await evaluate(scopeConfig, "0x"), expected);
+        assert.equal(await evaluate(permission, "0x"), expected);
       }
     });
 
     it("an uncaptured target is Malformed", async () => {
       const live = capture();
       const dead = capture();
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
@@ -743,7 +743,7 @@ describe("Operator - Call", () => {
         rule: staticcall(dead, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(FN_UINT, [1n])),
+        await evaluate(permission, call(FN_UINT, [1n])),
         Status.Malformed,
       );
     });
@@ -752,13 +752,13 @@ describe("Operator - Call", () => {
   describe("call failures", () => {
     it("CallNotAContract for an EOA and for the zero address", async () => {
       const eoa: Address = "0x000000000000000000000000000000000000dead";
-      const eoaCfg = await storeScopeConfig({
+      const eoaCfg = await storePermission({
         shape: buffer(),
         rule: staticcall(eoa, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
       assert.equal(await evaluate(eoaCfg, "0x"), Status.CallNotAContract);
 
-      const zeroCfg = await storeScopeConfig({
+      const zeroCfg = await storePermission({
         shape: buffer(),
         rule: staticcall(zeroAddress, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
       });
@@ -768,7 +768,7 @@ describe("Operator - Call", () => {
     it("CallNotAContract for a precompile", async () => {
       const identityPrecompile: Address =
         "0x0000000000000000000000000000000000000004";
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(identityPrecompile, w32(1), eq(uint(ret(0)), 1n)),
       });
@@ -776,7 +776,7 @@ describe("Operator - Call", () => {
     });
 
     it("CallReverted when the function reverts", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -788,7 +788,7 @@ describe("Operator - Call", () => {
     });
 
     it("CallReverted when the selector is unknown and there is no fallback", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(target.address, "0x12345678", eq(uint(ret(0)), 0n)),
       });
@@ -796,7 +796,7 @@ describe("Operator - Call", () => {
     });
 
     it("CallReverted when the function writes state", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -809,7 +809,7 @@ describe("Operator - Call", () => {
     });
 
     it("CallInvalidResult when nothing is returned", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -822,7 +822,7 @@ describe("Operator - Call", () => {
     });
 
     it("CallInvalidResult when the return is not whole words (31 and 33 bytes)", async () => {
-      const cfg31 = await storeScopeConfig({
+      const cfg31 = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -833,7 +833,7 @@ describe("Operator - Call", () => {
       });
       assert.equal(await evaluate(cfg31, "0x"), Status.CallInvalidResult);
 
-      const cfg33 = await storeScopeConfig({
+      const cfg33 = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -850,7 +850,7 @@ describe("Operator - Call", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 0n, 1n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -860,7 +860,7 @@ describe("Operator - Call", () => {
       });
       assert.equal(await evaluate(cfg, "0x"), Status.CallReverted);
 
-      const invalidCfg = await storeScopeConfig({
+      const invalidCfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -873,7 +873,7 @@ describe("Operator - Call", () => {
     });
 
     it("a failing Call inside an Or lets the next branch pass", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: or(
           staticcall(target.address, SEL_ALWAYS_REVERTS, eq(uint(ret(0)), 0n)),
@@ -886,7 +886,7 @@ describe("Operator - Call", () => {
 
   describe("return data", () => {
     it("one word", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -899,7 +899,7 @@ describe("Operator - Call", () => {
     });
 
     it("several words, each read by its index", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -918,7 +918,7 @@ describe("Operator - Call", () => {
     it("a dynamic return is read as its offset, length and data words", async () => {
       const payload = "0xdeadbeef" as Hex;
       const paddedPayload = `0xdeadbeef${"00".repeat(28)}` as Hex;
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -936,7 +936,7 @@ describe("Operator - Call", () => {
 
     it("a bool return compares against 0 and 1", async () => {
       const x = capture();
-      const expectTrue = await storeScopeConfig({
+      const expectTrue = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -951,7 +951,7 @@ describe("Operator - Call", () => {
         Status.NotEqual,
       );
 
-      const expectFalse = await storeScopeConfig({
+      const expectFalse = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -968,7 +968,7 @@ describe("Operator - Call", () => {
     });
 
     it("reads word 255 from a 256-word return", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -983,7 +983,7 @@ describe("Operator - Call", () => {
 
   describe("scope", () => {
     it("two Calls in an And each read their own return", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: and(
           staticcall(
@@ -1006,7 +1006,7 @@ describe("Operator - Call", () => {
     it("nested: the inner Call's operands read the outer return (both target and argument)", async () => {
       await target.write.setLookup([7n, target2.address, 555n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1024,7 +1024,7 @@ describe("Operator - Call", () => {
     });
 
     it("nested: the inner child reads the inner return, not the outer", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1043,7 +1043,7 @@ describe("Operator - Call", () => {
 
     it("nested: an index only the outer return has is Malformed in the inner child", async () => {
       // Control: word 2 of the outer return is readable in the outer child
-      const outerOnly = await storeScopeConfig({
+      const outerOnly = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1055,7 +1055,7 @@ describe("Operator - Call", () => {
       assert.equal(await evaluate(outerOnly, "0x"), Status.Ok);
 
       // The inner Call returns one word, which replaces the outer three
-      const nested = await storeScopeConfig({
+      const nested = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1073,7 +1073,7 @@ describe("Operator - Call", () => {
     });
 
     it("nested: after the inner Call, a sibling reads the outer return again", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1095,7 +1095,7 @@ describe("Operator - Call", () => {
     });
 
     it("nested: a failing inner Call inside an Or leaves the outer return intact", async () => {
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1116,7 +1116,7 @@ describe("Operator - Call", () => {
 
     it("the child still reads calldata captures", async () => {
       const x = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
@@ -1133,7 +1133,7 @@ describe("Operator - Call", () => {
 
     it("a Slice inside the child is undone once the Call returns", async () => {
       const buf = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           staticcall(
@@ -1152,7 +1152,7 @@ describe("Operator - Call", () => {
 
     it("a Call under a Slice sends the narrowed capture", async () => {
       const buf = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(
@@ -1180,7 +1180,7 @@ describe("Operator - Call", () => {
     it("Every over a Call: one call per element, with the element as argument", async () => {
       const xs = capture();
       const x = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: every(
           xs,
@@ -1204,7 +1204,7 @@ describe("Operator - Call", () => {
     it("Call over an Every: one call, each element compared to its return", async () => {
       const xs = capture();
       const x = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: staticcall(
           target.address,
@@ -1226,7 +1226,7 @@ describe("Operator - Call", () => {
       const burns = capture();
       const burn = capture();
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(
           tuple(
             array({ as: xs }, word({ as: x })),
@@ -1298,7 +1298,7 @@ describe("Operator - Call", () => {
     it("a failing call on one element does not end Some", async () => {
       const targets = capture();
       const t = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(array({ as: targets }, word({ as: t })))),
         rule: some(targets, staticcall(t, SEL_CONSTANT, eq(uint(ret(0)), 42n))),
       });
@@ -1321,7 +1321,7 @@ describe("Operator - Call", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 5n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -1342,7 +1342,7 @@ describe("Operator - Call", () => {
       await core.write.setAllowance([key, 100n, 7n]);
 
       const amount = capture();
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: calldata(tuple(word({ as: amount }))),
         rule: and(
           withinAllowance(key, 60n),
@@ -1374,7 +1374,7 @@ describe("Operator - Call", () => {
 
       const incoming = [{ allowanceKey: key1, balance: 500n, consumed: 100n }];
       // Failing Call inside Or; second branch passes and preserves incoming list
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: or(
           staticcall(
@@ -1394,7 +1394,7 @@ describe("Operator - Call", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 100n, 3n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: or(
           staticcall(
@@ -1418,7 +1418,7 @@ describe("Operator - Call", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 100n, 4n]);
 
-      const cfg = await storeScopeConfig({
+      const cfg = await storePermission({
         shape: buffer(),
         rule: or(
           and(

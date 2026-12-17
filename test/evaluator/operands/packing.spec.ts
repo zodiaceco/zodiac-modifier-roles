@@ -28,7 +28,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storeBuffer, storeScopeConfig, evaluate } =
+const { evaluator, core, storeBuffer, storePermission, evaluate } =
   await setup(connection);
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
@@ -71,7 +71,7 @@ describe("Operands - packed form", () => {
       { as: root },
       tuple(word({ as: recipient }), word({ as: amount })),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         eq(len(root), 4 + 64),
@@ -88,14 +88,14 @@ describe("Operands - packed form", () => {
     });
     const fn = "function fn(address,uint256)";
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, 250n]), {
+      await evaluate(permission, call(fn, [currentAvatar, 250n]), {
         to: dest,
         value: 250n,
       }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, 250n]), {
+      await evaluate(permission, call(fn, [currentAvatar, 250n]), {
         to: dest,
         value: 249n,
       }),
@@ -105,16 +105,16 @@ describe("Operands - packed form", () => {
 
   it("an empty literal survives packing (eq against an empty buffer)", async () => {
     const payload = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(buffer({ as: payload }))),
       rule: eq(payload, "0x"),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(bytes)", ["0x"])),
+      await evaluate(permission, call("function fn(bytes)", ["0x"])),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(bytes)", ["0x00"])),
+      await evaluate(permission, call("function fn(bytes)", ["0x00"])),
       Status.NotEqual,
     );
   });
@@ -123,7 +123,7 @@ describe("Operands - packed form", () => {
     const payload = capture();
     const shape = calldata(tuple(buffer({ as: payload })));
 
-    const oneByte = await storeScopeConfig({
+    const oneByte = await storePermission({
       shape,
       rule: eq(payload, "0xab"),
     });
@@ -134,17 +134,17 @@ describe("Operands - packed form", () => {
 
     // >255 bytes exercises both bytes of the 16-bit literal length field
     const longLiteral = `0x${"cd".repeat(300)}` as Hex;
-    const longScope = await storeScopeConfig({
+    const longPermission = await storePermission({
       shape,
       rule: eq(payload, longLiteral),
     });
     assert.equal(
-      await evaluate(longScope, call("function fn(bytes)", [longLiteral])),
+      await evaluate(longPermission, call("function fn(bytes)", [longLiteral])),
       Status.Ok,
     );
     assert.equal(
       await evaluate(
-        longScope,
+        longPermission,
         call("function fn(bytes)", [`0x${"cd".repeat(299)}ce`]),
       ),
       Status.NotEqual,
@@ -162,16 +162,16 @@ describe("Operands - packed form", () => {
     const payload = capture();
     const longLiteral = `0x${"aa".repeat(300)}` as Hex;
     // Long literal is operands[0], capture is operands[1]
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(buffer({ as: payload }))),
       rule: eq(longLiteral, payload),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(bytes)", [longLiteral])),
+      await evaluate(permission, call("function fn(bytes)", [longLiteral])),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(bytes)", ["0xaa"])),
+      await evaluate(permission, call("function fn(bytes)", ["0xaa"])),
       Status.NotEqual,
     );
   });
@@ -184,7 +184,7 @@ describe("Operands - packed form", () => {
     const shape = calldata(
       tuple(buffer({ as: first }), word({ as: second }), buffer({ as: third })),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         eq(first, longLiteral),
@@ -194,11 +194,11 @@ describe("Operands - packed form", () => {
     });
     const fn = "function fn(bytes,uint256,bytes)";
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [longLiteral, 51n, "0xdeadbeef"])),
+      await evaluate(permission, call(fn, [longLiteral, 51n, "0xdeadbeef"])),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [longLiteral, 51n, "0xdeadbeee"])),
+      await evaluate(permission, call(fn, [longLiteral, 51n, "0xdeadbeee"])),
       Status.NotEqual,
     );
   });
@@ -209,7 +209,7 @@ describe("Operands - packed form", () => {
     const ys = capture();
     const y = capture();
 
-    const oneArr = await storeScopeConfig({
+    const oneArr = await storePermission({
       shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
       rule: some(xs, eq(x, w32(5))),
     });
@@ -218,7 +218,7 @@ describe("Operands - packed form", () => {
       Status.Ok,
     );
 
-    const twoArrs = await storeScopeConfig({
+    const twoArrs = await storePermission({
       shape: calldata(
         tuple(
           array({ as: xs }, word({ as: x })),
@@ -313,7 +313,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         slice(payload, 2, eq(payload, "0xdeadbeef")),
@@ -323,15 +323,15 @@ describe("Operands - packed form", () => {
     });
     const fn = "function fn(bytes,uint256,uint256,uint256)";
     assert.equal(
-      await evaluate(scopeConfig, call(fn, ["0x1122deadbeef", 2n, 4n, 99n])),
+      await evaluate(permission, call(fn, ["0x1122deadbeef", 2n, 4n, 99n])),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, ["0x1122deadbeef", 2n, 4n, 100n])),
+      await evaluate(permission, call(fn, ["0x1122deadbeef", 2n, 4n, 100n])),
       Status.NotEqual,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, ["0x1122deadbeef", 3n, 5n, 99n])),
+      await evaluate(permission, call(fn, ["0x1122deadbeef", 3n, 5n, 99n])),
       Status.NotEqual,
     );
   });
@@ -344,7 +344,7 @@ describe("Operands - packed form", () => {
     const shape = calldata(
       tuple(buffer({ as: rawAddr }), buffer({ as: signedBuf })),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         eq(uint(rawAddr), uint(from)),
@@ -373,14 +373,14 @@ describe("Operands - packed form", () => {
     });
     const fn = "function fn(bytes,bytes)";
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, "0xffff"]), {
+      await evaluate(permission, call(fn, [currentAvatar, "0xffff"]), {
         to: dest,
         value: 1n,
       }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, "0x01"]), {
+      await evaluate(permission, call(fn, [currentAvatar, "0x01"]), {
         to: dest,
         value: 1n,
       }),
@@ -390,7 +390,7 @@ describe("Operands - packed form", () => {
 
   it("a ReturnData operand keeps its word index, and operands after it are read at the right offset", async () => {
     const x = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word({ as: x }))),
       rule: staticcall(
         callTarget.address,
@@ -400,11 +400,11 @@ describe("Operands - packed form", () => {
       ),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [30n])),
+      await evaluate(permission, call("function fn(uint256)", [30n])),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [20n])),
+      await evaluate(permission, call("function fn(uint256)", [20n])),
       Status.NotEqual,
     );
   });
@@ -415,20 +415,20 @@ describe("Operands - packed form", () => {
     const a = capture();
     const b = capture();
     const c = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word({ as: a }), word({ as: b }), word({ as: c }))),
       rule: and(eq(from, a), eq(to, b), eq(value, c)),
     });
     const fn = "function fn(address,address,uint256)";
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, dest, 123n]), {
+      await evaluate(permission, call(fn, [currentAvatar, dest, 123n]), {
         to: dest,
         value: 123n,
       }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [currentAvatar, dest, 124n]), {
+      await evaluate(permission, call(fn, [currentAvatar, dest, 124n]), {
         to: dest,
         value: 123n,
       }),
@@ -439,7 +439,7 @@ describe("Operands - packed form", () => {
   it("Call with 2 and with 3+ operands evaluates as written, and rules after it are read at the right offset", async () => {
     const x = capture();
     const tailWord = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word({ as: x }), word({ as: tailWord }))),
       rule: and(
         staticcall(callTarget.address, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
@@ -453,9 +453,9 @@ describe("Operands - packed form", () => {
       ),
     });
     const fn = "function fn(uint256,uint256)";
-    assert.equal(await evaluate(scopeConfig, call(fn, [7n, 99n])), Status.Ok);
+    assert.equal(await evaluate(permission, call(fn, [7n, 99n])), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [7n, 100n])),
+      await evaluate(permission, call(fn, [7n, 100n])),
       Status.NotEqual,
     );
   });
@@ -752,7 +752,7 @@ describe("Operands - packed form", () => {
     const outerWord = capture();
     const arr = capture();
     const elemBuf = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(
         tuple(
           tuple(
@@ -772,7 +772,7 @@ describe("Operands - packed form", () => {
       "function fn(((uint256,uint256,bytes),uint256),(uint256,bytes)[])";
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [
           [[11n, 0n, "0x1234"], 22n],
           [
@@ -785,7 +785,7 @@ describe("Operands - packed form", () => {
     );
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [[[11n, 0n, "0x1234"], 23n], [[2n, "0xbeef"]]]),
       ),
       Status.NotEqual,
@@ -817,7 +817,7 @@ describe("Operands - packed form", () => {
 
   it("skips querying avatar() when HAS_FROM is unset in the header", async () => {
     const a = capture();
-    const withoutFrom = await storeScopeConfig({
+    const withoutFrom = await storePermission({
       shape: calldata(tuple(word({ as: a }))),
       rule: eq(a, w32(7)),
     });
@@ -835,7 +835,7 @@ describe("Operands - packed form", () => {
     );
     assert.equal(status, Status.Ok);
 
-    const withFrom = await storeScopeConfig({
+    const withFrom = await storePermission({
       shape: calldata(tuple(word({ as: a }))),
       rule: eq(a, from),
     });
@@ -858,14 +858,14 @@ describe("Operands - packed form", () => {
     // 300 words: the last one is shape 301, beyond one byte
     const last = capture();
     const words = Array.from({ length: 299 }, () => word());
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word(), ...words.slice(1), word({ as: last }))),
       rule: eq(last, w32(7)),
     });
     const args = (tail: bigint) =>
       `0x00000000${"00".repeat(32 * 299)}${w32(tail).slice(2)}` as Hex;
-    assert.equal(await evaluate(scopeConfig, args(7n)), Status.Ok);
-    assert.equal(await evaluate(scopeConfig, args(8n)), Status.NotEqual);
+    assert.equal(await evaluate(permission, args(7n)), Status.Ok);
+    assert.equal(await evaluate(permission, args(8n)), Status.NotEqual);
   });
 
   it("WithinRatio with 4, 6, and 10 operands evaluates as written, and rules after it are read at the right offset", async () => {
@@ -884,7 +884,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         withinRatio(a, b, { minBps: 9000, maxBps: 11000 }),
@@ -910,7 +910,7 @@ describe("Operands - packed form", () => {
     // a = 1000 (6 dec), b = 1000 (100% of a), c = 1000e12 (100% unpriced, 200% with rel price 2e18)
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n, 1000n * 10n ** 12n, 99n]),
       ),
       Status.Ok,
@@ -918,7 +918,7 @@ describe("Operands - packed form", () => {
     // Trailing rule fails -> proves offset after 4, 6, and 10 operand WithinRatio rules is right
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n, 1000n * 10n ** 12n, 100n]),
       ),
       Status.NotEqual,
@@ -926,7 +926,7 @@ describe("Operands - packed form", () => {
     // 10-operand rule fails when rel exceeds maxBps
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n, 1100n * 10n ** 12n, 99n]),
       ),
       Status.RatioAboveMax,
@@ -956,7 +956,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: and(
         withinAllowance(key2, a),
@@ -975,7 +975,7 @@ describe("Operands - packed form", () => {
     // a = 1000 (<= 1000), b = 1000e18 (-> 1000e6), c = 1000e18 * 2 (-> 2000e6)
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n * 10n ** 18n, 1000n * 10n ** 18n, 77n]),
       ),
       Status.Ok,
@@ -983,7 +983,7 @@ describe("Operands - packed form", () => {
     // Trailing rule fails -> proves offsets after 2, 4, and 6 operand WithinAllowance rules are right
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n * 10n ** 18n, 1000n * 10n ** 18n, 78n]),
       ),
       Status.NotEqual,
@@ -991,7 +991,7 @@ describe("Operands - packed form", () => {
     // 6-operand rule fails when priced amount exceeds allowance
     assert.equal(
       await evaluate(
-        scopeConfig,
+        permission,
         call(fn, [1000n, 1000n * 10n ** 18n, 1001n * 10n ** 18n, 77n]),
       ),
       Status.AllowanceExceeded,

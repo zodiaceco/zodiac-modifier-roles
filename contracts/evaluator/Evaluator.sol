@@ -41,14 +41,14 @@ import {Condition} from "./ExternalTypes.sol";
 contract Evaluator is IEvaluator {
     /// @inheritdoc IEvaluator
     function evaluate(
-        uint256 scopeConfig,
+        uint256 permission,
         address to,
         uint256 value,
         bytes calldata data,
         Operation,
         Consumption[] calldata consumptions
     ) external view override returns (uint8, Consumption[] memory) {
-        bytes memory buffer = _extcodecopy(address(uint160(scopeConfig)));
+        bytes memory buffer = _extcodecopy(address(uint160(permission)));
 
         /*
          *  Empty buffer means unrestricted condition.

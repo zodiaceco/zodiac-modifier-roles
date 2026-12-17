@@ -630,7 +630,7 @@ describe("Core / Evaluator split", () => {
   });
 
   describe("Core invariants independent of Evaluator", () => {
-    it("enforces scopeConfig lookup, ExecutionOptions, and short calldata even with always-allow Evaluator", async () => {
+    it("enforces permission lookup, ExecutionOptions, and short calldata even with always-allow Evaluator", async () => {
       const { roles, owner, member, avatar, testContractAddress, roleKey } =
         await loadFixture(setup);
 

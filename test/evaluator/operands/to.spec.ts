@@ -8,7 +8,7 @@ import { eq, every, from, slice, to, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { core, storeScopeConfig, evaluate } = await setup(connection);
+const { core, storePermission, evaluate } = await setup(connection);
 
 const DEST_A: Address = "0x0000000000000000000000000000000000001111";
 const DEST_B: Address = "0x0000000000000000000000000000000000002222";
@@ -23,50 +23,50 @@ describe("Operands - To", () => {
   const fn = "function fn(address)";
 
   it("eq(capture, to) passes when the word is the destination", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(addr, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_A]), { to: DEST_A }),
+      await evaluate(permission, call(fn, [DEST_A]), { to: DEST_A }),
       Status.Ok,
     );
   });
 
   it("eq(capture, to) fails as NotEqual for another address", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(addr, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_B]), { to: DEST_A }),
+      await evaluate(permission, call(fn, [DEST_B]), { to: DEST_A }),
       Status.NotEqual,
     );
   });
 
   it("eq(to, capture) with to on the left", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(to, addr),
     });
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_A]), { to: DEST_A }),
+      await evaluate(permission, call(fn, [DEST_A]), { to: DEST_A }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_B]), { to: DEST_A }),
+      await evaluate(permission, call(fn, [DEST_B]), { to: DEST_A }),
       Status.NotEqual,
     );
   });
 
   it("fails as NotEqual when the upper 12 bytes of the word are dirty", async () => {
     const dirty = (1n << 160n) | BigInt(DEST_A);
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(addr, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [dirty]), {
+      await evaluate(permission, call("function fn(uint256)", [dirty]), {
         to: DEST_A,
       }),
       Status.NotEqual,
@@ -77,26 +77,26 @@ describe("Operands - To", () => {
     const rawBuf = capture();
     const shape = calldata(tuple(buffer({ as: rawBuf })));
 
-    const rawScope = await storeScopeConfig({
+    const rawPermission = await storePermission({
       shape,
       rule: slice(rawBuf, 4, 24, eq(rawBuf, to)),
     });
     assert.equal(
       await evaluate(
-        rawScope,
+        rawPermission,
         call("function fn(bytes)", [concat(["0x11223344", DEST_A, "0x5566"])]),
         { to: DEST_A },
       ),
       Status.NotEqual,
     );
 
-    const uintScope = await storeScopeConfig({
+    const uintPermission = await storePermission({
       shape,
       rule: slice(rawBuf, 4, 24, eq(uint(rawBuf), uint(to))),
     });
     assert.equal(
       await evaluate(
-        uintScope,
+        uintPermission,
         call("function fn(bytes)", [concat(["0x11223344", DEST_A, "0x5566"])]),
         { to: DEST_A },
       ),
@@ -104,7 +104,7 @@ describe("Operands - To", () => {
     );
     assert.equal(
       await evaluate(
-        uintScope,
+        uintPermission,
         call("function fn(bytes)", [concat(["0x11223344", DEST_B, "0x5566"])]),
         { to: DEST_A },
       ),
@@ -114,50 +114,50 @@ describe("Operands - To", () => {
 
   it("eq(to, from) compares the destination with the avatar", async () => {
     const currentAvatar = await core.read.avatar();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(),
       rule: eq(to, from),
     });
     assert.equal(
-      await evaluate(scopeConfig, "0x", { to: currentAvatar }),
+      await evaluate(permission, "0x", { to: currentAvatar }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, "0x", { to: DEST_A }),
+      await evaluate(permission, "0x", { to: DEST_A }),
       Status.NotEqual,
     );
   });
 
   it("handles zeroAddress as the destination", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(addr, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [zeroAddress]), { to: zeroAddress }),
+      await evaluate(permission, call(fn, [zeroAddress]), { to: zeroAddress }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_A]), { to: zeroAddress }),
+      await evaluate(permission, call(fn, [DEST_A]), { to: zeroAddress }),
       Status.NotEqual,
     );
   });
 
-  it("follows the destination of each evaluation under one scopeConfig", async () => {
-    const scopeConfig = await storeScopeConfig({
+  it("follows the destination of each evaluation under one permission", async () => {
+    const permission = await storePermission({
       shape: singleAddr,
       rule: eq(addr, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_A]), { to: DEST_A }),
+      await evaluate(permission, call(fn, [DEST_A]), { to: DEST_A }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_B]), { to: DEST_B }),
+      await evaluate(permission, call(fn, [DEST_B]), { to: DEST_B }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(fn, [DEST_A]), { to: DEST_B }),
+      await evaluate(permission, call(fn, [DEST_A]), { to: DEST_B }),
       Status.NotEqual,
     );
   });
@@ -165,25 +165,25 @@ describe("Operands - To", () => {
   it("is the same on every iteration of Every", async () => {
     const addrs = capture();
     const item = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(array({ as: addrs }, word({ as: item })))),
       rule: every(addrs, eq(item, to)),
     });
     const arrFn = "function fn(address[])";
     assert.equal(
-      await evaluate(scopeConfig, call(arrFn, [[DEST_A, DEST_A]]), {
+      await evaluate(permission, call(arrFn, [[DEST_A, DEST_A]]), {
         to: DEST_A,
       }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(arrFn, [[DEST_A, DEST_B]]), {
+      await evaluate(permission, call(arrFn, [[DEST_A, DEST_B]]), {
         to: DEST_A,
       }),
       Status.NotEqual,
     );
     assert.equal(
-      await evaluate(scopeConfig, call(arrFn, [[]]), { to: DEST_A }),
+      await evaluate(permission, call(arrFn, [[]]), { to: DEST_A }),
       Status.Ok,
     );
   });
@@ -191,7 +191,7 @@ describe("Operands - To", () => {
   it("fails as Malformed against a zero capture", async () => {
     const live = capture();
     const dead = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: buffer(
         buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
         buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
@@ -199,7 +199,7 @@ describe("Operands - To", () => {
       rule: eq(dead, to),
     });
     assert.equal(
-      await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)]), {
+      await evaluate(permission, concat(["0xaabbccdd", w32(7)]), {
         to: DEST_A,
       }),
       Status.Malformed,

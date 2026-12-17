@@ -9,7 +9,7 @@ import { and, int, lt } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const iHex = (value: bigint, size: number): Hex =>
   numberToHex(BigInt.asUintN(size * 8, value), { size });
@@ -24,16 +24,16 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("compares an int256, positive and negative", async () => {
-      const belowPos = await storeScopeConfig({
+      const belowPos = await storePermission({
         shape,
         rule: lt(int(x), 100n),
       });
-      const belowNeg = await storeScopeConfig({
+      const belowNeg = await storePermission({
         shape,
         rule: lt(int(x), -100n),
       });
-      const run = (scopeConfig: `0x${string}`, value: bigint) =>
-        evaluate(scopeConfig, call("function fn(int256)", [value]));
+      const run = (permission: `0x${string}`, value: bigint) =>
+        evaluate(permission, call("function fn(int256)", [value]));
 
       assert.equal(await run(belowPos, 99n), Status.Ok);
       assert.equal(await run(belowPos, -1n), Status.Ok);
@@ -47,12 +47,12 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares an int8, sign-extended by the ABI", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), -10n),
       });
       const run = (value: number) =>
-        evaluate(scopeConfig, call("function fn(int8)", [value]));
+        evaluate(permission, call("function fn(int8)", [value]));
 
       assert.equal(await run(-11), Status.Ok);
       assert.equal(await run(-128), Status.Ok);
@@ -61,16 +61,16 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares against int256.min and int256.max", async () => {
-      const belowMin = await storeScopeConfig({
+      const belowMin = await storePermission({
         shape,
         rule: lt(int(x), minInt256),
       });
-      const belowMax = await storeScopeConfig({
+      const belowMax = await storePermission({
         shape,
         rule: lt(int(x), maxInt256),
       });
-      const run = (scopeConfig: `0x${string}`, value: bigint) =>
-        evaluate(scopeConfig, call("function fn(int256)", [value]));
+      const run = (permission: `0x${string}`, value: bigint) =>
+        evaluate(permission, call("function fn(int256)", [value]));
 
       assert.equal(await run(belowMin, minInt256), Status.NotLessThan);
       assert.equal(await run(belowMin, maxInt256), Status.NotLessThan);
@@ -81,11 +81,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("reads uint256.max as -1 when interpreted with int()", async () => {
-      const belowZero = await storeScopeConfig({
+      const belowZero = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storeScopeConfig({
+      const belowNeg1 = await storePermission({
         shape,
         rule: lt(int(x), -1n),
       });
@@ -105,16 +105,16 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("sign-extends 1 byte: 0x7f, 0x80, 0xff", async () => {
-      const belowZero = await storeScopeConfig({
+      const belowZero = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storeScopeConfig({
+      const belowNeg1 = await storePermission({
         shape,
         rule: lt(int(x), -1n),
       });
-      const run = (scopeConfig: `0x${string}`, payload: Hex) =>
-        evaluate(scopeConfig, call("function fn(bytes)", [payload]));
+      const run = (permission: `0x${string}`, payload: Hex) =>
+        evaluate(permission, call("function fn(bytes)", [payload]));
 
       assert.equal(await run(belowZero, "0x7f"), Status.NotLessThan);
       assert.equal(await run(belowZero, "0x80"), Status.Ok);
@@ -129,19 +129,16 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
         const min = -(1n << BigInt(size * 8 - 1));
         const max = (1n << BigInt(size * 8 - 1)) - 1n;
 
-        const belowMax = await storeScopeConfig({
+        const belowMax = await storePermission({
           shape,
           rule: lt(int(x), max),
         });
-        const belowZero = await storeScopeConfig({
+        const belowZero = await storePermission({
           shape,
           rule: lt(int(x), 0n),
         });
-        const run = (scopeConfig: `0x${string}`, value: bigint) =>
-          evaluate(
-            scopeConfig,
-            call("function fn(bytes)", [iHex(value, size)]),
-          );
+        const run = (permission: `0x${string}`, value: bigint) =>
+          evaluate(permission, call("function fn(bytes)", [iHex(value, size)]));
 
         assert.equal(await run(belowMax, max), Status.NotLessThan);
         assert.equal(await run(belowMax, max - 1n), Status.Ok);
@@ -155,12 +152,12 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("takes the sign from the first byte of the payload, not the last", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
       const run = (payload: Hex) =>
-        evaluate(scopeConfig, call("function fn(bytes)", [payload]));
+        evaluate(permission, call("function fn(bytes)", [payload]));
 
       // 0x0080 = +128
       assert.equal(await run("0x0080"), Status.NotLessThan);
@@ -169,28 +166,28 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("reads 0x00ff as 255 and 0xff as -1", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
       const run = (payload: Hex) =>
-        evaluate(scopeConfig, call("function fn(bytes)", [payload]));
+        evaluate(permission, call("function fn(bytes)", [payload]));
 
       assert.equal(await run("0x00ff"), Status.NotLessThan);
       assert.equal(await run("0xff"), Status.Ok);
     });
 
     it("reads 0xff80 as -128 and 0x80 as -128", async () => {
-      const belowNeg127 = await storeScopeConfig({
+      const belowNeg127 = await storePermission({
         shape,
         rule: lt(int(x), -127n),
       });
-      const belowNeg128 = await storeScopeConfig({
+      const belowNeg128 = await storePermission({
         shape,
         rule: lt(int(x), -128n),
       });
-      const run = (scopeConfig: `0x${string}`, payload: Hex) =>
-        evaluate(scopeConfig, call("function fn(bytes)", [payload]));
+      const run = (permission: `0x${string}`, payload: Hex) =>
+        evaluate(permission, call("function fn(bytes)", [payload]));
 
       assert.equal(await run(belowNeg127, "0xff80"), Status.Ok);
       assert.equal(await run(belowNeg127, "0x80"), Status.Ok);
@@ -201,14 +198,14 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     it("does not pick up a sign bit from the padding or the next parameter", async () => {
       const payload = capture();
       const twoParams = calldata(tuple(buffer({ as: payload }), word()));
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape: twoParams,
         rule: lt(int(payload), 0n),
       });
       // Positive 1-byte payload followed by uint256.max (all 1s)
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,uint256)", ["0x01", maxUint256]),
         ),
         Status.NotLessThan,
@@ -216,7 +213,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
       // Negative 1-byte payload followed by 0
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,uint256)", ["0xff", 0n]),
         ),
         Status.Ok,
@@ -229,12 +226,12 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("compares 32 bytes, positive and negative", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), -100n),
       });
       const run = (value: bigint) =>
-        evaluate(scopeConfig, call("function fn(bytes)", [iHex(value, 32)]));
+        evaluate(permission, call("function fn(bytes)", [iHex(value, 32)]));
 
       assert.equal(await run(-101n), Status.Ok);
       assert.equal(await run(-100n), Status.NotLessThan);
@@ -243,11 +240,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares at int256.min and int256.max", async () => {
-      const belowMin = await storeScopeConfig({
+      const belowMin = await storePermission({
         shape,
         rule: lt(int(x), minInt256),
       });
-      const belowMax = await storeScopeConfig({
+      const belowMax = await storePermission({
         shape,
         rule: lt(int(x), maxInt256),
       });
@@ -280,13 +277,13 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on 33 bytes", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), maxInt256),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", [`0x${"01".repeat(33)}`]),
         ),
         Status.Malformed,
@@ -294,14 +291,14 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("fails with Malformed on 64 bytes, even when each half alone passes", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
       const half = iHex(-1n, 32);
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", [concat([half, half])]),
         ),
         Status.Malformed,
@@ -309,13 +306,13 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("fails with Malformed on 33 bytes of 0xff", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), maxInt256),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes)", [`0x${"ff".repeat(33)}`]),
         ),
         Status.Malformed,
@@ -328,23 +325,23 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on an empty payload", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), 100n),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", ["0x"])),
+        await evaluate(permission, call("function fn(bytes)", ["0x"])),
         Status.Malformed,
       );
     });
 
     it("fails with Malformed on an empty payload against a negative literal", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), -100n),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(bytes)", ["0x"])),
+        await evaluate(permission, call("function fn(bytes)", ["0x"])),
         Status.Malformed,
       );
     });
@@ -355,11 +352,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("fails when equal, positive and negative", async () => {
-      const pos = await storeScopeConfig({
+      const pos = await storePermission({
         shape,
         rule: lt(int(x), 42n),
       });
-      const neg = await storeScopeConfig({
+      const neg = await storePermission({
         shape,
         rule: lt(int(x), -42n),
       });
@@ -374,11 +371,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("-1 against 0, and 0 against -1", async () => {
-      const belowZero = await storeScopeConfig({
+      const belowZero = await storePermission({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storeScopeConfig({
+      const belowNeg1 = await storePermission({
         shape,
         rule: lt(int(x), -1n),
       });
@@ -393,17 +390,17 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("int256.min against int256.min + 1", async () => {
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: lt(int(x), minInt256 + 1n),
       });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(int256)", [minInt256])),
+        await evaluate(permission, call("function fn(int256)", [minInt256])),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(int256)", [minInt256 + 1n]),
         ),
         Status.NotLessThan,
@@ -419,7 +416,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
         const negBound = -(1n << BigInt(size * 8 - 1)) + 1n;
         const posBound = (1n << BigInt(size * 8 - 1)) - 1n;
 
-        const belowNeg = await storeScopeConfig({
+        const belowNeg = await storePermission({
           shape,
           rule: lt(int(x), int(iHex(negBound, size))),
         });
@@ -435,7 +432,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
           Status.NotLessThan,
         );
 
-        const belowPos = await storeScopeConfig({
+        const belowPos = await storePermission({
           shape,
           rule: lt(int(x), int(iHex(posBound, size))),
         });
@@ -456,15 +453,15 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     it("distinguishes int('0xff') (-1) from int('0x00ff') and unsigned lt(x, '0xff') (+255)", async () => {
       const x = capture();
       const shape = calldata(tuple(word({ as: x })));
-      const belowNeg1 = await storeScopeConfig({
+      const belowNeg1 = await storePermission({
         shape,
         rule: lt(int(x), int("0xff")),
       });
-      const below255Int = await storeScopeConfig({
+      const below255Int = await storePermission({
         shape,
         rule: lt(int(x), int("0x00ff")),
       });
-      const below255Uint = await storeScopeConfig({
+      const below255Uint = await storePermission({
         shape,
         rule: lt(x, "0xff"),
       });
@@ -499,20 +496,20 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
       const b = capture();
       const shape = calldata(tuple(buffer({ as: a }), buffer({ as: b })));
       // 0x9c = -100 (1 byte), 0xff9c = -100 (2 bytes)
-      const scopeConfig = await storeScopeConfig({
+      const permission = await storePermission({
         shape,
         rule: and(lt(int(a), int("0x9c")), lt(int(b), int("0xff9c"))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", [iHex(-101n, 4), "0x9b"]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes,bytes)", [iHex(-100n, 4), "0x9b"]),
         ),
         Status.NotLessThan,
@@ -529,9 +526,9 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
     );
     const rule = lt(int(c), 1);
-    const scopeConfig = await storeScopeConfig({ shape, rule });
+    const permission = await storePermission({ shape, rule });
     assert.equal(
-      await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+      await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,
     );
   });

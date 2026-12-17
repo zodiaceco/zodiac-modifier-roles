@@ -8,7 +8,7 @@ import { and, eq, etherValue, every, gt, int, lt, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const opaque = buffer();
 
@@ -18,75 +18,78 @@ describe("Operands - EtherValue", () => {
   });
 
   it("eq(etherValue, 0) passes for a call with no value", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: eq(etherValue, w32(0)),
     });
-    assert.equal(await evaluate(scopeConfig, "0x"), Status.Ok);
+    assert.equal(await evaluate(permission, "0x"), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 1n }),
+      await evaluate(permission, "0x", { value: 1n }),
       Status.NotEqual,
     );
   });
 
   it("eq(etherValue, literal) passes on the exact value", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: eq(etherValue, w32(1000)),
     });
-    assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 1000n }),
-      Status.Ok,
-    );
+    assert.equal(await evaluate(permission, "0x", { value: 1000n }), Status.Ok);
   });
 
   it("eq(etherValue, literal) fails as NotEqual on a different value", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: eq(etherValue, w32(1000)),
     });
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 999n }),
+      await evaluate(permission, "0x", { value: 999n }),
       Status.NotEqual,
     );
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 1001n }),
+      await evaluate(permission, "0x", { value: 1001n }),
       Status.NotEqual,
     );
   });
 
   it("gt / lt against a literal bound, at and around the bound", async () => {
-    const gtScope = await storeScopeConfig({
+    const gtPermission = await storePermission({
       shape: opaque,
       rule: gt(etherValue, 1000n),
     });
-    assert.equal(await evaluate(gtScope, "0x", { value: 1001n }), Status.Ok);
     assert.equal(
-      await evaluate(gtScope, "0x", { value: 1000n }),
+      await evaluate(gtPermission, "0x", { value: 1001n }),
+      Status.Ok,
+    );
+    assert.equal(
+      await evaluate(gtPermission, "0x", { value: 1000n }),
       Status.NotGreaterThan,
     );
     assert.equal(
-      await evaluate(gtScope, "0x", { value: 999n }),
+      await evaluate(gtPermission, "0x", { value: 999n }),
       Status.NotGreaterThan,
     );
 
-    const ltScope = await storeScopeConfig({
+    const ltPermission = await storePermission({
       shape: opaque,
       rule: lt(etherValue, 1000n),
     });
-    assert.equal(await evaluate(ltScope, "0x", { value: 999n }), Status.Ok);
     assert.equal(
-      await evaluate(ltScope, "0x", { value: 1000n }),
+      await evaluate(ltPermission, "0x", { value: 999n }),
+      Status.Ok,
+    );
+    assert.equal(
+      await evaluate(ltPermission, "0x", { value: 1000n }),
       Status.NotLessThan,
     );
     assert.equal(
-      await evaluate(ltScope, "0x", { value: 1001n }),
+      await evaluate(ltPermission, "0x", { value: 1001n }),
       Status.NotLessThan,
     );
   });
 
   it("handles maxUint256 and signed comparisons", async () => {
-    const eqMax = await storeScopeConfig({
+    const eqMax = await storePermission({
       shape: opaque,
       rule: eq(etherValue, w32(maxUint256)),
     });
@@ -96,7 +99,7 @@ describe("Operands - EtherValue", () => {
       Status.NotEqual,
     );
 
-    const eqMaxUint = await storeScopeConfig({
+    const eqMaxUint = await storePermission({
       shape: opaque,
       rule: eq(uint(etherValue), maxUint256),
     });
@@ -110,7 +113,7 @@ describe("Operands - EtherValue", () => {
     );
 
     // Explicit Interpretation.Int reinterprets the 32-byte word in two's complement
-    const intGtNeg = await storeScopeConfig({
+    const intGtNeg = await storePermission({
       shape: opaque,
       rule: gt(int(etherValue), -1n),
     });
@@ -120,7 +123,7 @@ describe("Operands - EtherValue", () => {
       Status.NotGreaterThan,
     );
 
-    const intLtZero = await storeScopeConfig({
+    const intLtZero = await storePermission({
       shape: opaque,
       rule: lt(int(etherValue), 0n),
     });
@@ -133,7 +136,7 @@ describe("Operands - EtherValue", () => {
       Status.NotLessThan,
     );
 
-    const intEqNeg1 = await storeScopeConfig({
+    const intEqNeg1 = await storePermission({
       shape: opaque,
       rule: eq(int(etherValue), -1n),
     });
@@ -148,43 +151,43 @@ describe("Operands - EtherValue", () => {
   });
 
   it("lt(etherValue, shorter literal) zero-extends the literal", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: lt(etherValue, "0x0a"),
     });
-    assert.equal(await evaluate(scopeConfig, "0x", { value: 9n }), Status.Ok);
+    assert.equal(await evaluate(permission, "0x", { value: 9n }), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 10n }),
+      await evaluate(permission, "0x", { value: 10n }),
       Status.NotLessThan,
     );
   });
 
   it("gt(literal, etherValue) with the value on the right", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: gt(1000n, etherValue),
     });
-    assert.equal(await evaluate(scopeConfig, "0x", { value: 999n }), Status.Ok);
+    assert.equal(await evaluate(permission, "0x", { value: 999n }), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 1000n }),
+      await evaluate(permission, "0x", { value: 1000n }),
       Status.NotGreaterThan,
     );
   });
 
   it("lt(etherValue, capture) bounds the value by a calldata word", async () => {
     const maxValue = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word({ as: maxValue }))),
       rule: lt(etherValue, maxValue),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [500n]), {
+      await evaluate(permission, call("function fn(uint256)", [500n]), {
         value: 499n,
       }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(uint256)", [500n]), {
+      await evaluate(permission, call("function fn(uint256)", [500n]), {
         value: 500n,
       }),
       Status.NotLessThan,
@@ -193,12 +196,12 @@ describe("Operands - EtherValue", () => {
 
   it("eq(etherValue, capture) fails as NotEqual against a non-word buffer", async () => {
     const buf = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(buffer({ as: buf }))),
       rule: eq(etherValue, buf),
     });
     assert.equal(
-      await evaluate(scopeConfig, call("function fn(bytes)", ["0x2a"]), {
+      await evaluate(permission, call("function fn(bytes)", ["0x2a"]), {
         value: 42n,
       }),
       Status.NotEqual,
@@ -212,12 +215,12 @@ describe("Operands - EtherValue", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
       buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
     );
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape,
       rule: lt(etherValue, dead),
     });
     assert.equal(
-      await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)]), {
+      await evaluate(permission, concat(["0xaabbccdd", w32(7)]), {
         value: 1n,
       }),
       Status.Malformed,
@@ -225,12 +228,12 @@ describe("Operands - EtherValue", () => {
   });
 
   it("still fails as Malformed when calldata does not fit the shape", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(word())),
       rule: eq(etherValue, w32(10)),
     });
     assert.equal(
-      await evaluate(scopeConfig, "0x1234", { value: 10n }),
+      await evaluate(permission, "0x1234", { value: 10n }),
       Status.Malformed,
     );
   });
@@ -238,40 +241,36 @@ describe("Operands - EtherValue", () => {
   it("is the same on every iteration of Every", async () => {
     const items = capture();
     const item = capture();
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: calldata(tuple(array({ as: items }, word({ as: item })))),
       rule: every(items, lt(item, etherValue)),
     });
     assert.equal(
-      await evaluate(
-        scopeConfig,
-        call("function fn(uint256[])", [[10n, 49n]]),
-        { value: 50n },
-      ),
+      await evaluate(permission, call("function fn(uint256[])", [[10n, 49n]]), {
+        value: 50n,
+      }),
       Status.Ok,
     );
     assert.equal(
-      await evaluate(
-        scopeConfig,
-        call("function fn(uint256[])", [[10n, 50n]]),
-        { value: 50n },
-      ),
+      await evaluate(permission, call("function fn(uint256[])", [[10n, 50n]]), {
+        value: 50n,
+      }),
       Status.NotLessThan,
     );
   });
 
   it("two etherValue operands in one rule read the same value", async () => {
-    const scopeConfig = await storeScopeConfig({
+    const permission = await storePermission({
       shape: opaque,
       rule: and(gt(etherValue, 10n), lt(etherValue, 20n)),
     });
-    assert.equal(await evaluate(scopeConfig, "0x", { value: 15n }), Status.Ok);
+    assert.equal(await evaluate(permission, "0x", { value: 15n }), Status.Ok);
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 10n }),
+      await evaluate(permission, "0x", { value: 10n }),
       Status.NotGreaterThan,
     );
     assert.equal(
-      await evaluate(scopeConfig, "0x", { value: 20n }),
+      await evaluate(permission, "0x", { value: 20n }),
       Status.NotLessThan,
     );
   });

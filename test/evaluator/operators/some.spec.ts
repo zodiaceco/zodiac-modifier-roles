@@ -9,7 +9,7 @@ import { and, eq, gt, lt, or, some } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storeScopeConfig, evaluate } = await setup(connection);
+const { storePermission, evaluate } = await setup(connection);
 
 const ADDR_A = "0x00000000000000000000000000000000000000aa";
 const ADDR_B = "0x00000000000000000000000000000000000000bb";
@@ -27,41 +27,41 @@ describe("Operator - Some", () => {
     const rule = some(items, eq(item, w32(5)));
 
     it("passes when the first element matches", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[5n, 1n, 2n]])),
+        await evaluate(permission, call(fn, [[5n, 1n, 2n]])),
         Status.Ok,
       );
     });
 
     it("passes when a middle element matches", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 5n, 2n]])),
+        await evaluate(permission, call(fn, [[1n, 5n, 2n]])),
         Status.Ok,
       );
     });
 
     it("passes when the last element matches", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 2n, 5n]])),
+        await evaluate(permission, call(fn, [[1n, 2n, 5n]])),
         Status.Ok,
       );
     });
 
     it("fails with SomeViolation when no element matches", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 2n, 3n]])),
+        await evaluate(permission, call(fn, [[1n, 2n, 3n]])),
         Status.SomeViolation,
       );
     });
 
     it("fails with SomeViolation on an empty array", async () => {
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[]])),
+        await evaluate(permission, call(fn, [[]])),
         Status.SomeViolation,
       );
     });
@@ -90,10 +90,10 @@ describe("Operator - Some", () => {
           eq(pair, encode("(uint256,address)", [20n, ADDR_B])),
         ),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [5n, ADDR_A],
@@ -105,7 +105,7 @@ describe("Operator - Some", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [20n, ADDR_A],
@@ -124,16 +124,16 @@ describe("Operator - Some", () => {
 
       // Opaque bytes[]
       let shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: some(items, eq(item, "0xdeadbeef")),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [["0x", "0xaa", "0xdeadbeef"]])),
+        await evaluate(permission, call(fn, [["0x", "0xaa", "0xdeadbeef"]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [["0x", "0xaa"]])),
+        await evaluate(permission, call(fn, [["0x", "0xaa"]])),
         Status.SomeViolation,
       );
 
@@ -147,13 +147,13 @@ describe("Operator - Some", () => {
           ),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: some(items, eq(innerWord, w32(42))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function inner(uint256)", [1n]),
@@ -165,7 +165,7 @@ describe("Operator - Some", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [[call("function inner(uint256)", [1n])]]),
         ),
         Status.SomeViolation,
@@ -187,10 +187,10 @@ describe("Operator - Some", () => {
         ),
       );
       const rule = some(items, and(eq(amount, w32(2)), eq(payload, "0xbbbb")));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0xaa"],
@@ -202,7 +202,7 @@ describe("Operator - Some", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [2n, "0xaa"],
@@ -229,12 +229,12 @@ describe("Operator - Some", () => {
         ),
       );
       const rule = some([xs, ys], and(eq(x, w32(10)), eq(y, w32(20))));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
 
       // Index 1 matches both
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [1n, 10n],
             [2n, 20n],
@@ -245,7 +245,7 @@ describe("Operator - Some", () => {
       // 10 is at index 0, 20 is at index 1 — must not match across indices
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [10n, 1n],
             [2n, 20n],
@@ -274,10 +274,10 @@ describe("Operator - Some", () => {
         [xs, ys, zs],
         and(eq(x, "0xaa"), eq(y, "0xbb"), eq(z, "0xcc")),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             ["0x01", "0xaa"],
             ["0x02", "0xbb"],
@@ -288,7 +288,7 @@ describe("Operator - Some", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             ["0x01", "0xaa"],
             ["0x02", "0xbb"],
@@ -319,10 +319,10 @@ describe("Operator - Some", () => {
         [tuples, scores],
         and(eq(amount, w32(1)), eq(data, "0xff"), gt(score, 50)),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0x00"],
@@ -335,7 +335,7 @@ describe("Operator - Some", () => {
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, "0x00"],
@@ -361,9 +361,9 @@ describe("Operator - Some", () => {
         ),
       );
       const rule = some([xs, ys], and(eq(x, w32(1)), eq(y, w32(2))));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[], []])),
+        await evaluate(permission, call(fn, [[], []])),
         Status.SomeViolation,
       );
     });
@@ -380,16 +380,16 @@ describe("Operator - Some", () => {
           array({ as: ys }, word({ as: y })),
         ),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: some([xs, ys], eq(x, w32(1))),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn2, [[1n, 2n], [1n]])),
+        await evaluate(permission, call(fn2, [[1n, 2n], [1n]])),
         Status.ArrayLengthMismatch,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn2, [[], [1n]])),
+        await evaluate(permission, call(fn2, [[], [1n]])),
         Status.ArrayLengthMismatch,
       );
 
@@ -404,12 +404,12 @@ describe("Operator - Some", () => {
           array({ as: zs }, word({ as: z })),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: some([xs, ys, zs], eq(x, w32(1))),
       });
       assert.equal(
-        await evaluate(scopeConfig, call(fn3, [[1n], [1n], [1n, 2n]])),
+        await evaluate(permission, call(fn3, [[1n], [1n], [1n, 2n]])),
         Status.ArrayLengthMismatch,
       );
     });
@@ -434,11 +434,11 @@ describe("Operator - Some", () => {
         [rowsA, rowsB],
         some([rowA, rowB], and(eq(cellA, w32(7)), eq(cellB, w32(8)))),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       // Element 0's inner arrays mismatch in length; element 1 matches
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [[1n, 2n], [7n]],
             [[1n], [8n]],
@@ -449,7 +449,7 @@ describe("Operator - Some", () => {
       // Every outer element mismatches in inner length -> SomeViolation
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               [1n, 2n],
@@ -470,20 +470,20 @@ describe("Operator - Some", () => {
       let shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, word({ as: cell })))),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: some(rows, some(row, eq(cell, w32(7)))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][])", [[[1n, 2n], [], [3n, 7n]]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[][])", [[[1n], []]]),
         ),
         Status.SomeViolation,
@@ -493,20 +493,20 @@ describe("Operator - Some", () => {
       shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, buffer({ as: cell })))),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: some(rows, some(row, eq(cell, "0xbeef"))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[][])", [[["0xaa"], ["0x", "0xbeef"]]]),
         ),
         Status.Ok,
       );
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(bytes[][])", [[["0xaa"], ["0xbb"]]]),
         ),
         Status.SomeViolation,
@@ -522,13 +522,13 @@ describe("Operator - Some", () => {
         tuple(word({ as: header }), array({ as: items }, word({ as: item }))),
       );
       const rule = some(items, and(eq(header, w32(99)), eq(item, w32(5))));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [99n, [1n, 5n]])),
+        await evaluate(permission, call(fn, [99n, [1n, 5n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [1n, [1n, 5n]])),
+        await evaluate(permission, call(fn, [1n, [1n, 5n]])),
         Status.SomeViolation,
       );
     });
@@ -542,13 +542,10 @@ describe("Operator - Some", () => {
         some(items, eq(item, w32(1))),
         some(items, eq(item, w32(2))),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
+      assert.equal(await evaluate(permission, call(fn, [[2n, 1n]])), Status.Ok);
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[2n, 1n]])),
-        Status.Ok,
-      );
-      assert.equal(
-        await evaluate(scopeConfig, call(fn, [[1n, 3n]])),
+        await evaluate(permission, call(fn, [[1n, 3n]])),
         Status.SomeViolation,
       );
     });
@@ -575,9 +572,9 @@ describe("Operator - Some", () => {
         items,
         and(eq(wordBranch, w32(10)), eq(rawBranch, "0xdead")),
       );
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call(fn, [[w32(10), "0xdead"]])),
+        await evaluate(permission, call(fn, [[w32(10), "0xdead"]])),
         Status.SomeViolation,
       );
     });
@@ -596,12 +593,12 @@ describe("Operator - Some", () => {
         ),
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
-      let scopeConfig = await storeScopeConfig({
+      let permission = await storePermission({
         shape,
         rule: some(items, eq(item, w32(1))),
       });
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Malformed,
       );
 
@@ -620,13 +617,13 @@ describe("Operator - Some", () => {
           ),
         ),
       );
-      scopeConfig = await storeScopeConfig({
+      permission = await storePermission({
         shape,
         rule: some([items, otherItems], eq(item, w32(1))),
       });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call("function fn(uint256[],bytes)", [[1n], w32(7)]),
         ),
         Status.Malformed,
@@ -645,9 +642,9 @@ describe("Operator - Some", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
       const rule = or(some(items, eq(item, w32(1))), eq(fallback, w32(7)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, concat(["0xaabbccdd", w32(7)])),
+        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Ok,
       );
     });
@@ -664,13 +661,13 @@ describe("Operator - Some", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
       const rule = or(some(items, eq(item, w32(9))), eq(fallback, w32(7)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[1n, 9n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[1n, 9n]])),
         Status.Ok,
       );
       assert.equal(
-        await evaluate(scopeConfig, call("function fn(uint256[])", [[1n, 2n]])),
+        await evaluate(permission, call("function fn(uint256[])", [[1n, 2n]])),
         Status.OrViolation,
       );
     });
@@ -696,10 +693,10 @@ describe("Operator - Some", () => {
         ),
       );
       const rule = some(items, and(eq(a1, w32(1)), lt(a2, 5)));
-      const scopeConfig = await storeScopeConfig({ shape, rule });
+      const permission = await storePermission({ shape, rule });
       assert.equal(
         await evaluate(
-          scopeConfig,
+          permission,
           call(fn, [
             [
               call("function one(uint256)", [9n]),

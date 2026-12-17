@@ -12,11 +12,11 @@ import "./Storage.sol";
  * @title Setup - Owner configuration of roles, permissions, allowances, and
  *        unwrappers.
  *
- * @dev   Permissions write `clearance[to]` and `scopeConfig[key]` on a role.
+ * @dev   Permissions write `clearance[to]` and `permissions[key]` on a role.
  *        See `Authorization` for lookup order and `CoreTypes` for layouts.
  *
  *        ┌────────────────────────┬────────────────┬──────────────────────────┐
- *        │ Setter                 │ Sets clearance │ Updates scopeConfig[key] │
+ *        │ Setter                 │ Sets clearance │ Updates permissions[key] │
  *        ├────────────────────────┼────────────────┼──────────────────────────┤
  *        │ allowTarget            │ Target         │ set    [target:*]        │
  *        │ scopeTarget            │ Function       │ —                        │
@@ -169,7 +169,7 @@ abstract contract Setup is RolesStorage {
         bytes32 key = bytes32(bytes20(targetAddress)) | bytes32(uint256(1));
 
         roles[roleKey].clearance[targetAddress] = Clearance.Target;
-        roles[roleKey].scopeConfig[key] = _storeScopeConfig(condition, options);
+        roles[roleKey].permissions[key] = _storePermission(condition, options);
 
         emit AllowTarget(roleKey, targetAddress, condition, options);
     }
@@ -220,9 +220,9 @@ abstract contract Setup is RolesStorage {
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        roles[roleKey].scopeConfig[
+        roles[roleKey].permissions[
             _key(targetAddress, selector)
-        ] = _storeScopeConfig(condition, options);
+        ] = _storePermission(condition, options);
 
         emit AllowFunction(
             roleKey,
@@ -245,9 +245,9 @@ abstract contract Setup is RolesStorage {
         bytes4 selector,
         bytes calldata condition
     ) external onlyOwner {
-        roles[roleKey].scopeConfig[
+        roles[roleKey].permissions[
             _key(address(0), selector)
-        ] = _storeScopeConfig(condition, ExecutionOptions.None);
+        ] = _storePermission(condition, ExecutionOptions.None);
 
         emit AllowFunctionGlobally(roleKey, selector, condition);
     }
@@ -263,7 +263,7 @@ abstract contract Setup is RolesStorage {
         bytes4 selector
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        delete roles[roleKey].scopeConfig[_key(targetAddress, selector)];
+        delete roles[roleKey].permissions[_key(targetAddress, selector)];
         emit RevokeFunction(roleKey, targetAddress, selector);
     }
 
@@ -274,7 +274,7 @@ abstract contract Setup is RolesStorage {
         bytes32 roleKey,
         bytes4 selector
     ) external onlyOwner {
-        delete roles[roleKey].scopeConfig[_key(address(0), selector)];
+        delete roles[roleKey].permissions[_key(address(0), selector)];
         emit RevokeFunctionGlobally(roleKey, selector);
     }
 
@@ -358,8 +358,8 @@ abstract contract Setup is RolesStorage {
     //////////////////////////////////////////////////////////////*/
 
     /// @dev Writes `condition` to a pointer contract and packs it with
-    ///      `options` into a `scopeConfig` word.
-    function _storeScopeConfig(
+    ///      `options` into a `permissions` word.
+    function _storePermission(
         bytes calldata condition,
         ExecutionOptions options
     ) private returns (uint256) {

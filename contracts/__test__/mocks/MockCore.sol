@@ -45,7 +45,7 @@ contract MockCore is IRolesCore {
 
     function evaluate(
         IEvaluator evaluator,
-        uint256 scopeConfig,
+        uint256 permission,
         address to,
         uint256 value,
         bytes calldata data,
@@ -54,7 +54,7 @@ contract MockCore is IRolesCore {
     ) external view returns (uint8 status, Consumption[] memory next) {
         return
             evaluator.evaluate(
-                scopeConfig,
+                permission,
                 to,
                 value,
                 data,

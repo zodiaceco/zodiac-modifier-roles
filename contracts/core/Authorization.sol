@@ -14,23 +14,23 @@ import "../periphery/interfaces/ITransactionUnwrapper.sol";
  *
  * @dev   Authorization runs in three steps:
  *
- *          1. Permission lookup — resolve one `scopeConfig` for the call
+ *          1. Permission lookup — resolve one `permission` for the call
  *          2. Execution options — check ETH sending and delegatecall
  *          3. Condition         — evaluate the condition, if one is set
  *
  *        In 1, `clearance[to]` determines which permission to look up.
- *        The resolved `scopeConfig` supplies options and condition for 2 and 3.
+ *        The resolved `permission` supplies options and condition for 2 and 3.
  *
  *        Lookup order:
  *        ┌───────────┬──────────────────────────────┬─────────────────────────┐
  *        │ Clearance │ First                        │ Fallback                │
  *        ├───────────┼──────────────────────────────┼─────────────────────────┤
- *        │ Target    │ scopeConfig[target:*]        │ scopeConfig[*:selector] │
- *        │ Function  │ scopeConfig[target:selector] │ scopeConfig[*:selector] │
- *        │ None      │ —                            │ scopeConfig[*:selector] │
+ *        │ Target    │ permissions[target:*]        │ permissions[*:selector] │
+ *        │ Function  │ permissions[target:selector] │ permissions[*:selector] │
+ *        │ None      │ —                            │ permissions[*:selector] │
  *        └───────────┴──────────────────────────────┴─────────────────────────┘
  *
- *        Fallback applies only during lookup. Once a `scopeConfig` is resolved,
+ *        Fallback applies only during lookup. Once a `permission` is resolved,
  *        steps 2 and 3 run and revert on failure.
  */
 abstract contract Authorization is RolesStorage {
@@ -91,33 +91,33 @@ abstract contract Authorization is RolesStorage {
 
         // 1. Permission lookup
         Clearance clearance = role.clearance[transaction.to];
-        uint256 scopeConfig;
+        uint256 permission;
         if (clearance == Clearance.Function) {
             // Empty calldata has no selector, even if 0x00000000 is allowed.
-            scopeConfig =
+            permission =
                 data.length >= 4
-                    ? role.scopeConfig[
+                    ? role.permissions[
                         bytes32(bytes20(transaction.to)) |
                             (bytes32(bytes4(data)) >> 160)
                     ]
                     : 0;
         } else if (clearance == Clearance.Target) {
-            scopeConfig = role.scopeConfig[
+            permission = role.permissions[
                 bytes32(bytes20(transaction.to)) | bytes32(uint256(1))
             ];
         }
 
-        if (scopeConfig == 0 && data.length >= 4) {
-            scopeConfig = role.scopeConfig[bytes32(bytes4(data)) >> 160];
+        if (permission == 0 && data.length >= 4) {
+            permission = role.permissions[bytes32(bytes4(data)) >> 160];
         }
 
-        if (scopeConfig == 0) {
+        if (permission == 0) {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
 
         // 2. Execution options
         {
-            uint256 options = scopeConfig >> 160;
+            uint256 options = permission >> 160;
             if (options & 1 == 0 && transaction.value > 0) {
                 revert SendNotAllowed(transaction.to);
             }
@@ -137,7 +137,7 @@ abstract contract Authorization is RolesStorage {
 
         uint8 status;
         (status, consumptions) = IEvaluator(_evaluator).evaluate(
-            scopeConfig,
+            permission,
             transaction.to,
             transaction.value,
             data,
