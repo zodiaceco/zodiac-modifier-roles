@@ -4,7 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "../../IEvaluator.sol";
+import "../../interfaces/IEvaluator.sol";
+
 import {Status} from "../../evaluator/EvaluatorTypes.sol";
 
 /// @dev Malicious/permissive evaluator that always approves every call.

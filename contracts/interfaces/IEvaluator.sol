@@ -6,6 +6,12 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
+struct Consumption {
+    bytes32 allowanceKey;
+    uint128 balance;
+    uint128 consumed;
+}
+
 /**
  * @title IEvaluator - Stateless condition evaluator invoked via staticcall by
  *        Roles Core.
@@ -34,26 +40,4 @@ interface IEvaluator {
         Operation operation,
         Consumption[] calldata consumptions
     ) external view returns (uint8 status, Consumption[] memory next);
-}
-
-/**
- * @title IRolesCore - Read-only view interface exposed by Roles Core for
- *        stateless Evaluators.
- * @dev   Evaluators that use the From operand also read `avatar()` via staticcall.
- */
-interface IRolesCore {
-    /// @dev Returns the balance and timestamp after accruing full periods.
-    function allowance(
-        bytes32 allowanceKey
-    ) external view returns (uint128 balance, uint64 timestamp);
-}
-
-/*//////////////////////////////////////////////////////////////
-                             TYPES
-//////////////////////////////////////////////////////////////*/
-
-struct Consumption {
-    bytes32 allowanceKey;
-    uint128 balance;
-    uint128 consumed;
 }

@@ -4,9 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./Storage.sol";
+import {IRolesCore} from "../interfaces/IRolesCore.sol";
 
-import {IRolesCore} from "../IEvaluator.sol";
+import "./Storage.sol";
 
 /**
  * @title Views - Reports role memberships and accrued or stored allowances.

@@ -6,7 +6,7 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
-import {Consumption, IEvaluator} from "../IEvaluator.sol";
+import {Consumption, IEvaluator} from "../interfaces/IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
 import {Integrity} from "./Integrity.sol";

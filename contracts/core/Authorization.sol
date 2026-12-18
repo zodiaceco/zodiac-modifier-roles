@@ -4,10 +4,10 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./Storage.sol";
+import "../interfaces/IEvaluator.sol";
+import "../interfaces/ITransactionUnwrapper.sol";
 
-import "../IEvaluator.sol";
-import "../periphery/interfaces/ITransactionUnwrapper.sol";
+import "./Storage.sol";
 
 /**
  * @title Authorization - Checks each call against a single role permission.

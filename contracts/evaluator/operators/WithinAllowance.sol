@@ -4,11 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Consumption, IRolesCore} from "../../IEvaluator.sol";
+import {IRolesCore} from "../../interfaces/IRolesCore.sol";
+
 import {Units} from "../Units.sol";
 import {Operand} from "../pointers/Operand.sol";
 
-import {Captures, Context, Status} from "../EvaluatorTypes.sol";
+import {Captures, Consumption, Context, Status} from "../EvaluatorTypes.sol";
 
 /**
  * @title WithinAllowance - Checks an amount against an allowance's balance and

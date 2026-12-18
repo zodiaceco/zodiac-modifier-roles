@@ -10,8 +10,12 @@ import {Operand} from "../pointers/Operand.sol";
 import {Rule} from "../pointers/Rule.sol";
 import {Shape} from "../pointers/Shape.sol";
 
-import {Consumption} from "../../IEvaluator.sol";
-import {Captures, Context, UnsupportedVersion} from "../EvaluatorTypes.sol";
+import {
+    Captures,
+    Consumption,
+    Context,
+    UnsupportedVersion
+} from "../EvaluatorTypes.sol";
 
 /**
  * @title Unpacker - Builds the `Context` used by `Engine` from a packed condition.

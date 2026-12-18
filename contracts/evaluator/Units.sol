@@ -4,7 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IPricing} from "../periphery/interfaces/IPricing.sol";
+import {IPricing} from "../interfaces/IPricing.sol";
+
 import {Operand} from "./pointers/Operand.sol";
 
 import {Captures, Source, Status} from "./EvaluatorTypes.sol";
