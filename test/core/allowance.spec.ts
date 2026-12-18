@@ -80,7 +80,6 @@ describe("AllowanceTracking", () => {
 
     await roles.write.grantRole([ROLE_KEY, member.account.address, 0n, 0n, 0n]);
     await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-    await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
     /** Lets the role call `fn` on the test contract with each parameter
      *  within the allowance at the same position (`null`: unconstrained). */

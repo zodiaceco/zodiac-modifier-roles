@@ -69,6 +69,9 @@ interface ICoreError {
     /// address(0) is not allowed
     error ZeroAddressNotAllowed();
 
+    /// Revoke the target-wide permission before configuring individual functions
+    error TargetAlreadyAllowed(address target);
+
     /// Failed to deploy the contract that stores the packed condition
     error SSTORE2WriteFailed();
 }

@@ -103,9 +103,6 @@ describe("Core / Evaluator split", () => {
     await roles.write.setDefaultRole([roleKey, member.account.address], {
       account: owner.account,
     });
-    await roles.write.scopeTarget([roleKey, testContractAddress], {
-      account: owner.account,
-    });
 
     return {
       owner,
@@ -986,9 +983,6 @@ describe("Core / Evaluator split", () => {
           { account: owner.account },
         );
         await mod.write.setDefaultRole([roleKey, member.account.address], {
-          account: owner.account,
-        });
-        await mod.write.scopeTarget([roleKey, testContractAddress], {
           account: owner.account,
         });
         await mod.write.allowFunction(

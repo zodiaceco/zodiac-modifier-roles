@@ -60,11 +60,9 @@ interface ICoreEvent {
         ExecutionOptions options
     );
 
-    /// Emitted when a target address is revoked from a role
+    /// Emitted when all target-wide and per-function permissions on a target
+    /// are revoked for a role
     event RevokeTarget(bytes32 roleKey, address targetAddress);
-
-    /// Emitted when a target is scoped (function-level permissions enabled)
-    event ScopeTarget(bytes32 roleKey, address targetAddress);
 
     /// Emitted when a function is allowed for a role
     event AllowFunction(

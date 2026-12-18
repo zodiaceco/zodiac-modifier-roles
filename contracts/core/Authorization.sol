@@ -14,22 +14,13 @@ import "./RolesStorage.sol";
  *
  * @dev   Runs in three steps:
  *
- *          1. Permission resolution — resolve one `permission` for the call
- *                                     (includes options and condition)
+ *          1. Permission resolution — resolve one permission for the call
+ *                                     (target-wide, per-function, or global)
  *          2. Execution options     — check ETH sending and delegatecall
  *          3. Condition evaluation  — check the call against its condition
  *
- *        Step 1 looks up one `permission` according to the target's configured
- *        clearance level in the following order (`*` = wildcard):
- *
- *          clearance[to]
- *            Target   ──▶ [to:*]
- *            Function ──▶ [to:selector] ──(if unset)──┐
- *            None     ────────────────────────────────┴─▶ [*:selector] (global)
- *
- *        If a `permission` is resolved in step 1 but its options (2) or
- *        condition (3) reject the call, fallback is not considered: fallback
- *        is contained within step 1, only during initial resolution.
+ *        Steps 2 and 3 check only the single permission selected in step 1;
+ *        rejection reverts without trying a less specific permission.
  */
 abstract contract Authorization is RolesStorage {
     function _authorize(
@@ -85,7 +76,11 @@ abstract contract Authorization is RolesStorage {
         /**
          * Step 1. Permission resolution
          */
-        uint256 permission = _permission(roles[roleKey], transaction.to, data);
+        uint256 permission = _resolvePermission(
+            roles[roleKey],
+            transaction.to,
+            data
+        );
         if (permission == 0) {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
@@ -96,14 +91,14 @@ abstract contract Authorization is RolesStorage {
         {
             uint256 options = permission >> 160;
             if (
-                options & uint256(ExecutionOptions.Send) == 0 &&
-                transaction.value > 0
+                transaction.value > 0 &&
+                options & uint256(ExecutionOptions.Send) == 0
             ) {
                 revert SendNotAllowed(transaction.to);
             }
             if (
-                options & uint256(ExecutionOptions.DelegateCall) == 0 &&
-                transaction.operation == Operation.DelegateCall
+                transaction.operation == Operation.DelegateCall &&
+                options & uint256(ExecutionOptions.DelegateCall) == 0
             ) {
                 revert DelegateCallNotAllowed(transaction.to);
             }
@@ -126,7 +121,6 @@ abstract contract Authorization is RolesStorage {
                 data,
                 consumptions
             );
-
             if (status != 0) {
                 revert ConditionViolation(status);
             }
@@ -135,29 +129,36 @@ abstract contract Authorization is RolesStorage {
         return consumptions;
     }
 
-    /// @dev Returns zero when no permission applies at the current clearance.
-    function _permission(
+    /**
+     * @dev Resolves the first applicable permission for a call, in order:
+     *
+     *        1. `role.targets[to].permission`          (target-wide)
+     *        2. `role.targets[to].functions[selector]` (per-function)
+     *        3. `role.globalFunctions[selector]`       (global fallback)
+     *
+     *      Empty calldata has no selector and only matches (1).
+     *      Returns zero if no permission applies.
+     */
+    function _resolvePermission(
         Role storage role,
         address to,
         bytes calldata data
-    ) private view returns (uint256 permission) {
-        Clearance clearance = role.clearance[to];
-
-        if (clearance == Clearance.Target) {
-            return role.permissions[_targetKey(to)];
-        }
+    ) private view returns (uint256) {
+        uint256 permission = role.targets[to].permission;
+        if (uint160(permission) != 0) return permission;
 
         // Empty calldata has no selector, even if 0x00000000 is allowed.
         if (data.length < 4) return 0;
 
+        uint256 version = permission & PERMISSION_VERSION_MASK;
         bytes4 selector = bytes4(data);
-        if (clearance == Clearance.Function) {
-            permission = role.permissions[_functionKey(to, selector)];
-        }
 
-        if (permission == 0) {
-            permission = role.permissions[_globalFunctionKey(selector)];
-        }
+        permission = role.targets[to].functions[selector];
+        // Versions only increase in the high bits. Only a current grant
+        // exceeds the version alone because its pointer is nonzero.
+        if (permission > version) return permission;
+
+        return role.globalFunctions[selector];
     }
 
     function _unwrapper(

@@ -580,7 +580,7 @@ describe("Setup", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("allowTarget", () => {
-    it("sets clearance to Target for address", async () => {
+    it("allows calls with empty calldata", async () => {
       const { roles, member, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 
@@ -728,61 +728,8 @@ describe("Setup", () => {
     });
   });
 
-  describe("scopeTarget", () => {
-    it("sets clearance to Function for address", async () => {
-      const { roles, member, ROLE_KEY, testContractAddress } =
-        await loadFixture(setup);
-
-      await roles.write.grantRole([
-        ROLE_KEY,
-        member.account.address,
-        0n,
-        0n,
-        0n,
-      ]);
-      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-
-      // Without allowFunction, calls should fail
-      await viem.assertions.revertWithCustomError(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "doNothing" }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        roles,
-        "TransactionNotAllowed",
-      );
-    });
-
-    it("emits ScopeTarget event", async () => {
-      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
-
-      await viem.assertions.emitWithArgs(
-        roles.write.scopeTarget([ROLE_KEY, testContractAddress]),
-        roles,
-        "ScopeTarget",
-        [ROLE_KEY, testContractAddress],
-      );
-    });
-
-    it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
-      const { roles, ROLE_KEY } = await loadFixture(setup);
-
-      await viem.assertions.revertWithCustomError(
-        roles.write.scopeTarget([ROLE_KEY, zeroAddress]),
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-    });
-  });
-
   describe("revokeTarget", () => {
-    it("sets clearance to None for address", async () => {
+    it("removes the target-wide permission", async () => {
       const { roles, member, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 
@@ -837,8 +784,8 @@ describe("Setup", () => {
       );
     });
 
-    it("does not clear function-level permission entries", async () => {
-      const { roles, member, testContract, ROLE_KEY, testContractAddress } =
+    it("invalidates function permissions even without a target-wide permission", async () => {
+      const { roles, member, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 
       const selector = toFunctionSelector("doNothing()");
@@ -851,7 +798,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -859,40 +805,20 @@ describe("Setup", () => {
         "0x",
         ExecutionOptions.None,
       ]);
+      await roles.write.execTransactionFromModule(
+        [testContractAddress, 0n, selector, 0],
+        { account: member.account },
+      );
 
-      // Revoke - target no longer allowed
       await roles.write.revokeTarget([ROLE_KEY, testContractAddress]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "doNothing" }),
-            0,
-          ],
+          [testContractAddress, 0n, selector, 0],
           { account: member.account },
         ),
         roles,
         "TransactionNotAllowed",
-      );
-
-      // Re-scope - function should still be allowed (permission preserved)
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-
-      await viem.assertions.emitWithArgs(
-        roles.write.execTransactionFromModule(
-          [
-            testContractAddress,
-            0n,
-            encodeFunctionData({ abi, functionName: "doNothing" }),
-            0,
-          ],
-          { account: member.account },
-        ),
-        testContract,
-        "Invoked",
-        [selector],
       );
     });
 
@@ -918,6 +844,29 @@ describe("Setup", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("allowFunction", () => {
+    it("rejects function grants while a target-wide permission is active", async () => {
+      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+
+      await roles.write.allowTarget([
+        ROLE_KEY,
+        testContractAddress,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.allowFunction([
+          ROLE_KEY,
+          testContractAddress,
+          toFunctionSelector("doNothing()"),
+          "0x",
+          ExecutionOptions.None,
+        ]),
+        roles,
+        "TargetAlreadyAllowed",
+        [testContractAddress],
+      );
+    });
+
     it("stores empty conditions as single Pass node", async () => {
       const { roles, member, testContract, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
@@ -932,7 +881,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -972,7 +920,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 42
       const conditionsEq42 = await firstParamEq(42n);
@@ -1052,7 +999,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 1
       const conditionsEq1 = await firstParamEq(1n);
@@ -1128,6 +1074,27 @@ describe("Setup", () => {
   });
 
   describe("revokeFunction", () => {
+    it("rejects function revocations while a target-wide permission is active", async () => {
+      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+
+      await roles.write.allowTarget([
+        ROLE_KEY,
+        testContractAddress,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        roles.write.revokeFunction([
+          ROLE_KEY,
+          testContractAddress,
+          toFunctionSelector("doNothing()"),
+        ]),
+        roles,
+        "TargetAlreadyAllowed",
+        [testContractAddress],
+      );
+    });
+
     it("deletes permission for target + selector", async () => {
       const { roles, member, ROLE_KEY, testContractAddress, testContract } =
         await loadFixture(setup);
@@ -1142,7 +1109,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -1223,7 +1189,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -2114,7 +2079,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -2172,8 +2136,6 @@ describe("Setup", () => {
         0n,
       ]);
       await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-      await roles.write.scopeTarget([ROLE_KEY, testContract2Address]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -2240,7 +2202,6 @@ describe("Setup", () => {
       ]);
 
       // ROLE_KEY: only selector1 allowed
-      await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
         testContractAddress,
@@ -2250,7 +2211,6 @@ describe("Setup", () => {
       ]);
 
       // ROLE_KEY_2: only selector2 allowed
-      await roles.write.scopeTarget([ROLE_KEY_2, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY_2,
         testContractAddress,

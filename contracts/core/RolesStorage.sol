@@ -42,21 +42,4 @@ abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     ) internal pure returns (bytes32) {
         return bytes32(bytes20(to)) | (bytes32(selector) >> 160);
     }
-
-    function _targetKey(address to) internal pure returns (bytes32) {
-        return bytes32(bytes20(to)) | bytes32(uint256(1));
-    }
-
-    function _functionKey(
-        address to,
-        bytes4 selector
-    ) internal pure returns (bytes32) {
-        return bytes32(bytes20(to)) | (bytes32(selector) >> 160);
-    }
-
-    function _globalFunctionKey(
-        bytes4 selector
-    ) internal pure returns (bytes32) {
-        return bytes32(selector) >> 160;
-    }
 }

@@ -12,20 +12,22 @@ import {SSTORE2} from "./libraries/SSTORE2.sol";
  * @title Setup - Owner configuration of roles, permissions, allowances, and
  *        unwrappers.
  *
- * @dev   Permissions write `clearance[to]` and `permissions[key]` on a role.
- *        See `Authorization` for lookup order and `CoreTypes` for layouts.
+ * @dev   See `Authorization` for lookup order and `CoreTypes` for layouts.
  *
- *        ┌────────────────────────┬────────────────┬──────────────────────────┐
- *        │ Setter                 │ Sets clearance │ Updates permissions[key] │
- *        ├────────────────────────┼────────────────┼──────────────────────────┤
- *        │ allowTarget            │ Target         │ set    [target:*]        │
- *        │ scopeTarget            │ Function       │ —                        │
- *        │ revokeTarget           │ None           │ —                        │
- *        │ allowFunction          │ —              │ set    [target:selector] │
- *        │ revokeFunction         │ —              │ delete [target:selector] │
- *        │ allowFunctionGlobally  │ —              │ set    [*:selector]      │
- *        │ revokeFunctionGlobally │ —              │ delete [*:selector]      │
- *        └────────────────────────┴────────────────┴──────────────────────────┘
+ *        ┌────────────────────────┬────────────────────────────────────────┐
+ *        │ Setter                 │ Effect                                 │
+ *        ├────────────────────────┼────────────────────────────────────────┤
+ *        │ allowTarget            │ set    targets[to].permission          │
+ *        │ revokeTarget           │ clear  targets[to].permission          │
+ *        │                        │        increment the target version    │
+ *        │ allowFunction          │ set    targets[to].functions[selector] │
+ *        │ revokeFunction         │ delete targets[to].functions[selector] │
+ *        │ allowFunctionGlobally  │ set    globalFunctions[selector]       │
+ *        │ revokeFunctionGlobally │ delete globalFunctions[selector]       │
+ *        └────────────────────────┴────────────────────────────────────────┘
+ *
+ *        `allowFunction` and `revokeFunction` revert with `TargetAlreadyAllowed`
+ *        while a target-wide permission is set; call `revokeTarget` first.
  */
 abstract contract Setup is RolesStorage {
     /*//////////////////////////////////////////////////////////////
@@ -153,7 +155,8 @@ abstract contract Setup is RolesStorage {
                          TARGET PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets one permission for all selectors and empty calldata.
+    /// @dev   Sets one permission for all selectors and empty calldata,
+    ///        overriding any per-function or global permissions on this target.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to allow.
     /// @param condition Packed condition; empty bytes means no condition check
@@ -168,28 +171,19 @@ abstract contract Setup is RolesStorage {
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
 
-        roles[roleKey].clearance[targetAddress] = Clearance.Target;
-        roles[roleKey].permissions[
-            _targetKey(targetAddress)
-        ] = _storePermission(condition, options);
+        uint256 version =
+            roles[roleKey].targets[targetAddress].permission &
+                PERMISSION_VERSION_MASK;
+
+        roles[roleKey].targets[targetAddress].permission =
+            version | _storePermission(condition, options);
 
         emit AllowTarget(roleKey, targetAddress, condition, options);
     }
 
-    /// @dev   Switches the target to per-function permissions.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to scope.
-    function scopeTarget(
-        bytes32 roleKey,
-        address targetAddress
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-        roles[roleKey].clearance[targetAddress] = Clearance.Function;
-        emit ScopeTarget(roleKey, targetAddress);
-    }
-
-    /// @dev   Clears target clearance without deleting stored permissions.
-    ///        Global permissions can still authorize calls to this target.
+    /// @dev   Removes the target-wide permission and invalidates every
+    ///        per-function permission on this target. Global permissions
+    ///        may still authorize calls.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to revoke.
     function revokeTarget(
@@ -197,7 +191,15 @@ abstract contract Setup is RolesStorage {
         address targetAddress
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        delete roles[roleKey].clearance[targetAddress];
+
+        uint256 version =
+            roles[roleKey].targets[targetAddress].permission &
+                PERMISSION_VERSION_MASK;
+
+        // Clear the target-wide permission and bump the version.
+        roles[roleKey].targets[targetAddress].permission =
+            version + PERMISSION_VERSION_STEP;
+
         emit RevokeTarget(roleKey, targetAddress);
     }
 
@@ -205,8 +207,8 @@ abstract contract Setup is RolesStorage {
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets a permission for one selector on a target. It applies
-    ///        only while `scopeTarget` is in effect.
+    /// @dev   Sets a permission for one selector at the target's current
+    ///        version. Revoke any target-wide permission first.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target of the call.
     /// @param selector Function selector.
@@ -222,9 +224,16 @@ abstract contract Setup is RolesStorage {
         ExecutionOptions options
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        roles[roleKey].permissions[
-            _functionKey(targetAddress, selector)
-        ] = _storePermission(condition, options);
+
+        uint256 permission = roles[roleKey].targets[targetAddress].permission;
+        if (uint160(permission) != 0) {
+            revert TargetAlreadyAllowed(targetAddress);
+        }
+
+        uint256 version = permission & PERMISSION_VERSION_MASK;
+
+        roles[roleKey].targets[targetAddress].functions[selector] =
+            version | _storePermission(condition, options);
 
         emit AllowFunction(
             roleKey,
@@ -247,15 +256,17 @@ abstract contract Setup is RolesStorage {
         bytes4 selector,
         bytes calldata condition
     ) external onlyOwner {
-        roles[roleKey].permissions[
-            _globalFunctionKey(selector)
-        ] = _storePermission(condition, ExecutionOptions.None);
+        roles[roleKey].globalFunctions[selector] = _storePermission(
+            condition,
+            ExecutionOptions.None
+        );
 
         emit AllowFunctionGlobally(roleKey, selector, condition);
     }
 
-    /// @dev   Removes the target's permission for this selector.
-    ///        A global permission for the selector may now apply.
+    /// @dev   Removes the target's permission for this selector. Revoke any
+    ///        target-wide permission first. A global permission for the
+    ///        selector may now apply.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target of the call.
     /// @param selector Function selector.
@@ -265,9 +276,15 @@ abstract contract Setup is RolesStorage {
         bytes4 selector
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
-        delete roles[roleKey].permissions[
-            _functionKey(targetAddress, selector)
+
+        TargetPermissions storage config = roles[roleKey].targets[
+            targetAddress
         ];
+        if (uint160(config.permission) != 0) {
+            revert TargetAlreadyAllowed(targetAddress);
+        }
+        delete config.functions[selector];
+
         emit RevokeFunction(roleKey, targetAddress, selector);
     }
 
@@ -278,7 +295,7 @@ abstract contract Setup is RolesStorage {
         bytes32 roleKey,
         bytes4 selector
     ) external onlyOwner {
-        delete roles[roleKey].permissions[_globalFunctionKey(selector)];
+        delete roles[roleKey].globalFunctions[selector];
         emit RevokeFunctionGlobally(roleKey, selector);
     }
 

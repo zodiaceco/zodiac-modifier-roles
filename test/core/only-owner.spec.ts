@@ -165,28 +165,6 @@ describe("onlyOwner", () => {
       });
     });
 
-    describe("scopeTarget", () => {
-      it("succeeds when called by owner", async () => {
-        const { roles, owner, ROLE_KEY, TARGET } = await loadFixture(setup);
-
-        await roles.write.scopeTarget([ROLE_KEY, TARGET], {
-          account: owner.account,
-        });
-      });
-
-      it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
-        const { roles, nonOwner, ROLE_KEY, TARGET } = await loadFixture(setup);
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.scopeTarget([ROLE_KEY, TARGET], {
-            account: nonOwner.account,
-          }),
-          roles,
-          "OwnableUnauthorizedAccount",
-        );
-      });
-    });
-
     describe("revokeTarget", () => {
       it("succeeds when called by owner", async () => {
         const { roles, owner, ROLE_KEY, TARGET } = await loadFixture(setup);

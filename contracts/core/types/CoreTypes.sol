@@ -5,36 +5,54 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 /**
- * @dev Selects how `Authorization` resolves a permission for a target:
+ * @notice Memberships and permissions for a single role.
  *
- *      None      Fall back to the global entry for the call's selector.
- *      Target    Use the target's single permission (no global fallback).
- *      Function  Look up the selector on this target, falling back to the
- *                global entry if unset.
+ * @dev    Permission words (stored in `targets` and `globalFunctions`):
+ *             94         2             160
+ *         ┌─────────┬─────────┬──────────────────┐
+ *         │ version │ options │ conditionPointer │
+ *         └─────────┴─────────┴──────────────────┘
+ *
+ *         A zero condition pointer means unset, even with a nonzero version.
+ *         Otherwise it points to the packed condition in SSTORE2.
+ *         `options` is an `ExecutionOptions` bitmask. Global permissions
+ *         always have version zero.
+ *
+ * @custom:member members Validity window and remaining uses per module.
+ * @custom:member targets Target-wide and per-function permissions by address.
+ * @custom:member globalFunctions Fallback permissions by selector on any target.
  */
-enum Clearance {
-    None,
-    Target,
-    Function
+struct Role {
+    mapping(address => Membership) members;
+    mapping(address => TargetPermissions) targets;
+    mapping(bytes4 => uint256) globalFunctions;
 }
 
-/// @dev `permissions` stores `Send` at bit 160 and `DelegateCall` at bit 161.
-enum ExecutionOptions {
-    None,
-    Send,
-    DelegateCall,
-    Both
+/**
+ * @notice Target-wide and per-function permissions for one target address.
+ *
+ * @dev    Revoking the target increments its version, invalidating all
+ *         per-function permissions without iterating over selectors.
+ *
+ * @custom:member permission Current version and optional target-wide permission.
+ * @custom:member functions Per-selector permissions for use when the target-wide
+ *                permission is unset and the stored version matches the target's.
+ */
+struct TargetPermissions {
+    uint256 permission;
+    mapping(bytes4 => uint256) functions;
 }
+
+uint256 constant PERMISSION_VERSION_MASK = type(uint256).max << 162;
+uint256 constant PERMISSION_VERSION_STEP = 1 << 162;
 
 /**
  * @notice Validity window and remaining uses for a module's role membership.
  *
- * @dev    Packed into a single storage slot. `usesLeft == 0` means no
- *         membership. `type(uint64).max` for `end` means no expiry;
- *         `type(uint128).max` for `usesLeft` means unlimited uses.
+ * @dev    Packed into a single storage slot.
  *
- * @custom:member start First timestamp at which the membership is valid.
- * @custom:member end Last timestamp at which the membership is valid (`type(uint64).max` = no expiry).
+ * @custom:member start First valid timestamp.
+ * @custom:member end Last valid timestamp (`type(uint64).max` = no expiry).
  * @custom:member usesLeft Remaining uses (`0` = absent, `type(uint128).max` = unlimited).
  */
 struct Membership {
@@ -43,34 +61,10 @@ struct Membership {
     uint128 usesLeft;
 }
 
-/**
- * @notice Memberships and permissions for a single role.
- *
- * @dev    `permissions` key (bits)
- *             160        32        63        1
- *         ┌─────────┬──────────┬────────┬──────────┐
- *         │ address │ selector │ unused │ isTarget │
- *         └─────────┴──────────┴────────┴──────────┘
- *           - `target:*`         target, 0, isTarget = 1
- *           - `target:selector`  target, selector, isTarget = 0
- *           - `*:selector`       0, selector, isTarget = 0
- *
- *         `permissions` value (bits)
- *             94        2             160
- *         ┌────────┬─────────┬──────────────────┐
- *         │ unused │ options │ conditionPointer │
- *         └────────┴─────────┴──────────────────┘
- *
- *         A zero word means the entry is absent. `conditionPointer` is the
- *         address storing the packed condition.
- *
- * @custom:member members Validity window and remaining uses per module.
- * @custom:member clearance Permission lookup mode per target.
- * @custom:member permissions Execution options and condition pointer per
- *                target, function, or global function.
- */
-struct Role {
-    mapping(address => Membership) members;
-    mapping(address => Clearance) clearance;
-    mapping(bytes32 => uint256) permissions;
+/// @dev Bitmask stored in bits 160–161 of a permission word.
+enum ExecutionOptions {
+    None,
+    Send,
+    DelegateCall,
+    Both
 }

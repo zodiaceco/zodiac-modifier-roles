@@ -95,9 +95,6 @@ describe("Execution Mechanics", () => {
     // Set initial allowance: 1000
     await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n]);
 
-    // Scope target
-    await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
-
     // Allow the test function: fnThatMaybeReverts(uint256, bool)
     // We attach a WithinAllowance condition to track consumption.
     const amount = capture();
