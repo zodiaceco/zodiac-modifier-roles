@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IRolesCore} from "../../interfaces/IRolesCore.sol";
+import {IRolesCore} from "../interfaces/IRolesCore.sol";
 
 import {Units} from "../Units.sol";
 import {Operand} from "../pointers/Operand.sol";

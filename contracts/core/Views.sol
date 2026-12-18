@@ -4,14 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {IRolesCore} from "../interfaces/IRolesCore.sol";
-
 import "./Storage.sol";
 
 /**
  * @title Views - Reports role memberships and accrued or stored allowances.
  */
-abstract contract Views is RolesStorage, IRolesCore {
+abstract contract Views is RolesStorage {
     /// @dev    Returns a module's membership of a role.
     /// @return active Whether the module is enabled and within the validity
     ///         window

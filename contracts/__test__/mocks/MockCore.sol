@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Consumption, IEvaluator} from "../../interfaces/IEvaluator.sol";
-import {IRolesCore} from "../../interfaces/IRolesCore.sol";
+import {IRolesCore} from "../../evaluator/interfaces/IRolesCore.sol";
 
 /// @dev Minimal Core mock exposing `avatar()` and `allowance()` and
 ///      forwarding `evaluate` to an `IEvaluator` so `msg.sender` is a Core

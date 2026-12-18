@@ -4,6 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {IRolesCore} from "../interfaces/IRolesCore.sol";
+
 import {Literal} from "../pointers/Literal.sol";
 import {LocationLib} from "../pointers/Location.sol";
 import {Operand} from "../pointers/Operand.sol";
@@ -90,20 +92,10 @@ library Unpacker {
         captures.locations = LocationLib.allocate(shapeCount);
         captures.literals = literals;
         if (hasAvatar) {
-            captures.from = _avatar(core);
+            address avatar = IRolesCore(core).avatar();
+            captures.from = bytes32(uint256(uint160(avatar)));
         }
         captures.to = bytes32(uint256(uint160(to)));
         captures.value = bytes32(value);
-    }
-
-    function _avatar(address core) private view returns (bytes32 word) {
-        assembly {
-            mstore(0x00, 0x5aef7de6) // bytes4(keccak256("avatar()"))
-            let success := staticcall(gas(), core, 0x1c, 0x04, 0x00, 0x20)
-            if iszero(and(success, gt(returndatasize(), 0x1f))) {
-                revert(0, 0)
-            }
-            word := mload(0x00)
-        }
     }
 }

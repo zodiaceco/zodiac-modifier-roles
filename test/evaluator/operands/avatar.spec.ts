@@ -277,6 +277,21 @@ describe("Operands - Avatar", () => {
     assert.equal(failStatus, Status.NotEqual);
   });
 
+  it("reverts when Core returns dirty upper bits from avatar()", async () => {
+    // The fallback's first word is the hash of the selector, too large for an address.
+    const caller = await viem.deployContract("MockCalldataHasher");
+    const permission = await storePermission({
+      shape: singleAddr,
+      rule: eq(addr, avatar),
+    });
+    await viem.assertions.revert(
+      evaluator.read.evaluate(
+        [permission, zeroAddress, 0n, call(fn, [OTHER_ADDRESS]), []],
+        { account: caller.address },
+      ),
+    );
+  });
+
   it("a rule with no Avatar operand evaluates from a caller without avatar(), while one with Avatar reverts", async () => {
     const withoutAvatar = await storePermission({
       shape: singleAddr,
