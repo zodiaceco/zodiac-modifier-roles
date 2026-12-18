@@ -161,7 +161,7 @@ export async function setup({ viem }: Connection) {
   }
 
   /** Packs `condition` with `Evaluator.pack` and stores it as Core does. */
-  async function storePermission(condition: Condition): Promise<Address> {
+  async function storeCondition(condition: Condition): Promise<Address> {
     const packed = await evaluator.read.pack([flattenCondition(condition)]);
     return storePackedCondition(packed);
   }
@@ -209,7 +209,7 @@ export async function setup({ viem }: Connection) {
     evaluator,
     core,
     storePackedCondition,
-    storePermission,
+    storeCondition,
     evaluate,
     evaluateResult,
   };

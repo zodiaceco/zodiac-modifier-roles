@@ -9,7 +9,7 @@ import { and, eq, every, gt, lt, or, some } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const ADDR_A = "0x00000000000000000000000000000000000000aa";
 const ADDR_B = "0x00000000000000000000000000000000000000bb";
@@ -27,7 +27,7 @@ describe("Operator - Every", () => {
     const rule = every(items, gt(item, 10));
 
     it("passes when all elements match", async () => {
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[11n, 20n, 100n]])),
         Status.Ok,
@@ -35,12 +35,12 @@ describe("Operator - Every", () => {
     });
 
     it("passes on an empty array", async () => {
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, call(fn, [[]])), Status.Ok);
     });
 
     it("fails on the first, middle, or last mismatch and propagates child status", async () => {
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       for (const arr of [
         [5n, 20n, 30n],
         [20n, 10n, 30n],
@@ -54,7 +54,7 @@ describe("Operator - Every", () => {
     });
 
     it("propagates OrViolation from a failing element", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: every(items, or(eq(item, w32(1)), eq(item, w32(2)))),
       });
@@ -65,7 +65,7 @@ describe("Operator - Every", () => {
     });
 
     it("reports the first failure's status when later elements fail differently", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: every(items, and(gt(item, 10), lt(item, 20))),
       });
@@ -101,7 +101,7 @@ describe("Operator - Every", () => {
         items,
         and(gt(amount, 0), eq(addr, encode("address", ADDR_A))),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -135,7 +135,7 @@ describe("Operator - Every", () => {
 
       // Opaque bytes[]
       let shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-      let permission = await storePermission({
+      let permission = await storeCondition({
         shape,
         rule: every(items, eq(item, "0xaa")),
       });
@@ -158,7 +158,7 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      permission = await storePermission({
+      permission = await storeCondition({
         shape,
         rule: every(items, gt(innerWord, 10)),
       });
@@ -202,7 +202,7 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every(items, and(gt(amount, 0), eq(payload, "0xaa")));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -250,7 +250,7 @@ describe("Operator - Every", () => {
           and(eq(x, w32(2)), eq(y, w32(20))),
         ),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -293,7 +293,7 @@ describe("Operator - Every", () => {
         [xs, ys, zs],
         and(eq(x, "0xaa"), eq(y, "0xbb"), eq(z, "0xcc")),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -338,7 +338,7 @@ describe("Operator - Every", () => {
         [tuples, limits],
         and(gt(amount, 0), eq(data, "0xff"), lt(limit, 100)),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -380,7 +380,7 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every([xs, ys], and(eq(x, w32(1)), eq(y, w32(2))));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, call(fn, [[], []])), Status.Ok);
     });
 
@@ -396,7 +396,7 @@ describe("Operator - Every", () => {
           array({ as: ys }, word({ as: y })),
         ),
       );
-      let permission = await storePermission({
+      let permission = await storeCondition({
         shape,
         rule: every([xs, ys], gt(x, 0)),
       });
@@ -420,7 +420,7 @@ describe("Operator - Every", () => {
           array({ as: zs }, word({ as: z })),
         ),
       );
-      permission = await storePermission({
+      permission = await storeCondition({
         shape,
         rule: every([xs, ys, zs], gt(x, 0)),
       });
@@ -440,7 +440,7 @@ describe("Operator - Every", () => {
       let shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, word({ as: cell })))),
       );
-      let permission = await storePermission({
+      let permission = await storeCondition({
         shape,
         rule: every(rows, every(row, gt(cell, 0))),
       });
@@ -463,7 +463,7 @@ describe("Operator - Every", () => {
       shape = calldata(
         tuple(array({ as: rows }, array({ as: row }, buffer({ as: cell })))),
       );
-      permission = await storePermission({
+      permission = await storeCondition({
         shape,
         rule: every(rows, some(row, eq(cell, "0xaa"))),
       });
@@ -495,7 +495,7 @@ describe("Operator - Every", () => {
           array({ as: rowsB }, array({ as: rowB }, word({ as: cellB }))),
         ),
       );
-      permission = await storePermission({
+      permission = await storeCondition({
         shape,
         rule: every(
           [rowsA, rowsB],
@@ -533,7 +533,7 @@ describe("Operator - Every", () => {
         tuple(word({ as: header }), array({ as: items }, word({ as: item }))),
       );
       const rule = every(items, and(eq(header, w32(99)), gt(item, 0)));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [99n, [1n, 2n]])),
         Status.Ok,
@@ -553,7 +553,7 @@ describe("Operator - Every", () => {
         every(items, gt(item, 0)),
         some(items, eq(item, w32(5))),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[1n, 5n, 2n]])),
         Status.Ok,
@@ -581,7 +581,7 @@ describe("Operator - Every", () => {
         ),
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
-      let permission = await storePermission({
+      let permission = await storeCondition({
         shape,
         rule: every(items, gt(item, 0)),
       });
@@ -605,7 +605,7 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      permission = await storePermission({
+      permission = await storeCondition({
         shape,
         rule: every([items, otherItems], gt(item, 0)),
       });
@@ -638,7 +638,7 @@ describe("Operator - Every", () => {
           ),
         ),
       );
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: every(items, eq(a1, w32(1))),
       });
@@ -678,7 +678,7 @@ describe("Operator - Every", () => {
         ),
       );
       const rule = every(items, or(eq(a1, w32(1)), eq(b1, w32(9))));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -705,7 +705,7 @@ describe("Operator - Every", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
       );
       const rule = or(every(items, gt(item, 5)), eq(fallback, w32(7)));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(uint256[])", [[6n, 9n]])),
         Status.Ok,

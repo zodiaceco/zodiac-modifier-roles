@@ -9,7 +9,7 @@ import { and, eq, every, gt, int, lt, some, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const uHex = (value: bigint, size: number): Hex => numberToHex(value, { size });
 const iHex = (value: bigint, size: number): Hex =>
@@ -24,11 +24,11 @@ describe("Comparison widths & interpretations", () => {
     const x = capture();
     const shape = calldata(tuple(buffer({ as: x })));
     const check = async (
-      rule: Parameters<typeof storePermission>[0]["rule"],
+      rule: Parameters<typeof storeCondition>[0]["rule"],
       payload: Hex,
       expected: Status,
     ) => {
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bytes)", [payload])),
         expected,
@@ -100,7 +100,7 @@ describe("Comparison widths & interpretations", () => {
     const widths = [1, 2, 4, 16, 31, 32];
 
     it("100 as 1, 2, 4, 16, 31 and 32 bytes passes every unsigned comparison alike", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(eq(uint(x), 100n), gt(x, 99n), lt(x, 101n)),
       });
@@ -116,7 +116,7 @@ describe("Comparison widths & interpretations", () => {
     });
 
     it("-100 as 1, 2, 4, 16, 31 and 32 bytes passes every signed comparison alike", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(eq(int(x), -100n), gt(int(x), -101n), lt(int(x), -99n)),
       });
@@ -132,7 +132,7 @@ describe("Comparison widths & interpretations", () => {
     });
 
     it("raw Equal (Interpretation.Raw) tells those widths apart", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(x, uHex(100n, 4)),
       });
@@ -151,7 +151,7 @@ describe("Comparison widths & interpretations", () => {
       const w = capture();
       const wordShape = calldata(tuple(word({ as: w })));
       for (const size of widths) {
-        const unsignedPermission = await storePermission({
+        const unsignedPermission = await storeCondition({
           shape: wordShape,
           rule: and(
             eq(uint(w), uint(uHex(100n, size))),
@@ -167,7 +167,7 @@ describe("Comparison widths & interpretations", () => {
           Status.Ok,
         );
 
-        const signedPermission = await storePermission({
+        const signedPermission = await storeCondition({
           shape: wordShape,
           rule: and(
             eq(int(w), int(iHex(-100n, size))),
@@ -200,7 +200,7 @@ describe("Comparison widths & interpretations", () => {
           buffer({ as: last }),
         ),
       );
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(
           gt(first, "0x64"),
@@ -228,7 +228,7 @@ describe("Comparison widths & interpretations", () => {
     it("a buffer inside a tuple", async () => {
       const inner = capture();
       const shape = calldata(tuple(tuple(word(), buffer({ as: inner }))));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(int(inner), -10n),
       });
@@ -247,7 +247,7 @@ describe("Comparison widths & interpretations", () => {
       const items = capture();
       const item = capture();
       const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: every(items, and(gt(int(item), -10n), lt(int(item), 10n))),
       });
@@ -273,7 +273,7 @@ describe("Comparison widths & interpretations", () => {
       const shape = calldata(
         tuple(buffer({ leadingBytes: 4 }, tuple(buffer({ as: inner })))),
       );
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(inner, "0x64"),
       });
@@ -291,7 +291,7 @@ describe("Comparison widths & interpretations", () => {
       const items = capture();
       const item = capture();
       const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: some(items, lt(int(item), -50n)),
       });
@@ -327,7 +327,7 @@ describe("Comparison widths & interpretations", () => {
         lt(int(c), 1),
       ];
       for (const rule of rules) {
-        const permission = await storePermission({ shape, rule });
+        const permission = await storeCondition({ shape, rule });
         assert.equal(await evaluate(permission, data), Status.Malformed);
       }
     });

@@ -9,7 +9,7 @@ import { and, int, lt } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const iHex = (value: bigint, size: number): Hex =>
   numberToHex(BigInt.asUintN(size * 8, value), { size });
@@ -24,11 +24,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("compares an int256, positive and negative", async () => {
-      const belowPos = await storePermission({
+      const belowPos = await storeCondition({
         shape,
         rule: lt(int(x), 100n),
       });
-      const belowNeg = await storePermission({
+      const belowNeg = await storeCondition({
         shape,
         rule: lt(int(x), -100n),
       });
@@ -47,7 +47,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares an int8, sign-extended by the ABI", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), -10n),
       });
@@ -61,11 +61,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares against int256.min and int256.max", async () => {
-      const belowMin = await storePermission({
+      const belowMin = await storeCondition({
         shape,
         rule: lt(int(x), minInt256),
       });
-      const belowMax = await storePermission({
+      const belowMax = await storeCondition({
         shape,
         rule: lt(int(x), maxInt256),
       });
@@ -81,11 +81,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("reads uint256.max as -1 when interpreted with int()", async () => {
-      const belowZero = await storePermission({
+      const belowZero = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storePermission({
+      const belowNeg1 = await storeCondition({
         shape,
         rule: lt(int(x), -1n),
       });
@@ -105,11 +105,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("sign-extends 1 byte: 0x7f, 0x80, 0xff", async () => {
-      const belowZero = await storePermission({
+      const belowZero = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storePermission({
+      const belowNeg1 = await storeCondition({
         shape,
         rule: lt(int(x), -1n),
       });
@@ -129,11 +129,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
         const min = -(1n << BigInt(size * 8 - 1));
         const max = (1n << BigInt(size * 8 - 1)) - 1n;
 
-        const belowMax = await storePermission({
+        const belowMax = await storeCondition({
           shape,
           rule: lt(int(x), max),
         });
-        const belowZero = await storePermission({
+        const belowZero = await storeCondition({
           shape,
           rule: lt(int(x), 0n),
         });
@@ -152,7 +152,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("takes the sign from the first byte of the payload, not the last", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
@@ -166,7 +166,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("reads 0x00ff as 255 and 0xff as -1", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
@@ -178,11 +178,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("reads 0xff80 as -128 and 0x80 as -128", async () => {
-      const belowNeg127 = await storePermission({
+      const belowNeg127 = await storeCondition({
         shape,
         rule: lt(int(x), -127n),
       });
-      const belowNeg128 = await storePermission({
+      const belowNeg128 = await storeCondition({
         shape,
         rule: lt(int(x), -128n),
       });
@@ -198,7 +198,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     it("does not pick up a sign bit from the padding or the next parameter", async () => {
       const payload = capture();
       const twoParams = calldata(tuple(buffer({ as: payload }), word()));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: twoParams,
         rule: lt(int(payload), 0n),
       });
@@ -226,7 +226,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("compares 32 bytes, positive and negative", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), -100n),
       });
@@ -240,11 +240,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("compares at int256.min and int256.max", async () => {
-      const belowMin = await storePermission({
+      const belowMin = await storeCondition({
         shape,
         rule: lt(int(x), minInt256),
       });
-      const belowMax = await storePermission({
+      const belowMax = await storeCondition({
         shape,
         rule: lt(int(x), maxInt256),
       });
@@ -277,7 +277,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on 33 bytes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), maxInt256),
       });
@@ -291,7 +291,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("fails with Malformed on 64 bytes, even when each half alone passes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
@@ -306,7 +306,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("fails with Malformed on 33 bytes of 0xff", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), maxInt256),
       });
@@ -325,7 +325,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on an empty payload", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), 100n),
       });
@@ -336,7 +336,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("fails with Malformed on an empty payload against a negative literal", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), -100n),
       });
@@ -352,11 +352,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("fails when equal, positive and negative", async () => {
-      const pos = await storePermission({
+      const pos = await storeCondition({
         shape,
         rule: lt(int(x), 42n),
       });
-      const neg = await storePermission({
+      const neg = await storeCondition({
         shape,
         rule: lt(int(x), -42n),
       });
@@ -371,11 +371,11 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("-1 against 0, and 0 against -1", async () => {
-      const belowZero = await storePermission({
+      const belowZero = await storeCondition({
         shape,
         rule: lt(int(x), 0n),
       });
-      const belowNeg1 = await storePermission({
+      const belowNeg1 = await storeCondition({
         shape,
         rule: lt(int(x), -1n),
       });
@@ -390,7 +390,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     });
 
     it("int256.min against int256.min + 1", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: lt(int(x), minInt256 + 1n),
       });
@@ -416,7 +416,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
         const negBound = -(1n << BigInt(size * 8 - 1)) + 1n;
         const posBound = (1n << BigInt(size * 8 - 1)) - 1n;
 
-        const belowNeg = await storePermission({
+        const belowNeg = await storeCondition({
           shape,
           rule: lt(int(x), int(iHex(negBound, size))),
         });
@@ -432,7 +432,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
           Status.NotLessThan,
         );
 
-        const belowPos = await storePermission({
+        const belowPos = await storeCondition({
           shape,
           rule: lt(int(x), int(iHex(posBound, size))),
         });
@@ -453,15 +453,15 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
     it("distinguishes int('0xff') (-1) from int('0x00ff') and unsigned lt(x, '0xff') (+255)", async () => {
       const x = capture();
       const shape = calldata(tuple(word({ as: x })));
-      const belowNeg1 = await storePermission({
+      const belowNeg1 = await storeCondition({
         shape,
         rule: lt(int(x), int("0xff")),
       });
-      const below255Int = await storePermission({
+      const below255Int = await storeCondition({
         shape,
         rule: lt(int(x), int("0x00ff")),
       });
-      const below255Uint = await storePermission({
+      const below255Uint = await storeCondition({
         shape,
         rule: lt(x, "0xff"),
       });
@@ -496,7 +496,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
       const b = capture();
       const shape = calldata(tuple(buffer({ as: a }), buffer({ as: b })));
       // 0x9c = -100 (1 byte), 0xff9c = -100 (2 bytes)
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(lt(int(a), int("0x9c")), lt(int(b), int("0xff9c"))),
       });
@@ -526,7 +526,7 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
     );
     const rule = lt(int(c), 1);
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,

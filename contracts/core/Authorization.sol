@@ -7,7 +7,7 @@ pragma solidity >=0.8.28 <0.9.0;
 import "../interfaces/IEvaluator.sol";
 import "../interfaces/ITransactionUnwrapper.sol";
 
-import "./Storage.sol";
+import "./RolesStorage.sol";
 
 /**
  * @title Authorization - Checks each call against a single role permission.

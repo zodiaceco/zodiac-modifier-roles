@@ -28,7 +28,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storePackedCondition, storePermission, evaluate } =
+const { evaluator, core, storePackedCondition, storeCondition, evaluate } =
   await setup(connection);
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
@@ -71,7 +71,7 @@ describe("Operands - packed form", () => {
       { as: root },
       tuple(word({ as: recipient }), word({ as: amount })),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         eq(len(root), 4 + 64),
@@ -105,7 +105,7 @@ describe("Operands - packed form", () => {
 
   it("an empty literal survives packing (eq against an empty buffer)", async () => {
     const payload = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(buffer({ as: payload }))),
       rule: eq(payload, "0x"),
     });
@@ -123,7 +123,7 @@ describe("Operands - packed form", () => {
     const payload = capture();
     const shape = calldata(tuple(buffer({ as: payload })));
 
-    const oneByte = await storePermission({
+    const oneByte = await storeCondition({
       shape,
       rule: eq(payload, "0xab"),
     });
@@ -134,7 +134,7 @@ describe("Operands - packed form", () => {
 
     // >255 bytes exercises both bytes of the 16-bit literal length field
     const longLiteral = `0x${"cd".repeat(300)}` as Hex;
-    const longPermission = await storePermission({
+    const longPermission = await storeCondition({
       shape,
       rule: eq(payload, longLiteral),
     });
@@ -162,7 +162,7 @@ describe("Operands - packed form", () => {
     const payload = capture();
     const longLiteral = `0x${"aa".repeat(300)}` as Hex;
     // Long literal is operands[0], capture is operands[1]
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(buffer({ as: payload }))),
       rule: eq(longLiteral, payload),
     });
@@ -184,7 +184,7 @@ describe("Operands - packed form", () => {
     const shape = calldata(
       tuple(buffer({ as: first }), word({ as: second }), buffer({ as: third })),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         eq(first, longLiteral),
@@ -209,7 +209,7 @@ describe("Operands - packed form", () => {
     const ys = capture();
     const y = capture();
 
-    const oneArr = await storePermission({
+    const oneArr = await storeCondition({
       shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
       rule: some(xs, eq(x, w32(5))),
     });
@@ -218,7 +218,7 @@ describe("Operands - packed form", () => {
       Status.Ok,
     );
 
-    const twoArrs = await storePermission({
+    const twoArrs = await storeCondition({
       shape: calldata(
         tuple(
           array({ as: xs }, word({ as: x })),
@@ -313,7 +313,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         slice(payload, 2, eq(payload, "0xdeadbeef")),
@@ -344,7 +344,7 @@ describe("Operands - packed form", () => {
     const shape = calldata(
       tuple(buffer({ as: rawAddr }), buffer({ as: signedBuf })),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         eq(uint(rawAddr), uint(from)),
@@ -390,7 +390,7 @@ describe("Operands - packed form", () => {
 
   it("a ReturnData operand keeps its word index, and operands after it are read at the right offset", async () => {
     const x = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word({ as: x }))),
       rule: staticcall(
         callTarget.address,
@@ -415,7 +415,7 @@ describe("Operands - packed form", () => {
     const a = capture();
     const b = capture();
     const c = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word({ as: a }), word({ as: b }), word({ as: c }))),
       rule: and(eq(from, a), eq(to, b), eq(value, c)),
     });
@@ -439,7 +439,7 @@ describe("Operands - packed form", () => {
   it("Call with 2 and with 3+ operands evaluates as written, and rules after it are read at the right offset", async () => {
     const x = capture();
     const tailWord = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word({ as: x }), word({ as: tailWord }))),
       rule: and(
         staticcall(callTarget.address, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
@@ -752,7 +752,7 @@ describe("Operands - packed form", () => {
     const outerWord = capture();
     const arr = capture();
     const elemBuf = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(
         tuple(
           tuple(
@@ -819,7 +819,7 @@ describe("Operands - packed form", () => {
 
   it("skips querying avatar() when HAS_FROM is unset in the header", async () => {
     const a = capture();
-    const withoutFrom = await storePermission({
+    const withoutFrom = await storeCondition({
       shape: calldata(tuple(word({ as: a }))),
       rule: eq(a, w32(7)),
     });
@@ -836,7 +836,7 @@ describe("Operands - packed form", () => {
     );
     assert.equal(status, Status.Ok);
 
-    const withFrom = await storePermission({
+    const withFrom = await storeCondition({
       shape: calldata(tuple(word({ as: a }))),
       rule: eq(a, from),
     });
@@ -858,7 +858,7 @@ describe("Operands - packed form", () => {
     // 300 words: the last one is shape 301, beyond one byte
     const last = capture();
     const words = Array.from({ length: 299 }, () => word());
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word(), ...words.slice(1), word({ as: last }))),
       rule: eq(last, w32(7)),
     });
@@ -884,7 +884,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         withinRatio(a, b, { minBps: 9000, maxBps: 11000 }),
@@ -956,7 +956,7 @@ describe("Operands - packed form", () => {
         word({ as: tailWord }),
       ),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: and(
         withinAllowance(key2, a),

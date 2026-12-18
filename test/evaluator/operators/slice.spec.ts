@@ -31,7 +31,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 describe("Operator - Slice", () => {
   after(async () => {
@@ -45,7 +45,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // 1 byte
-      const oneByte = await storePermission({
+      const oneByte = await storeCondition({
         shape,
         rule: slice(buf, 0, 1, eq(buf, "0xab")),
       });
@@ -59,7 +59,7 @@ describe("Operator - Slice", () => {
       );
 
       // Multi-byte at non-zero offset
-      const fourBytes = await storePermission({
+      const fourBytes = await storeCondition({
         shape,
         rule: slice(buf, 4, 8, eq(buf, "0xdeadbeef")),
       });
@@ -77,7 +77,7 @@ describe("Operator - Slice", () => {
       );
 
       // Full 32 bytes
-      const word32 = await storePermission({
+      const word32 = await storeCondition({
         shape,
         rule: slice(buf, 2, 34, eq(buf, w32(12345))),
       });
@@ -98,7 +98,7 @@ describe("Operator - Slice", () => {
 
       // >32 bytes (40 bytes)
       const forty = `0x${"5a".repeat(40)}` as Hex;
-      const longSlice = await storePermission({
+      const longSlice = await storeCondition({
         shape,
         rule: slice(buf, 1, 41, eq(buf, forty)),
       });
@@ -117,7 +117,7 @@ describe("Operator - Slice", () => {
 
     it("slices [start, len) when end is omitted", async () => {
       const buf = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 4, eq(buf, "0xdeadbeef")),
       });
@@ -135,7 +135,7 @@ describe("Operator - Slice", () => {
     it("slices a Word (packed sub-fields) and a normal Buffer (incl. leadingBytes)", async () => {
       // Packed uint256 word: bytes [24..28) = 0xdeadbeef, bytes [28..32) = 0x00000064
       const packedWord = capture();
-      const wordPermission = await storePermission({
+      const wordPermission = await storeCondition({
         shape: calldata(tuple(word({ as: packedWord }))),
         rule: and(
           slice(packedWord, 24, 28, eq(packedWord, "0xdeadbeef")),
@@ -160,7 +160,7 @@ describe("Operator - Slice", () => {
       const arg = capture();
       const innerCall = call("function fn(uint256)", [7n]);
       const selector = innerCall.slice(0, 10) as Hex;
-      const normalPermission = await storePermission({
+      const normalPermission = await storeCondition({
         shape: calldata({ as: root }, tuple(word({ as: arg }))),
         rule: and(slice(root, 0, 4, eq(root, selector)), eq(arg, w32(7))),
       });
@@ -178,7 +178,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes,uint256)";
 
       // Slice 2 bytes in the middle of a 6-byte buffer; surrounding 0xff bytes must not affect gt/lt
-      const midPermission = await storePermission({
+      const midPermission = await storeCondition({
         shape,
         rule: slice(buf, 2, 4, and(gt(buf, 9n), lt(buf, 11n))),
       });
@@ -188,7 +188,7 @@ describe("Operator - Slice", () => {
       );
 
       // Slice ending right at payload end does not read trailing ABI padding or next param
-      const endPermission = await storePermission({
+      const endPermission = await storeCondition({
         shape,
         rule: slice(buf, 2, 4, eq(buf, "0x000a")),
       });
@@ -204,7 +204,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // Unsigned 4-byte eq, gt & lt
-      const unsignedPermission = await storePermission({
+      const unsignedPermission = await storeCondition({
         shape,
         rule: slice(buf, 1, 5, and(gt(buf, 100n), lt(buf, 200n))),
       });
@@ -221,7 +221,7 @@ describe("Operator - Slice", () => {
         Status.NotLessThan,
       );
 
-      const unsignedEqPermission = await storePermission({
+      const unsignedEqPermission = await storeCondition({
         shape,
         rule: slice(buf, 1, 2, eq(uint(buf), 254n)),
       });
@@ -235,7 +235,7 @@ describe("Operator - Slice", () => {
       );
 
       // Signed 1-byte slice: 0xfe = -2, 0x01 = +1
-      const signedPermission = await storePermission({
+      const signedPermission = await storeCondition({
         shape,
         rule: slice(buf, 1, 2, and(gt(int(buf), -5n), lt(int(buf), 0n))),
       });
@@ -252,7 +252,7 @@ describe("Operator - Slice", () => {
         Status.NotGreaterThan,
       );
 
-      const signedEqPermission = await storePermission({
+      const signedEqPermission = await storeCondition({
         shape,
         rule: slice(buf, 1, 2, eq(int(buf), -2n)),
       });
@@ -271,7 +271,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const zeroLen = await storePermission({
+      const zeroLen = await storeCondition({
         shape,
         rule: slice(buf, 2, 2, gt(buf, 0n)),
       });
@@ -280,7 +280,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const over32 = await storePermission({
+      const over32 = await storeCondition({
         shape,
         rule: slice(buf, 0, 33, lt(buf, maxUint256)),
       });
@@ -289,7 +289,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const signedOver32 = await storePermission({
+      const signedOver32 = await storeCondition({
         shape,
         rule: slice(buf, 0, 33, gt(int(buf), -1n)),
       });
@@ -304,7 +304,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const midEmpty = await storePermission({
+      const midEmpty = await storeCondition({
         shape,
         rule: slice(buf, 2, 2, eq(buf, "0x")),
       });
@@ -313,7 +313,7 @@ describe("Operator - Slice", () => {
         Status.Ok,
       );
 
-      const endEmpty = await storePermission({
+      const endEmpty = await storeCondition({
         shape,
         rule: slice(buf, 4, eq(buf, "0x")),
       });
@@ -336,7 +336,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(uint256[])";
 
       // Open tail [1, len) with Every (replaces ArrayTailMatches)
-      const tailEvery = await storePermission({
+      const tailEvery = await storeCondition({
         shape,
         rule: slice(xs, 1, every(xs, gt(x, 10n))),
       });
@@ -350,7 +350,7 @@ describe("Operator - Slice", () => {
       );
 
       // Middle window [1, 3) with Some (ignores matching values outside [1, 3))
-      const midSome = await storePermission({
+      const midSome = await storeCondition({
         shape,
         rule: slice(xs, 1, 3, some(xs, eq(x, w32(99)))),
       });
@@ -368,7 +368,7 @@ describe("Operator - Slice", () => {
       // bytes[]
       const bs = capture();
       const b = capture();
-      const bytesPermission = await storePermission({
+      const bytesPermission = await storeCondition({
         shape: calldata(tuple(array({ as: bs }, buffer({ as: b })))),
         rule: slice(bs, 1, 3, every(bs, eq(b, "0xdead"))),
       });
@@ -393,7 +393,7 @@ describe("Operator - Slice", () => {
       const items = capture();
       const num = capture();
       const data = capture();
-      const tuplePermission = await storePermission({
+      const tuplePermission = await storeCondition({
         shape: calldata(
           tuple(
             array(
@@ -447,7 +447,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(uint256[],uint256[])";
 
       // Slice xs[1:] (len 2) and ys[0:2] (len 2) from arrays of different original lengths
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: slice(xs, 1, slice(ys, 0, 2, every([xs, ys], eq(x, y)))),
       });
@@ -480,19 +480,19 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(array({ as: xs }, word({ as: x }))));
       const fn = "function fn(uint256[])";
 
-      const tailEvery = await storePermission({
+      const tailEvery = await storeCondition({
         shape,
         rule: slice(xs, 1, every(xs, eq(x, w32(999)))),
       });
       assert.equal(await evaluate(tailEvery, call(fn, [[1n]])), Status.Ok);
 
-      const negEndEvery = await storePermission({
+      const negEndEvery = await storeCondition({
         shape,
         rule: slice(xs, 0, -1, every(xs, eq(x, w32(999)))),
       });
       assert.equal(await evaluate(negEndEvery, call(fn, [[1n]])), Status.Ok);
 
-      const tailSome = await storePermission({
+      const tailSome = await storeCondition({
         shape,
         rule: slice(xs, 1, some(xs, eq(x, w32(1)))),
       });
@@ -507,7 +507,7 @@ describe("Operator - Slice", () => {
       const inner = capture();
       const elem = capture();
 
-      const uintPermission = await storePermission({
+      const uintPermission = await storeCondition({
         shape: calldata(
           tuple(array({ as: outer }, array({ as: inner }, word({ as: elem })))),
         ),
@@ -538,7 +538,7 @@ describe("Operator - Slice", () => {
         Status.NotGreaterThan,
       );
 
-      const bytesPermission = await storePermission({
+      const bytesPermission = await storeCondition({
         shape: calldata(
           tuple(
             array({ as: outer }, array({ as: inner }, buffer({ as: elem }))),
@@ -575,7 +575,7 @@ describe("Operator - Slice", () => {
     it("slices an element capture (Word / Buffer) inside Every / Some", async () => {
       const bs = capture();
       const b = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(array({ as: bs }, buffer({ as: b })))),
         rule: every(bs, slice(b, 0, 2, eq(b, "0xabcd"))),
       });
@@ -602,7 +602,7 @@ describe("Operator - Slice", () => {
       const bufShape = calldata(tuple(buffer({ as: buf })));
       const bufFn = "function fn(bytes)";
 
-      const wholeBuf = await storePermission({
+      const wholeBuf = await storeCondition({
         shape: bufShape,
         rule: slice(buf, 0, 4, eq(buf, "0x11223344")),
       });
@@ -611,7 +611,7 @@ describe("Operator - Slice", () => {
         Status.Ok,
       );
 
-      const emptyAtEnd = await storePermission({
+      const emptyAtEnd = await storeCondition({
         shape: bufShape,
         rule: and(
           slice(buf, 4, eq(buf, "0x")),
@@ -624,7 +624,7 @@ describe("Operator - Slice", () => {
       );
 
       // Empty buffer with (0), (0, 0)
-      const emptyBuf = await storePermission({
+      const emptyBuf = await storeCondition({
         shape: bufShape,
         rule: and(
           slice(buf, 0, eq(buf, "0x")),
@@ -638,7 +638,7 @@ describe("Operator - Slice", () => {
       const x = capture();
       const arrShape = calldata(tuple(array({ as: xs }, word({ as: x }))));
       const arrFn = "function fn(uint256[])";
-      const arrEdges = await storePermission({
+      const arrEdges = await storeCondition({
         shape: arrShape,
         rule: and(
           slice(xs, 0, 3, every(xs, gt(x, 0n))),
@@ -654,7 +654,7 @@ describe("Operator - Slice", () => {
 
     it("resolves negative start, negative end, and both negative on bytes and arrays", async () => {
       const buf = capture();
-      const bufPermission = await storePermission({
+      const bufPermission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(buf, -2, eq(buf, "0x5566")),
@@ -672,7 +672,7 @@ describe("Operator - Slice", () => {
 
       const xs = capture();
       const x = capture();
-      const arrPermission = await storePermission({
+      const arrPermission = await storeCondition({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: and(
           slice(xs, -1, every(xs, eq(x, w32(50)))),
@@ -696,7 +696,7 @@ describe("Operator - Slice", () => {
       const arrFn = "function fn(uint256[])";
 
       // slice([], 1) must be Malformed, never vacuous Every Ok
-      const emptyTail = await storePermission({
+      const emptyTail = await storeCondition({
         shape: arrShape,
         rule: slice(xs, 1, every(xs, eq(x, w32(1)))),
       });
@@ -706,7 +706,7 @@ describe("Operator - Slice", () => {
       );
 
       // end = len + 1
-      const arrEndOver = await storePermission({
+      const arrEndOver = await storeCondition({
         shape: arrShape,
         rule: slice(xs, 0, 4, every(xs, gt(x, 0n))),
       });
@@ -717,7 +717,7 @@ describe("Operator - Slice", () => {
 
       // Truncated buffer under lt: 5-byte buffer must not clamp [4, 8) to 1 byte and pass lt(1000)
       const buf = capture();
-      const truncated = await storePermission({
+      const truncated = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 4, 8, lt(buf, 1000n)),
       });
@@ -734,7 +734,7 @@ describe("Operator - Slice", () => {
       const arrFn = "function fn(uint256[])";
       const ten = [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n];
 
-      const negEnd = await storePermission({
+      const negEnd = await storeCondition({
         shape: arrShape,
         rule: slice(xs, 0, -20, every(xs, eq(x, w32(999)))),
       });
@@ -743,7 +743,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const negStart = await storePermission({
+      const negStart = await storeCondition({
         shape: arrShape,
         rule: slice(xs, -11, every(xs, gt(x, 0n))),
       });
@@ -753,7 +753,7 @@ describe("Operator - Slice", () => {
       );
 
       const buf = capture();
-      const bufNegStart = await storePermission({
+      const bufNegStart = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, -5, eq(buf, "0x")),
       });
@@ -768,7 +768,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const posInverted = await storePermission({
+      const posInverted = await storeCondition({
         shape,
         rule: slice(buf, 3, 2, eq(buf, "0x")),
       });
@@ -777,7 +777,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const negInverted = await storePermission({
+      const negInverted = await storeCondition({
         shape,
         rule: slice(buf, -1, -3, eq(buf, "0x")),
       });
@@ -786,7 +786,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const mixedInverted = await storePermission({
+      const mixedInverted = await storeCondition({
         shape,
         rule: slice(buf, 3, -2, eq(buf, "0x")),
       });
@@ -801,7 +801,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const minStart = await storePermission({
+      const minStart = await storeCondition({
         shape,
         rule: slice(buf, minInt256, eq(buf, "0x")),
       });
@@ -810,7 +810,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const minEnd = await storePermission({
+      const minEnd = await storeCondition({
         shape,
         rule: slice(buf, 0, minInt256, eq(buf, "0x")),
       });
@@ -819,7 +819,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const maxEnd = await storePermission({
+      const maxEnd = await storeCondition({
         shape,
         rule: slice(buf, 0, maxInt256, eq(buf, "0x")),
       });
@@ -835,7 +835,7 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // 0x05 -> +5, 0xff -> -1 on 8-byte buffer -> [5, 7)
-      const shortNeg = await storePermission({
+      const shortNeg = await storeCondition({
         shape,
         rule: slice(buf, "0x05", "0xff", eq(buf, "0x6677")),
       });
@@ -846,7 +846,7 @@ describe("Operator - Slice", () => {
 
       // 0x00ff -> +255 (2 bytes, top bit 0), so [255, 256) on a 256-byte buffer
       const longBuf = `0x${"00".repeat(255)}ab` as Hex;
-      const twoBytePos = await storePermission({
+      const twoBytePos = await storeCondition({
         shape,
         rule: slice(buf, "0x00ff", eq(buf, "0xab")),
       });
@@ -859,14 +859,14 @@ describe("Operator - Slice", () => {
       const fn = "function fn(bytes)";
 
       // Int 0xff -> -1 (last byte of a 4-byte buffer)
-      const intNeg = await storePermission({
+      const intNeg = await storeCondition({
         shape,
         rule: slice(buf, int("0xff"), eq(buf, "0x44")),
       });
       assert.equal(await evaluate(intNeg, call(fn, ["0x11223344"])), Status.Ok);
 
       // Uint 0xff -> +255 (out of bounds on 4-byte buffer, last byte of 256-byte buffer)
-      const uintPos = await storePermission({
+      const uintPos = await storeCondition({
         shape,
         rule: slice(buf, uint("0xff"), eq(buf, "0xab")),
       });
@@ -893,7 +893,7 @@ describe("Operator - Slice", () => {
       );
       const fn = "function fn(bytes,int256,int256)";
 
-      const bothCaps = await storePermission({
+      const bothCaps = await storeCondition({
         shape,
         rule: slice(buf, startCap, endCap, eq(buf, "0xdeadbeef")),
       });
@@ -915,7 +915,7 @@ describe("Operator - Slice", () => {
       );
 
       // Start only (open end)
-      const startOnly = await storePermission({
+      const startOnly = await storeCondition({
         shape,
         rule: slice(buf, startCap, eq(buf, "0xbeef")),
       });
@@ -925,7 +925,7 @@ describe("Operator - Slice", () => {
       );
 
       // End only (literal start)
-      const endOnly = await storePermission({
+      const endOnly = await storeCondition({
         shape,
         rule: slice(buf, 0, endCap, eq(buf, "0xdead")),
       });
@@ -941,7 +941,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf }), word({ as: bound })));
       const fn = "function fn(bytes,uint256)";
 
-      const uintBound = await storePermission({
+      const uintBound = await storeCondition({
         shape,
         rule: slice(buf, 0, uint(bound), eq(buf, "0x112233")),
       });
@@ -954,7 +954,7 @@ describe("Operator - Slice", () => {
     it("reads a captured Int word with the top bit set as negative (maxUint256 is -1)", async () => {
       const buf = capture();
       const bound = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }), word({ as: bound }))),
         rule: slice(buf, 0, bound, eq(buf, "0x112233")),
       });
@@ -970,7 +970,7 @@ describe("Operator - Slice", () => {
     it("sign-extends a short captured bound (1-byte buffer 0xff is -1)", async () => {
       const buf = capture();
       const bound = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }), buffer({ as: bound }))),
         rule: slice(buf, bound, eq(buf, "0x44")),
       });
@@ -987,7 +987,7 @@ describe("Operator - Slice", () => {
       const items = capture();
       const len = capture();
       const data = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(
           tuple(
             array(
@@ -1032,7 +1032,7 @@ describe("Operator - Slice", () => {
 
     it("uses etherValue as a bound", async () => {
       const buf = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 0, etherValue, eq(buf, "0xdead")),
       });
@@ -1061,7 +1061,7 @@ describe("Operator - Slice", () => {
       const bound = capture();
 
       // Empty or >32-byte bound buffer
-      const bufBound = await storePermission({
+      const bufBound = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }), buffer({ as: bound }))),
         rule: slice(buf, bound, eq(buf, "0x11")),
       });
@@ -1083,7 +1083,7 @@ describe("Operator - Slice", () => {
       // Zero capture bound (from non-matching variant branch)
       const live = capture();
       const deadBound = capture();
-      const zeroBound = await storePermission({
+      const zeroBound = await storeCondition({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(buffer(), word({ as: deadBound }))),
@@ -1102,7 +1102,7 @@ describe("Operator - Slice", () => {
         "function multiWords(uint256,uint256,uint256)",
       );
       const buf = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: staticcall(
           target.address,
@@ -1131,7 +1131,7 @@ describe("Operator - Slice", () => {
       const buf = capture();
       const bound = capture();
       const shape = calldata(tuple(buffer({ as: buf }), buffer({ as: bound })));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: slice(buf, uint(bound), eq(buf, "0x3344")),
       });
@@ -1165,7 +1165,7 @@ describe("Operator - Slice", () => {
   describe("Composition & scope", () => {
     it("restores original span after a passing Slice (sibling slices in And, unsliced check after Slice)", async () => {
       const buf = capture();
-      const bufPermission = await storePermission({
+      const bufPermission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: and(
           slice(buf, 0, 2, eq(buf, "0x1122")),
@@ -1183,7 +1183,7 @@ describe("Operator - Slice", () => {
 
       const xs = capture();
       const x = capture();
-      const arrPermission = await storePermission({
+      const arrPermission = await storeCondition({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: and(
           slice(xs, 1, every(xs, gt(x, 10n))),
@@ -1202,7 +1202,7 @@ describe("Operator - Slice", () => {
 
     it("restores original span after a failing Slice (next Or branch reads the full capture)", async () => {
       const buf = capture();
-      const bufPermission = await storePermission({
+      const bufPermission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: or(slice(buf, 0, 2, eq(buf, "0xaaaa")), eq(buf, "0x11223344")),
       });
@@ -1216,7 +1216,7 @@ describe("Operator - Slice", () => {
 
       const xs = capture();
       const x = capture();
-      const arrPermission = await storePermission({
+      const arrPermission = await storeCondition({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: or(
           slice(xs, 1, every(xs, eq(x, w32(999)))),
@@ -1235,7 +1235,7 @@ describe("Operator - Slice", () => {
     it("composes nested Slices on bytes and on arrays (relative to active window, restores each level)", async () => {
       // Bytes: [1..7) -> "0x223344556677", then inner [1..-1) -> "0x33445566", then outer sibling still sees [1..7)
       const buf = capture();
-      const bufPermission = await storePermission({
+      const bufPermission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(
           buf,
@@ -1259,7 +1259,7 @@ describe("Operator - Slice", () => {
       // Arrays: [1..5) -> [20, 30, 40, 50], then inner [1..-1) -> [30, 40], then outer sibling still sees [20, 30, 40, 50]
       const xs = capture();
       const x = capture();
-      const arrPermission = await storePermission({
+      const arrPermission = await storeCondition({
         shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: slice(
           xs,
@@ -1298,7 +1298,7 @@ describe("Operator - Slice", () => {
         4,
         slice(items, 1, -1, some(items, middleByte)),
       );
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
 
       const data = (third: Hex) =>
         call("function fn(bytes[])", [["0x", "0x1122", third, "0x3344"]]);
@@ -1312,7 +1312,7 @@ describe("Operator - Slice", () => {
     it("compares two independently sliced captures against each other", async () => {
       const a = capture();
       const b = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(buffer({ as: a }), buffer({ as: b }))),
         rule: slice(a, 1, 5, slice(b, 2, 6, eq(a, b))),
       });
@@ -1340,7 +1340,7 @@ describe("Operator - Slice", () => {
 
       assert.equal(
         await evaluate(
-          await storePermission({
+          await storeCondition({
             shape: bufShape,
             rule: slice(buf, 0, 2, eq(buf, "0xffff")),
           }),
@@ -1350,7 +1350,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storePermission({
+          await storeCondition({
             shape: bufShape,
             rule: slice(buf, 0, 2, gt(buf, 10n)),
           }),
@@ -1360,7 +1360,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storePermission({
+          await storeCondition({
             shape: bufShape,
             rule: slice(buf, 0, 2, lt(buf, 10n)),
           }),
@@ -1370,7 +1370,7 @@ describe("Operator - Slice", () => {
       );
       assert.equal(
         await evaluate(
-          await storePermission({
+          await storeCondition({
             shape: bufShape,
             rule: slice(buf, 0, 2, or(eq(buf, "0xaaaa"), eq(buf, "0xbbbb"))),
           }),
@@ -1383,7 +1383,7 @@ describe("Operator - Slice", () => {
       const x = capture();
       assert.equal(
         await evaluate(
-          await storePermission({
+          await storeCondition({
             shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
             rule: slice(xs, 1, some(xs, eq(x, w32(99)))),
           }),
@@ -1401,7 +1401,7 @@ describe("Operator - Slice", () => {
       const deadElem = capture();
       const live = capture();
 
-      const bufPermission = await storePermission({
+      const bufPermission = await storeCondition({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: deadBuf }))),
@@ -1413,7 +1413,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const arrPermission = await storePermission({
+      const arrPermission = await storeCondition({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer(
@@ -1433,7 +1433,7 @@ describe("Operator - Slice", () => {
       // Zero capture in first Or branch, valid second branch
       const branchA = capture();
       const branchB = capture();
-      const variantPermission = await storePermission({
+      const variantPermission = await storeCondition({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: branchA }))),
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: branchB }))),
@@ -1453,7 +1453,7 @@ describe("Operator - Slice", () => {
 
       // Out-of-bounds Slice in first Or branch, valid shorter Slice in second branch
       const buf = capture();
-      const oobOrPermission = await storePermission({
+      const oobOrPermission = await storeCondition({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: or(
           slice(buf, 0, 10, eq(buf, `0x${"aa".repeat(10)}`)),
@@ -1470,7 +1470,7 @@ describe("Operator - Slice", () => {
       const a = capture();
       const b = capture();
       const x = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: buffer(
           buffer({ leadingBytes: 4 }, tuple(buffer({ as: a }))),
           buffer(

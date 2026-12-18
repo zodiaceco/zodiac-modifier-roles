@@ -8,8 +8,8 @@ import "@zodiaceco/core-contracts/contracts/core/Modifier.sol";
 
 import {Allowance} from "./libraries/Allowance.sol";
 
-import "./types/CoreError.sol";
-import "./types/CoreEvent.sol";
+import "./types/ICoreError.sol";
+import "./types/ICoreEvent.sol";
 import "./types/CoreTypes.sol";
 
 /**

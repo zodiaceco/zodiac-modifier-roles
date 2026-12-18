@@ -25,7 +25,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { core, storePermission, evaluate } = await setup(connection);
+const { core, storeCondition, evaluate } = await setup(connection);
 
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
@@ -41,7 +41,7 @@ describe("Operands - Length", () => {
       const shape = calldata(tuple(array({ as: xs }, word())));
       const fn = "function fn(uint256[])";
 
-      const eqTwo = await storePermission({
+      const eqTwo = await storeCondition({
         shape,
         rule: eq(len(xs), 2),
       });
@@ -54,7 +54,7 @@ describe("Operands - Length", () => {
       assert.equal(await evaluate(eqTwo, call(fn, [[]])), Status.NotEqual);
 
       // Reversed operand order: Uint on left, Length on right
-      const twoEq = await storePermission({
+      const twoEq = await storeCondition({
         shape,
         rule: eq(2, len(xs)),
       });
@@ -62,7 +62,7 @@ describe("Operands - Length", () => {
       assert.equal(await evaluate(twoEq, call(fn, [[10n]])), Status.NotEqual);
 
       // Empty array: length == 0
-      const eqZero = await storePermission({
+      const eqZero = await storeCondition({
         shape,
         rule: eq(len(xs), 0),
       });
@@ -75,7 +75,7 @@ describe("Operands - Length", () => {
       const shape = calldata(tuple(array({ as: xs }, word())));
       const fn = "function fn(uint256[])";
 
-      const bounded = await storePermission({
+      const bounded = await storeCondition({
         shape,
         rule: and(gt(len(xs), 0), lt(len(xs), 4)),
       });
@@ -94,7 +94,7 @@ describe("Operands - Length", () => {
       );
 
       // Reversed: Uint on left, Length on right
-      const ltReversed = await storePermission({
+      const ltReversed = await storeCondition({
         shape,
         rule: gt(3, len(xs)),
       });
@@ -115,7 +115,7 @@ describe("Operands - Length", () => {
       const unwrapCall: Hex = "0x49404b7c00000002";
       const otherCall: Hex = "0xdeadbeef00000003";
 
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(
           eq(len(data), 2),
@@ -148,7 +148,7 @@ describe("Operands - Length", () => {
       const fn = "function fn(uint256[])";
 
       // Open-ended slice from index 1 has length `total - 1`
-      const tailLen = await storePermission({
+      const tailLen = await storeCondition({
         shape,
         rule: slice(xs, 1, eq(len(xs), 2)),
       });
@@ -166,7 +166,7 @@ describe("Operands - Length", () => {
       );
 
       // Empty slice [2, 2) has length 0
-      const emptySlice = await storePermission({
+      const emptySlice = await storeCondition({
         shape,
         rule: slice(xs, 2, 2, eq(len(xs), 0)),
       });
@@ -189,7 +189,7 @@ describe("Operands - Length", () => {
       );
       const fn = "function fn(uint256[],uint256[],uint256)";
 
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(eq(len(a), len(b)), eq(len(a), uint(expected))),
       });
@@ -210,7 +210,7 @@ describe("Operands - Length", () => {
     it("reads inner element lengths inside Every (bytes[] and uint256[][])", async () => {
       const items = capture();
       const item = capture();
-      const bytesArrayPermission = await storePermission({
+      const bytesArrayPermission = await storeCondition({
         shape: calldata(tuple(array({ as: items }, buffer({ as: item })))),
         rule: every(items, eq(len(item), 4)),
       });
@@ -231,7 +231,7 @@ describe("Operands - Length", () => {
 
       const rows = capture();
       const row = capture();
-      const nestedArrayPermission = await storePermission({
+      const nestedArrayPermission = await storeCondition({
         shape: calldata(tuple(array({ as: rows }, array({ as: row }, word())))),
         rule: every(rows, eq(len(row), 2)),
       });
@@ -264,20 +264,20 @@ describe("Operands - Length", () => {
       const fn = "function fn(bytes)";
 
       // Empty bytes
-      const eqZero = await storePermission({ shape, rule: eq(len(buf), 0) });
+      const eqZero = await storeCondition({ shape, rule: eq(len(buf), 0) });
       assert.equal(await evaluate(eqZero, call(fn, ["0x"])), Status.Ok);
       assert.equal(await evaluate(eqZero, call(fn, ["0x01"])), Status.NotEqual);
 
       // 43-byte packed Uniswap V3 path (20 + 3 + 20)
       const path43 = `0x${"aa".repeat(43)}` as Hex;
       const path66 = `0x${"aa".repeat(66)}` as Hex;
-      const eq43 = await storePermission({ shape, rule: eq(len(buf), 43) });
+      const eq43 = await storeCondition({ shape, rule: eq(len(buf), 43) });
       assert.equal(await evaluate(eq43, call(fn, [path43])), Status.Ok);
       assert.equal(await evaluate(eq43, call(fn, [path66])), Status.NotEqual);
 
       // Root Buffer length
       const root = capture();
-      const rootLen = await storePermission({
+      const rootLen = await storeCondition({
         shape: buffer({ as: root }),
         rule: eq(len(root), 6),
       });
@@ -290,7 +290,7 @@ describe("Operands - Length", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const afterPrefix = await storePermission({
+      const afterPrefix = await storeCondition({
         shape,
         rule: slice(buf, 4, eq(len(buf), 3)),
       });
@@ -303,7 +303,7 @@ describe("Operands - Length", () => {
         Status.NotEqual,
       );
 
-      const emptySlice = await storePermission({
+      const emptySlice = await storeCondition({
         shape,
         rule: slice(buf, 2, 2, eq(len(buf), 0)),
       });
@@ -320,7 +320,7 @@ describe("Operands - Length", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
         buffer({ leadingBytes: 4 }, tuple(word(), array({ as: dead }, word()))),
       );
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(len(dead), 0),
       });
@@ -330,7 +330,7 @@ describe("Operands - Length", () => {
       );
 
       // Also via asBytes (`Raw` equality / `Bitmask`)
-      const rawPermission = await storePermission({
+      const rawPermission = await storeCondition({
         shape,
         rule: eq(raw(len(dead)), w32(0)),
       });
@@ -351,7 +351,7 @@ describe("Operands - Length", () => {
       const fn = "function fn(uint256[],int256)";
 
       // Int: -1 is below any length (unsigned, it would be above every one)
-      const signed = await storePermission({
+      const signed = await storeCondition({
         shape,
         rule: gt(int(len(xs)), int(limit)),
       });
@@ -366,7 +366,7 @@ describe("Operands - Length", () => {
       );
 
       // Raw: the count as a whole word
-      const rawEqual = await storePermission({
+      const rawEqual = await storeCondition({
         shape,
         rule: eq(raw(len(xs)), w32(2)),
       });
@@ -380,7 +380,7 @@ describe("Operands - Length", () => {
       );
 
       // Bitmask over that word: an even number of elements
-      const even = await storePermission({
+      const even = await storeCondition({
         shape,
         rule: bitmask(len(xs), w32(1), w32(0)),
       });
@@ -402,7 +402,7 @@ describe("Operands - Length", () => {
       );
       const fn = "function fn(bytes,bytes)";
 
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: slice(payload, 0, len(prefix), eq(payload, prefix)),
       });
@@ -421,7 +421,7 @@ describe("Operands - Length", () => {
       await core.write.setAllowance([key, 3n, 0n]);
 
       const items = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(array({ as: items }, word()))),
         rule: withinAllowance(key, len(items)),
       });
@@ -440,7 +440,7 @@ describe("Operands - Length", () => {
     it("works in WithinRatio", async () => {
       const a = capture();
       const b = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(
           tuple(array({ as: a }, word()), array({ as: b }, word())),
         ),
@@ -476,7 +476,7 @@ describe("Operands - Length", () => {
 
     it("works as a static uint256 Call argument", async () => {
       const items = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(array({ as: items }, word()))),
         rule: staticcall(
           callTarget.address,

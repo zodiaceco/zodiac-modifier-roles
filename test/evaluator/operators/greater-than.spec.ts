@@ -9,7 +9,7 @@ import { and, gt } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const uHex = (value: bigint, size: number): Hex => numberToHex(value, { size });
 
@@ -23,7 +23,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("compares a uint256", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -36,7 +36,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("compares a uint8, right-aligned by the ABI", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -50,7 +50,7 @@ describe("Operator - GreaterThan", () => {
 
     it("reads a left-aligned bytes4 as a large number", async () => {
       // bytes4(0x00000001) sits at bits 224..255 = 2^224
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, (1n << 224n) - 1n),
       });
@@ -66,7 +66,7 @@ describe("Operator - GreaterThan", () => {
 
     it("reads a negative int256 as a large number", async () => {
       // int256(-1) is uint256.max
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, maxUint256 - 1n),
       });
@@ -86,7 +86,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("compares 1 byte", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -103,7 +103,7 @@ describe("Operator - GreaterThan", () => {
       for (const size of [2, 4, 16, 31]) {
         const max = (1n << BigInt(size * 8)) - 1n;
         const mid = max / 2n;
-        const permission = await storePermission({
+        const permission = await storeCondition({
           shape,
           rule: gt(x, mid),
         });
@@ -118,11 +118,11 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("ignores leading zero bytes (0x0001 equals 0x01)", async () => {
-      const aboveZero = await storePermission({
+      const aboveZero = await storeCondition({
         shape,
         rule: gt(x, 0),
       });
-      const aboveOne = await storePermission({
+      const aboveOne = await storeCondition({
         shape,
         rule: gt(x, 1),
       });
@@ -137,7 +137,7 @@ describe("Operator - GreaterThan", () => {
 
     it("does not read past the payload into its padding", async () => {
       // 0x01 padded to 32 bytes is 0x0100...00, which would be huge if not shifted
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 1),
       });
@@ -150,7 +150,7 @@ describe("Operator - GreaterThan", () => {
     it("does not read past the payload into the next parameter", async () => {
       const payload = capture();
       const twoParams = calldata(tuple(buffer({ as: payload }), word()));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: twoParams,
         rule: gt(payload, 1),
       });
@@ -169,7 +169,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("compares 32 bytes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -182,11 +182,11 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("compares at uint256.max", async () => {
-      const belowMax = await storePermission({
+      const belowMax = await storeCondition({
         shape,
         rule: gt(x, maxUint256 - 1n),
       });
-      const atMax = await storePermission({
+      const atMax = await storeCondition({
         shape,
         rule: gt(x, maxUint256),
       });
@@ -206,7 +206,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on 33 bytes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 0),
       });
@@ -220,7 +220,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("fails with Malformed on 64 bytes, even when each half alone passes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -234,7 +234,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("fails with Malformed on 33 bytes with a leading zero byte", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 0),
       });
@@ -253,7 +253,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(buffer({ as: x })));
 
     it("fails with Malformed on an empty payload", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -264,7 +264,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("fails with Malformed on an empty payload against a compValue of zero", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 0),
       });
@@ -280,7 +280,7 @@ describe("Operator - GreaterThan", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("fails when equal", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 100),
       });
@@ -291,7 +291,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("zero against zero", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, 0),
       });
@@ -302,7 +302,7 @@ describe("Operator - GreaterThan", () => {
     });
 
     it("uint256.max against uint256.max - 1", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(x, maxUint256 - 1n),
       });
@@ -326,7 +326,7 @@ describe("Operator - GreaterThan", () => {
       const shape = calldata(tuple(word({ as: x })));
       for (const size of [1, 2, 4, 16, 31]) {
         const bound = (1n << BigInt(size * 8)) - 2n;
-        const permission = await storePermission({
+        const permission = await storeCondition({
           shape,
           rule: gt(x, uHex(bound, size)),
         });
@@ -349,7 +349,7 @@ describe("Operator - GreaterThan", () => {
       const b = capture();
       const shape = calldata(tuple(buffer({ as: a }), buffer({ as: b })));
       // Packed side-by-side in an And so heap memory after short compValues is non-zero
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: and(gt(a, "0x64"), gt(b, "0x0064")),
       });
@@ -379,7 +379,7 @@ describe("Operator - GreaterThan", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
     );
     const rule = gt(c, 0);
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,
