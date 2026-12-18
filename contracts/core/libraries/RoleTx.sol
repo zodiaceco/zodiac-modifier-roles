@@ -4,6 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+using RoleTxLib for RoleTx global;
+
 import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
 /**
@@ -48,20 +50,20 @@ library RoleTxLib {
      * @return structHash Hash of the encoded RoleTx message and its type hash.
      */
     function hashStruct(
-        RoleTx calldata roleTx
+        RoleTx calldata self
     ) internal pure returns (bytes32 structHash) {
         return
             keccak256(
                 abi.encode(
                     TYPEHASH,
-                    roleTx.to,
-                    roleTx.value,
-                    keccak256(roleTx.data),
-                    roleTx.operation,
-                    roleTx.roleKey,
-                    roleTx.module,
-                    roleTx.salt,
-                    roleTx.deadline
+                    self.to,
+                    self.value,
+                    keccak256(self.data),
+                    self.operation,
+                    self.roleKey,
+                    self.module,
+                    self.salt,
+                    self.deadline
                 )
             );
     }

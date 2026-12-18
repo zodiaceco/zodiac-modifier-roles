@@ -70,5 +70,5 @@ interface ICoreError {
     error ZeroAddressNotAllowed();
 
     /// Deploying the pointer contract for a packed condition buffer failed
-    error ExtCodeWriteFailed();
+    error SSTORE2WriteFailed();
 }

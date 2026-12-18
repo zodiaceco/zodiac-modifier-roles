@@ -42,7 +42,8 @@ interface IEvaluator {
  * @dev   Evaluators that use the From operand also read `avatar()` via staticcall.
  */
 interface IRolesCore {
-    function accruedAllowance(
+    /// @dev Returns the balance and timestamp after accruing full periods.
+    function allowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp);
 }

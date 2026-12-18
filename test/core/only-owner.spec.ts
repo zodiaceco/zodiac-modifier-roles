@@ -52,7 +52,7 @@ describe("onlyOwner", () => {
         const { roles, owner, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
         await roles.write.grantRole(
-          [nonOwner.account.address, ROLE_KEY, 0n, 0n, 0n],
+          [ROLE_KEY, nonOwner.account.address, 0n, 0n, 0n],
           { account: owner.account },
         );
       });
@@ -62,7 +62,7 @@ describe("onlyOwner", () => {
 
         await viem.assertions.revertWithCustomError(
           roles.write.grantRole(
-            [nonOwner.account.address, ROLE_KEY, 0n, 0n, 0n],
+            [ROLE_KEY, nonOwner.account.address, 0n, 0n, 0n],
             { account: nonOwner.account },
           ),
           roles,
@@ -75,7 +75,7 @@ describe("onlyOwner", () => {
       it("succeeds when called by owner", async () => {
         const { roles, owner, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
-        await roles.write.revokeRole([nonOwner.account.address, ROLE_KEY], {
+        await roles.write.revokeRole([ROLE_KEY, nonOwner.account.address], {
           account: owner.account,
         });
       });
@@ -84,7 +84,7 @@ describe("onlyOwner", () => {
         const { roles, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
         await viem.assertions.revertWithCustomError(
-          roles.write.revokeRole([nonOwner.account.address, ROLE_KEY], {
+          roles.write.revokeRole([ROLE_KEY, nonOwner.account.address], {
             account: nonOwner.account,
           }),
           roles,
@@ -98,7 +98,7 @@ describe("onlyOwner", () => {
         const { roles, owner, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
         await roles.write.assignRoles(
-          [nonOwner.account.address, [ROLE_KEY], [true]],
+          [[ROLE_KEY], nonOwner.account.address, [true]],
           { account: owner.account },
         );
       });
@@ -108,7 +108,7 @@ describe("onlyOwner", () => {
 
         await viem.assertions.revertWithCustomError(
           roles.write.assignRoles(
-            [nonOwner.account.address, [ROLE_KEY], [true]],
+            [[ROLE_KEY], nonOwner.account.address, [true]],
             { account: nonOwner.account },
           ),
           roles,
@@ -121,7 +121,7 @@ describe("onlyOwner", () => {
       it("succeeds when called by owner", async () => {
         const { roles, owner, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
-        await roles.write.setDefaultRole([nonOwner.account.address, ROLE_KEY], {
+        await roles.write.setDefaultRole([ROLE_KEY, nonOwner.account.address], {
           account: owner.account,
         });
       });
@@ -130,7 +130,7 @@ describe("onlyOwner", () => {
         const { roles, nonOwner, ROLE_KEY } = await loadFixture(setup);
 
         await viem.assertions.revertWithCustomError(
-          roles.write.setDefaultRole([nonOwner.account.address, ROLE_KEY], {
+          roles.write.setDefaultRole([ROLE_KEY, nonOwner.account.address], {
             account: nonOwner.account,
           }),
           roles,
@@ -537,7 +537,7 @@ describe("onlyOwner", () => {
 
         // Grant role to nonOwner
         await roles.write.grantRole(
-          [nonOwner.account.address, ROLE_KEY, 0n, 0n, 0n],
+          [ROLE_KEY, nonOwner.account.address, 0n, 0n, 0n],
           { account: owner.account },
         );
 
@@ -552,7 +552,7 @@ describe("onlyOwner", () => {
 
         // Grant role to nonOwner
         await roles.write.grantRole(
-          [nonOwner.account.address, ROLE_KEY, 0n, 0n, 0n],
+          [ROLE_KEY, nonOwner.account.address, 0n, 0n, 0n],
           { account: owner.account },
         );
 

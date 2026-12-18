@@ -99,8 +99,8 @@ describe("Authorization", () => {
     const targetAddressB = targetB.address;
 
     const roleKey = toHex(randomBytes(32));
-    await roles.write.grantRole([member.account.address, roleKey, 0n, 0n, 0n]);
-    await roles.write.setDefaultRole([member.account.address, roleKey]);
+    await roles.write.grantRole([roleKey, member.account.address, 0n, 0n, 0n]);
+    await roles.write.setDefaultRole([roleKey, member.account.address]);
 
     const exec = (
       to: Address,
@@ -1907,10 +1907,7 @@ describe("Authorization", () => {
         [Status.AllowanceExceeded],
       );
 
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        700n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 700n);
     });
 
     it("does not recursively unwrap nested bundles", async () => {

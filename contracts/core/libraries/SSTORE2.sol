@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {ICoreError} from "./types/CoreError.sol";
+import {ICoreError} from "../types/CoreError.sol";
 
 interface ISingletonFactory {
     function deploy(
@@ -14,24 +14,20 @@ interface ISingletonFactory {
 }
 
 /**
- * @title ExtCode - Stores immutable byte buffers as contract runtime code
- *        (SSTORE2).
+ * @title SSTORE2 - Stores immutable byte buffers as contract runtime code.
  *
- * @dev   Deployed via the ERC-2470 singleton factory with salt 0, so
- *        identical buffers resolve to the same address chain-wide.
- *        Runtime code is `0x00 ++ buffer`; readers skip the leading byte.
+ * @dev   Uses CREATE2 via the ERC-2470 singleton factory with zero salt,
+ *        so identical buffers share a single pointer across deployments.
+ *
+ *        Runtime code is `0x00 ++ buffer`. The leading STOP prevents
+ *        execution of the stored bytes. Readers skip it.
  */
-library ExtCode {
+library SSTORE2 {
     address internal constant SINGLETON_FACTORY =
         0xce0042B868300000d44A59004Da54A005ffdcf9f;
 
-    /**
-     * @notice Stores `buffer` and returns the address of its pointer contract.
-     *         Deploys only if the pointer does not exist yet.
-     *
-     * @param  buffer   The bytes to store.
-     * @return pointer The address whose runtime code is `0x00 ++ buffer`.
-     */
+    /// @dev Returns the deterministic pointer for `buffer`, deploying the
+    ///      pointer contract only if it does not already exist.
     function write(bytes calldata buffer) internal returns (address pointer) {
         bytes memory bytecode = _creationBytecode(buffer);
         pointer = _calculateAddress(bytecode);
@@ -45,20 +41,18 @@ library ExtCode {
             return pointer;
         }
 
-        // The factory returns address(0) when CREATE2 fails, e.g. when the
-        // buffer exceeds the EIP-170 code size limit
+        // The factory returns address(0) if CREATE2 fails, e.g. when
+        // the runtime code exceeds the EIP-170 size limit.
         if (
             ISingletonFactory(SINGLETON_FACTORY).deploy(bytecode, bytes32(0)) !=
             pointer
         ) {
-            revert ICoreError.ExtCodeWriteFailed();
+            revert ICoreError.SSTORE2WriteFailed();
         }
     }
 
     /**
-     * @dev Creation bytecode whose constructor returns `0x00 ++ data` as
-     *      runtime code. The leading `0x00` (STOP) makes the pointer contract
-     *      a no-op when called.
+     * @dev Builds the creation bytecode that returns `0x00 ++ data`.
      *
      * ```
      * 0x00    63 <XXXXXXXX>  PUSH4 code_size   ; runtime size (data + 1)

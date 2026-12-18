@@ -6,6 +6,8 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import "@zodiaceco/core-contracts/contracts/core/Modifier.sol";
 
+import {Allowance} from "./libraries/Allowance.sol";
+
 import "./types/CoreError.sol";
 import "./types/CoreEvent.sol";
 import "./types/CoreTypes.sol";
@@ -17,20 +19,21 @@ abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     string public constant VERSION = "3.0.0";
 
     mapping(bytes32 => Role) internal roles;
-    mapping(bytes32 => Allowance) public allowances;
+    mapping(bytes32 => Allowance) internal allowances;
     mapping(bytes32 => address) public unwrappers;
     mapping(address => bytes32) public defaultRoles;
     address public evaluator;
 
-    bool private transient _reentrancyGuard;
+    // uint256 to avoid packing with other slots
+    uint256 private transient _reentrancyGuard;
 
     modifier nonReentrant() {
-        if (_reentrancyGuard) {
+        if (_reentrancyGuard != 0) {
             revert Reentrancy();
         }
-        _reentrancyGuard = true;
+        _reentrancyGuard = 1;
         _;
-        _reentrancyGuard = false;
+        _reentrancyGuard = 0;
     }
 
     function _unwrapperKey(

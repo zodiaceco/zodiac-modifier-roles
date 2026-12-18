@@ -94,7 +94,7 @@ describe("Membership", () => {
         await loadFixture(setup);
 
       await roles.write.enableModule([member.account.address]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -113,13 +113,13 @@ describe("Membership", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
       await roles.write.execTransactionFromModule(
@@ -127,7 +127,7 @@ describe("Membership", () => {
         { account: member.account },
       );
 
-      await roles.write.revokeRole([member.account.address, ROLE_KEY]);
+      await roles.write.revokeRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -147,8 +147,8 @@ describe("Membership", () => {
       const ZERO_ROLE = zeroHash;
 
       await roles.write.grantRole([
-        member.account.address,
         ZERO_ROLE,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -172,13 +172,13 @@ describe("Membership", () => {
         const futureStart = BigInt(await time.latest()) + 3600n;
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           futureStart,
           0n,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await viem.assertions.revertWithCustomError(
@@ -198,13 +198,13 @@ describe("Membership", () => {
         const start = BigInt(await time.latest()) + 100n;
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           start,
           0n,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.increaseTo(start);
@@ -224,13 +224,13 @@ describe("Membership", () => {
         const end = now + 3600n;
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           start,
           end,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await roles.write.execTransactionFromModule(
@@ -246,13 +246,13 @@ describe("Membership", () => {
         const end = BigInt(await time.latest()) + 100n;
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           0n,
           end,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.setNextBlockTimestamp(end);
@@ -270,13 +270,13 @@ describe("Membership", () => {
         const now = BigInt(await time.latest());
         const [start, end] = [now + 100n, now + 50n];
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           start,
           end,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
         const exec = () =>
           roles.write.execTransactionFromModule(
@@ -290,9 +290,7 @@ describe("Membership", () => {
           "MembershipNotYetValid",
         );
         assert.equal(
-          (
-            await roles.read.membershipOf([member.account.address, ROLE_KEY])
-          )[0],
+          (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
           false,
         );
 
@@ -303,9 +301,7 @@ describe("Membership", () => {
           "MembershipExpired",
         );
         assert.equal(
-          (
-            await roles.read.membershipOf([member.account.address, ROLE_KEY])
-          )[0],
+          (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
           false,
         );
       });
@@ -317,13 +313,13 @@ describe("Membership", () => {
         const end = BigInt(await time.latest()) + 100n;
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           0n,
           end,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         await time.increaseTo(end + 1n);
@@ -366,13 +362,13 @@ describe("Membership", () => {
           await loadFixture(setup);
 
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           0n,
           0n,
           0n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
 
         for (let i = 0; i < 3; i++) {
@@ -384,9 +380,7 @@ describe("Membership", () => {
           await viem.assertions.notEmit(hash, roles, "RevokeRole");
         }
         assert.equal(
-          (
-            await roles.read.membershipOf([member.account.address, ROLE_KEY])
-          )[3],
+          (await roles.read.membership([ROLE_KEY, member.account.address]))[3],
           maxUint128,
         );
       });
@@ -398,13 +392,13 @@ describe("Membership", () => {
         const now = BigInt(await time.latest());
         const [start, end] = [now - 100n, now + 10000n];
         await roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           start,
           end,
           3n,
         ]);
-        await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+        await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
         await roles.write.allowTarget([ROLE_KEY, testContractAddress, "0x", 0]);
         const exec = () =>
           roles.write.execTransactionFromModule(
@@ -434,7 +428,7 @@ describe("Membership", () => {
         await viem.assertions.notEmit(revokeHash, roles, "UpdateRole");
 
         assert.deepEqual(
-          await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+          await roles.read.membership([ROLE_KEY, member.account.address]),
           [false, 0n, 0n, 0n],
         );
         await viem.assertions.revertWithCustomError(
@@ -482,8 +476,8 @@ describe("Membership", () => {
             ROLE_KEY,
           } = await loadFixture(setupBatchOf3);
           await roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             0n,
             0n,
             3n,
@@ -503,7 +497,7 @@ describe("Membership", () => {
           assert.deepEqual(await membershipEvents(roles, hash), ["update 2"]);
           assert.equal(
             (
-              await roles.read.membershipOf([member.account.address, ROLE_KEY])
+              await roles.read.membership([ROLE_KEY, member.account.address])
             )[3],
             2n,
           );
@@ -519,8 +513,8 @@ describe("Membership", () => {
             ROLE_KEY,
           } = await loadFixture(setupBatchOf3);
           await roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             0n,
             0n,
             1n,
@@ -553,8 +547,8 @@ describe("Membership", () => {
             await loadFixture(setupBatchOf3);
           // the role has no permission on the batch's target
           await roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             0n,
             0n,
             2n,
@@ -570,7 +564,7 @@ describe("Membership", () => {
           );
           assert.equal(
             (
-              await roles.read.membershipOf([member.account.address, ROLE_KEY])
+              await roles.read.membership([ROLE_KEY, member.account.address])
             )[3],
             2n,
           );
@@ -589,7 +583,7 @@ describe("Membership", () => {
             testContractAddress,
             ROLE_KEY,
           } = fixture;
-          await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+          await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
           await roles.write.allowTarget([ROLE_KEY, roles.address, "0x", 0]);
           await roles.write.allowTarget([
             ROLE_KEY,
@@ -673,7 +667,7 @@ describe("Membership", () => {
               encodeFunctionData({
                 abi: roles.abi,
                 functionName: "grantRole",
-                args: [member.account.address, ROLE_KEY, ...before(now)],
+                args: [ROLE_KEY, member.account.address, ...before(now)],
               }),
               0,
             ]);
@@ -684,12 +678,12 @@ describe("Membership", () => {
                 ? encodeFunctionData({
                     abi: roles.abi,
                     functionName: "revokeRole",
-                    args: [member.account.address, ROLE_KEY],
+                    args: [ROLE_KEY, member.account.address],
                   })
                 : encodeFunctionData({
                     abi: roles.abi,
                     functionName: "grantRole",
-                    args: [member.account.address, ROLE_KEY, ...change],
+                    args: [ROLE_KEY, member.account.address, ...change],
                   });
             const hash = await roles.write.execTransactionFromModule(
               [roles.address, 0n, data, 0],
@@ -698,7 +692,7 @@ describe("Membership", () => {
 
             assert.deepEqual(await membershipEvents(roles, hash), events(now));
             assert.deepEqual(
-              await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+              await roles.read.membership([ROLE_KEY, member.account.address]),
               after(now),
             );
           });
@@ -712,8 +706,8 @@ describe("Membership", () => {
             ROLE_KEY,
           } = await loadFixture(setup);
           // the avatar is the module: the renouncement comes from it
-          await roles.write.grantRole([avatarAddress, ROLE_KEY, 0n, 0n, 3n]);
-          await roles.write.setDefaultRole([avatarAddress, ROLE_KEY]);
+          await roles.write.grantRole([ROLE_KEY, avatarAddress, 0n, 0n, 3n]);
+          await roles.write.setDefaultRole([ROLE_KEY, avatarAddress]);
           await roles.write.allowTarget([ROLE_KEY, roles.address, "0x", 0]);
           await roles.write.allowTarget([
             ROLE_KEY,
@@ -748,7 +742,7 @@ describe("Membership", () => {
           await viem.assertions.notEmit(hash, roles, "UpdateRole");
 
           assert.deepEqual(
-            await roles.read.membershipOf([avatarAddress, ROLE_KEY]),
+            await roles.read.membership([ROLE_KEY, avatarAddress]),
             [false, 0n, 0n, 0n],
           );
           await viem.assertions.revertWithCustomError(
@@ -766,7 +760,7 @@ describe("Membership", () => {
       const { roles, member } = await loadFixture(setup);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, zeroHash]))[0],
+        (await roles.read.membership([zeroHash, member.account.address]))[0],
         false,
       );
     });
@@ -775,7 +769,7 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         false,
       );
     });
@@ -784,15 +778,15 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         true,
       );
     });
@@ -801,15 +795,15 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         5n,
       ]);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         true,
       );
     });
@@ -818,20 +812,20 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         true,
       );
 
-      await roles.write.revokeRole([member.account.address, ROLE_KEY]);
+      await roles.write.revokeRole([ROLE_KEY, member.account.address]);
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         false,
       );
     });
@@ -841,15 +835,15 @@ describe("Membership", () => {
 
       const futureStart = BigInt(await time.latest()) + 3600n;
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         futureStart,
         0n,
         0n,
       ]);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         false,
       );
     });
@@ -859,8 +853,8 @@ describe("Membership", () => {
 
       const start = BigInt(await time.latest()) + 100n;
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         start,
         0n,
         0n,
@@ -869,7 +863,7 @@ describe("Membership", () => {
       await time.increaseTo(start);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         true,
       );
     });
@@ -879,8 +873,8 @@ describe("Membership", () => {
 
       const end = BigInt(await time.latest()) + 100n;
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         end,
         0n,
@@ -889,7 +883,7 @@ describe("Membership", () => {
       await time.increaseTo(end + 1n);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         false,
       );
     });
@@ -899,8 +893,8 @@ describe("Membership", () => {
 
       const end = BigInt(await time.latest()) + 100n;
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         end,
         0n,
@@ -909,7 +903,7 @@ describe("Membership", () => {
       await time.increaseTo(end);
 
       assert.equal(
-        (await roles.read.membershipOf([member.account.address, ROLE_KEY]))[0],
+        (await roles.read.membership([ROLE_KEY, member.account.address]))[0],
         true,
       );
     });
@@ -918,8 +912,8 @@ describe("Membership", () => {
       const { roles, member, other, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -928,7 +922,7 @@ describe("Membership", () => {
       // other is not a module but can still read membership
       assert.equal(
         (
-          await roles.read.membershipOf([member.account.address, ROLE_KEY], {
+          await roles.read.membership([ROLE_KEY, member.account.address], {
             account: other.account,
           })
         )[0],
@@ -941,8 +935,8 @@ describe("Membership", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         3n,
@@ -954,7 +948,7 @@ describe("Membership", () => {
       ]);
 
       assert.deepEqual(
-        await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+        await roles.read.membership([ROLE_KEY, member.account.address]),
         [false, 0n, maxUint64, 3n],
       );
       await viem.assertions.revertWithCustomError(
@@ -973,7 +967,7 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       assert.deepEqual(
-        await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+        await roles.read.membership([ROLE_KEY, member.account.address]),
         [false, 0n, 0n, 0n],
       );
     });
@@ -982,26 +976,26 @@ describe("Membership", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         10n,
         20n,
         3n,
       ]);
       assert.deepEqual(
-        await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+        await roles.read.membership([ROLE_KEY, member.account.address]),
         [false, 10n, 20n, 3n],
       );
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
       assert.deepEqual(
-        await roles.read.membershipOf([member.account.address, ROLE_KEY]),
+        await roles.read.membership([ROLE_KEY, member.account.address]),
         [true, 0n, maxUint64, maxUint128],
       );
     });

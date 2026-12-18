@@ -46,7 +46,7 @@ interface ICoreEvent {
     );
 
     /// Emitted when the default role is set for a module
-    event SetDefaultRole(address module, bytes32 defaultRoleKey);
+    event SetDefaultRole(bytes32 defaultRoleKey, address module);
 
     /*//////////////////////////////////////////////////////////////
                            PERMISSION EVENTS
@@ -56,7 +56,7 @@ interface ICoreEvent {
     event AllowTarget(
         bytes32 roleKey,
         address targetAddress,
-        bytes conditions,
+        bytes condition,
         ExecutionOptions options
     );
 
@@ -71,7 +71,7 @@ interface ICoreEvent {
         bytes32 roleKey,
         address targetAddress,
         bytes4 selector,
-        bytes conditions,
+        bytes condition,
         ExecutionOptions options
     );
 
@@ -79,7 +79,7 @@ interface ICoreEvent {
     event AllowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
-        bytes conditions
+        bytes condition
     );
 
     /// Emitted when a function is revoked from a role

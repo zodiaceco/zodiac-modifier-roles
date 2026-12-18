@@ -4,10 +4,6 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-/*//////////////////////////////////////////////////////////////
-                       ROLES AND PERMISSIONS
-//////////////////////////////////////////////////////////////*/
-
 /**
  * @dev Selects how `Authorization` resolves a permission for a target:
  *
@@ -31,15 +27,26 @@ enum ExecutionOptions {
 }
 
 /**
+ * @notice Validity window and remaining uses for a module's role membership.
+ *
+ * @dev    Packed into a single storage slot. `usesLeft == 0` means no
+ *         membership. `type(uint64).max` for `end` means no expiry;
+ *         `type(uint128).max` for `usesLeft` means unlimited uses.
+ *
+ * @custom:member start First timestamp at which the membership is valid.
+ * @custom:member end Last timestamp at which the membership is valid (`type(uint64).max` = no expiry).
+ * @custom:member usesLeft Remaining uses (`0` = absent, `type(uint128).max` = unlimited).
+ */
+struct Membership {
+    uint64 start;
+    uint64 end;
+    uint128 usesLeft;
+}
+
+/**
  * @notice Memberships and permissions for a single role.
  *
- * @dev    `members` value (bits)
- *            64      64        128
- *         ┌───────┬───────┬────────────┐
- *         │ start │  end  │  usesLeft  │
- *         └───────┴───────┴────────────┘
- *
- *         `permissions` key (bits)
+ * @dev    `permissions` key (bits)
  *             160        32        63        1
  *         ┌─────────┬──────────┬────────┬──────────┐
  *         │ address │ selector │ unused │ isTarget │
@@ -54,9 +61,8 @@ enum ExecutionOptions {
  *         │ unused │ options │ pointer │
  *         └────────┴─────────┴─────────┘
  *
- *         A zero word means the entry is absent. Maximum `end` means
- *         no expiry and maximum `usesLeft` means unlimited uses.
- *         `pointer` is the address storing the packed condition.
+ *         A zero word means the entry is absent. `pointer` is the address
+ *         storing the packed condition.
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member clearance Permission lookup mode per target.
@@ -64,43 +70,7 @@ enum ExecutionOptions {
  *                target, function, or global function.
  */
 struct Role {
-    mapping(address => uint256) members;
+    mapping(address => Membership) members;
     mapping(address => Clearance) clearance;
     mapping(bytes32 => uint256) permissions;
-}
-
-/*//////////////////////////////////////////////////////////////
-                            ALLOWANCES
-//////////////////////////////////////////////////////////////*/
-
-/**
- * @notice A spendable balance with optional periodic refills.
- *
- * @dev    Storage slot 0 (bits)
- *                    128                     128
- *         ┌───────────────────────┬───────────────────────┐
- *         │       maxRefill       │        refill         │
- *         └───────────────────────┴───────────────────────┘
- *
- *         Storage slot 1 (bits)
- *              64                128                64
- *         ┌───────────┬───────────────────────┬───────────┐
- *         │ timestamp │        balance        │  period   │
- *         └───────────┴───────────────────────┴───────────┘
- *
- *         `Settlement._consume` updates `balance` and `timestamp` with
- *         one SSTORE, preserving `period`.
- *
- * @custom:member refill Amount added for each full period.
- * @custom:member maxRefill Balance at which refilling stops.
- * @custom:member period Refill interval in seconds. Zero disables refills.
- * @custom:member balance Stored balance before pending refills.
- * @custom:member timestamp Start of the next period to accrue.
- */
-struct Allowance {
-    uint128 refill;
-    uint128 maxRefill;
-    uint64 period;
-    uint128 balance;
-    uint64 timestamp;
 }

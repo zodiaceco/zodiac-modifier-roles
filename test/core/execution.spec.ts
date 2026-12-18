@@ -82,15 +82,15 @@ describe("Execution Mechanics", () => {
 
     // Grant role (which enables the invoker as a module)
     await roles.write.grantRole([
-      invoker.account.address,
       ROLE_KEY,
+      invoker.account.address,
       0n,
       0n,
       0n,
     ]);
 
     // Set as default role (for FromModule calls)
-    await roles.write.setDefaultRole([invoker.account.address, ROLE_KEY]);
+    await roles.write.setDefaultRole([ROLE_KEY, invoker.account.address]);
 
     // Set initial allowance: 1000
     await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n]);
@@ -167,7 +167,7 @@ describe("Execution Mechanics", () => {
       );
 
       // Verify persistence: 1000 - 100 = 900
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -196,7 +196,7 @@ describe("Execution Mechanics", () => {
       );
 
       // Verify rollback: 1000 (unchanged)
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
   });
@@ -234,7 +234,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -263,7 +263,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
   });
@@ -298,7 +298,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -346,7 +346,7 @@ describe("Execution Mechanics", () => {
         [encodeErrorResult({ abi: testContract.abi, errorName: "AnError" })],
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
 
@@ -417,8 +417,8 @@ describe("Execution Mechanics", () => {
     // another role of the invoker that would authorize the same call
     const OTHER_ROLE = keccak256(toBytes("OTHER_ROLE"));
     await fixture.roles.write.grantRole([
-      fixture.invoker.account.address,
       OTHER_ROLE,
+      fixture.invoker.account.address,
       0n,
       0n,
       0n,
@@ -506,10 +506,7 @@ describe("Execution Mechanics", () => {
         "HashExecuted",
         [hash],
       );
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        900n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
     });
 
     it("reverts NotAuthorized when signer is not an enabled module", async () => {
@@ -605,8 +602,8 @@ describe("Execution Mechanics", () => {
           avatarAddress,
         );
         await other.write.grantRole([
-          invoker.account.address,
           ROLE_KEY,
+          invoker.account.address,
           0n,
           0n,
           0n,
@@ -638,8 +635,8 @@ describe("Execution Mechanics", () => {
         const walletB = await viem.deployContract("TestERC1271Signer", [
           invoker.account.address,
         ]);
-        await roles.write.grantRole([walletA.address, ROLE_KEY, 0n, 0n, 0n]);
-        await roles.write.grantRole([walletB.address, ROLE_KEY, 0n, 0n, 0n]);
+        await roles.write.grantRole([ROLE_KEY, walletA.address, 0n, 0n, 0n]);
+        await roles.write.grantRole([ROLE_KEY, walletB.address, 0n, 0n, 0n]);
 
         // 1. Signed for the EOA: executes as EOA, cannot be replayed via walletA
         const forEoa = await signedTx(fixture);
@@ -730,10 +727,7 @@ describe("Execution Mechanics", () => {
         );
 
         // Only the two valid executions consumed 100 each
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          800n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 800n);
       });
     });
 
@@ -774,10 +768,7 @@ describe("Execution Mechanics", () => {
           false,
         );
       }
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        1000n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
     });
 
     describe("deadline", () => {
@@ -904,10 +895,7 @@ describe("Execution Mechanics", () => {
           "HashAlreadyConsumed",
           [hash],
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          1000n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
       });
 
       it("is keyed by the caller: invalidating another signer's digest does nothing", async () => {
@@ -933,10 +921,7 @@ describe("Execution Mechanics", () => {
           await roles.read.consumed([invoker.account.address, hash]),
           true,
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          900n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
       });
 
       it("cancels a refused signature that would pass later", async () => {
@@ -983,10 +968,7 @@ describe("Execution Mechanics", () => {
           [kept.roleTx, kept.signature],
           { account: relayer.account },
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          900n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
       });
     });
   });
@@ -1023,6 +1005,34 @@ describe("Execution Mechanics", () => {
     }
 
     for (const entrypoint of ENTRYPOINTS) {
+      it(`${entrypoint} consumes only the selected role when both roles allow the call`, async () => {
+        const fixture = await loadFixture(signedSetup);
+        const { roles, invoker, ROLE_KEY, OTHER_ROLE, ALLOWANCE_KEY } = fixture;
+        const module = invoker.account.address;
+        for (const role of [ROLE_KEY, OTHER_ROLE]) {
+          await roles.write.grantRole([role, module, 0n, 0n, 2n]);
+        }
+        await roles.write.setDefaultRole([OTHER_ROLE, module]);
+
+        const data = encodeFunctionData({
+          abi,
+          functionName: "fnThatMaybeReverts",
+          args: [100n, false],
+        });
+        await send(fixture, entrypoint, data);
+
+        // IAvatar uses OTHER_ROLE. Only ROLE_KEY charges the allowance.
+        const usesDefault = entrypoint.startsWith("execTransactionFromModule");
+        const usesLeft = async (role: Hex) =>
+          (await roles.read.membership([role, module]))[3];
+        assert.equal(await usesLeft(OTHER_ROLE), usesDefault ? 1n : 2n);
+        assert.equal(await usesLeft(ROLE_KEY), usesDefault ? 2n : 1n);
+        assert.equal(
+          (await roles.read.allowance([ALLOWANCE_KEY]))[0],
+          usesDefault ? 1000n : 900n,
+        );
+      });
+
       it(`${entrypoint} sends the value it is given`, async () => {
         const fixture = await loadFixture(signedSetup);
         const { testContract, testContractAddress } = fixture;
@@ -1069,8 +1079,8 @@ describe("Execution Mechanics", () => {
         const fixture = await loadFixture(signedSetup);
         const { roles, invoker, ROLE_KEY } = fixture;
         await roles.write.grantRole([
-          invoker.account.address,
           ROLE_KEY,
+          invoker.account.address,
           0n,
           0n,
           1n,
@@ -1095,7 +1105,7 @@ describe("Execution Mechanics", () => {
         }
 
         assert.deepEqual(
-          await roles.read.membershipOf([invoker.account.address, ROLE_KEY]),
+          await roles.read.membership([ROLE_KEY, invoker.account.address]),
           [true, 0n, maxUint64, 1n],
         );
       });
@@ -1110,7 +1120,7 @@ describe("Execution Mechanics", () => {
         functionName: "fnThatMaybeReverts",
         args: [100n, false],
       });
-      await roles.write.setDefaultRole([invoker.account.address, zeroHash]);
+      await roles.write.setDefaultRole([zeroHash, invoker.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
