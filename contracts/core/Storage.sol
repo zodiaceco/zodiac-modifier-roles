@@ -24,7 +24,7 @@ abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     mapping(address => bytes32) public defaultRoles;
     address public evaluator;
 
-    // uint256 to force a separate slot and avoid packing with prev
+    // uint256 to avoid packing with other slots
     uint256 private transient _reentrancyGuard;
 
     modifier nonReentrant() {

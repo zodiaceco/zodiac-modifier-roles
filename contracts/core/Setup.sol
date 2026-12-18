@@ -306,11 +306,11 @@ abstract contract Setup is RolesStorage {
         timestamp = timestamp != 0 ? timestamp : uint64(block.timestamp);
 
         allowances[key] = Allowance({
-            refill: refill,
-            maxRefill: maxRefill,
             period: period,
+            balance: balance,
             timestamp: timestamp,
-            balance: balance
+            refill: refill,
+            maxRefill: maxRefill
         });
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
@@ -339,11 +339,11 @@ abstract contract Setup is RolesStorage {
 
         // New terms apply going forward
         allowances[key] = Allowance({
-            refill: refill,
-            maxRefill: maxRefill,
             period: period,
             balance: balance,
-            timestamp: timestamp
+            timestamp: timestamp,
+            refill: refill,
+            maxRefill: maxRefill
         });
 
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
