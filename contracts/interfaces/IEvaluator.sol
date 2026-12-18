@@ -4,8 +4,6 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
-
 struct Consumption {
     bytes32 allowanceKey;
     uint128 balance;
@@ -25,7 +23,6 @@ interface IEvaluator {
      * @param  to               Destination address of the transaction.
      * @param  value            Ether value of the transaction.
      * @param  data             Calldata of the transaction.
-     * @param  operation        Call or DelegateCall.
      * @param  consumptions     Allowances consumed so far (e.g. in a bundle).
      *
      * @return status           `0` if the condition passes, otherwise an
@@ -37,7 +34,6 @@ interface IEvaluator {
         address to,
         uint256 value,
         bytes calldata data,
-        Operation operation,
         Consumption[] calldata consumptions
     ) external view returns (uint8 status, Consumption[] memory next);
 }

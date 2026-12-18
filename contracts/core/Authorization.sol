@@ -124,7 +124,6 @@ abstract contract Authorization is RolesStorage {
                 transaction.to,
                 transaction.value,
                 data,
-                transaction.operation,
                 consumptions
             );
 

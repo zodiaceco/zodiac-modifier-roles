@@ -262,7 +262,6 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [NEW_AVATAR]),
-      0,
       [],
     ]);
     assert.equal(okStatus, Status.Ok);
@@ -273,7 +272,6 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [await core.read.avatar()]),
-      0,
       [],
     ]);
     assert.equal(failStatus, Status.NotEqual);
@@ -289,7 +287,6 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [OTHER_ADDRESS]),
-      0,
       [],
     ]);
     assert.equal(status, Status.Ok);
@@ -304,7 +301,6 @@ describe("Operands - Avatar", () => {
         zeroAddress,
         0n,
         call(fn, [OTHER_ADDRESS]),
-        0,
         [],
       ]),
     );

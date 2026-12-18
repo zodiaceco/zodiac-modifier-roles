@@ -1252,7 +1252,7 @@ describe("Operator - Call", () => {
           data: encodeFunctionData({
             abi: core.abi,
             functionName: "evaluate",
-            args: [evaluator.address, cfg, zeroAddress, 0n, data, 0, []],
+            args: [evaluator.address, cfg, zeroAddress, 0n, data, []],
           }),
         });
 

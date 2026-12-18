@@ -186,7 +186,6 @@ export async function setup({ viem }: Connection) {
       to,
       value,
       data,
-      0,
       consumptions,
     ]);
     return { status, consumptions: next };
