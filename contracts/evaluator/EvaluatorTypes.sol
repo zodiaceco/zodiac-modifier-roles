@@ -11,13 +11,6 @@ import {Location} from "./pointers/Location.sol";
 import {Operand} from "./pointers/Operand.sol";
 import {Shape} from "./pointers/Shape.sol";
 
-enum Encoding {
-    Word,
-    Buffer,
-    Tuple,
-    Array
-}
-
 enum Operator {
     // Leaves Pure
     Equal,

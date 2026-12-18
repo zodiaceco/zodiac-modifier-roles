@@ -4,8 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Encoding} from "../interfaces/Encoding.sol";
+
 import {
-    Encoding,
     IllFormedRule,
     IllFormedShape,
     Interpretation,
@@ -168,9 +169,10 @@ library Integrity {
         ) {
             // [left, right]
             _check(children == 0 && _match(ops, "vv", scope));
-            _check(ops[0].i == ops[1].i);
+            _check(ops[0].interpretation == ops[1].interpretation);
             _check(
-                operator == Operator.Equal || ops[0].i != Interpretation.Raw
+                operator == Operator.Equal ||
+                    ops[0].interpretation != Interpretation.Raw
             );
         } else if (operator == Operator.Bitmask) {
             // [value, mask, expected]
@@ -184,7 +186,7 @@ library Integrity {
             // [allowanceKey, amount | inputDecimals, balanceDecimals |
             //  adapter, params]
             _check(children == 0 && _match(ops, "wu|uu|ub", scope));
-            _check(ops[0].i == Interpretation.Raw);
+            _check(ops[0].interpretation == Interpretation.Raw);
         } else {
             revert IllFormedRule();
         }
@@ -221,7 +223,7 @@ library Integrity {
         bytes1 kind,
         Scope memory scope
     ) private pure returns (bool) {
-        bool raw = op.i == Interpretation.Raw;
+        bool raw = op.interpretation == Interpretation.Raw;
         bool isCalldata = op.source == Source.Calldata;
         ShapeInfo memory shape = _shape(op, scope);
 
@@ -233,7 +235,9 @@ library Integrity {
 
         if (kind == "b") return isBytes;
         if (kind == "w") return isWord;
-        if (kind == "u") return isWord && op.i == Interpretation.Uint;
+        if (kind == "u") {
+            return isWord && op.interpretation == Interpretation.Uint;
+        }
         if (kind == "n") return isWord && !raw;
         if (kind == "v") return raw ? isBytes : isWord;
         if (kind == "c") {

@@ -1,6 +1,6 @@
 /** Builders for the ABI shape half of a condition. */
 
-// Mirrors `contracts/evaluator/EvaluatorTypes.sol`
+// Mirrors `contracts/interfaces/Encoding.sol`
 export enum Encoding {
   Word = 0,
   Buffer,

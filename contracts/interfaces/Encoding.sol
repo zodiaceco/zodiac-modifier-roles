@@ -4,10 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-/**
- * @dev How an ABI value is laid out in calldata. Mirrors `Encoding` in the
- *      Evaluator so callers can use the same codes for both.
- */
+/// @dev ABI layout category of a value in calldata.
 enum Encoding {
     Word,
     Buffer,

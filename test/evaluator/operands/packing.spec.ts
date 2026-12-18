@@ -246,7 +246,7 @@ describe("Operands - packed form", () => {
     });
     flat.rule[0].operands = Array.from({ length: 255 }, () => ({
       source: Source.Calldata,
-      i: Interpretation.Raw,
+      interpretation: Interpretation.Raw,
       index: 2,
       literal: "0x" as Hex,
     }));
@@ -288,7 +288,7 @@ describe("Operands - packed form", () => {
       operator: Operator.Some,
       operands: Array.from({ length: 256 }, () => ({
         source: Source.Calldata,
-        i: Interpretation.Raw,
+        interpretation: Interpretation.Raw,
         index: 2,
         literal: "0x" as Hex,
       })),

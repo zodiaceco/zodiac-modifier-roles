@@ -60,7 +60,7 @@ type Indexed = {
       source: Source;
       index: number;
       literal: Hex;
-      i: Interpretation;
+      interpretation: Interpretation;
     }[];
   }[];
 };
@@ -76,7 +76,7 @@ type FlatOperand = {
   source: Source;
   captureId: number;
   literal: Hex;
-  i: Interpretation;
+  interpretation: Interpretation;
 };
 
 type FlatRuleNode = {
@@ -109,33 +109,48 @@ const ruleNode = (
 
 const opCapture = (
   captureId: number,
-  i: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source: Source.Calldata, captureId, literal: "0x", i });
+  interpretation: Interpretation = Interpretation.Raw,
+): FlatOperand => ({
+  source: Source.Calldata,
+  captureId,
+  literal: "0x",
+  interpretation,
+});
 
 const opLiteral = (
   literal: Hex,
-  i: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source: Source.Literal, captureId: 0, literal, i });
+  interpretation: Interpretation = Interpretation.Raw,
+): FlatOperand => ({
+  source: Source.Literal,
+  captureId: 0,
+  literal,
+  interpretation,
+});
 
 const opLength = (
   captureId: number,
-  i: Interpretation = Interpretation.Uint,
-): FlatOperand => ({ source: Source.Length, captureId, literal: "0x", i });
+  interpretation: Interpretation = Interpretation.Uint,
+): FlatOperand => ({
+  source: Source.Length,
+  captureId,
+  literal: "0x",
+  interpretation,
+});
 
 const opReturn = (
   index: number,
-  i: Interpretation = Interpretation.Raw,
+  interpretation: Interpretation = Interpretation.Raw,
 ): FlatOperand => ({
   source: Source.ReturnData,
   captureId: index,
   literal: "0x",
-  i,
+  interpretation,
 });
 
 const opSource = (
   source: Source.From | Source.To | Source.Value,
-  i: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source, captureId: 0, literal: "0x", i });
+  interpretation: Interpretation = Interpretation.Raw,
+): FlatOperand => ({ source, captureId: 0, literal: "0x", interpretation });
 
 function resolve(flat: FlatCondition | Indexed): Indexed {
   if ("shapes" in flat) return flat;
@@ -155,15 +170,17 @@ function resolve(flat: FlatCondition | Indexed): Indexed {
     rule: flat.rule.map(({ parent, operator, operands }) => ({
       parent,
       operator,
-      operands: operands.map(({ source, captureId, literal, i }) => ({
-        source,
-        index:
-          source === Source.Calldata || source === Source.Length
-            ? indexOf(captureId)
-            : captureId,
-        literal,
-        i,
-      })),
+      operands: operands.map(
+        ({ source, captureId, literal, interpretation }) => ({
+          source,
+          index:
+            source === Source.Calldata || source === Source.Length
+              ? indexOf(captureId)
+              : captureId,
+          literal,
+          interpretation,
+        }),
+      ),
     })),
   };
 }
@@ -174,17 +191,20 @@ const rawShape = (parent: number, encoding: Encoding, leadingBytes = 0) => ({
   encoding,
   leadingBytes,
 });
-const at = (index: number, i: Interpretation = Interpretation.Raw) => ({
+const at = (
+  index: number,
+  interpretation: Interpretation = Interpretation.Raw,
+) => ({
   source: Source.Calldata,
   index,
   literal: "0x" as Hex,
-  i,
+  interpretation,
 });
 const lit = (literal: Hex, index = 0) => ({
   source: Source.Literal,
   index,
   literal,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
 });
 
 const opaqueRoot: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer, 1)];
@@ -887,7 +907,7 @@ describe("Integrity", () => {
       // Non-Raw operand in any slot
       for (const pos of [0, 1, 2]) {
         const ops = [opCapture(1), m, e];
-        ops[pos] = { ...ops[pos], i: Interpretation.Uint };
+        ops[pos] = { ...ops[pos], interpretation: Interpretation.Uint };
         await expectRuleError({
           shape: allKindsShape,
           rule: [ruleNode(0, Operator.Bitmask, ops)],
@@ -1299,8 +1319,8 @@ describe("Integrity", () => {
         opCapture(1),
         opLiteral("0x01"),
       ]);
-      const one = (i: Interpretation = Interpretation.Uint) =>
-        opLiteral(w32(1), i);
+      const one = (interpretation: Interpretation = Interpretation.Uint) =>
+        opLiteral(w32(1), interpretation);
 
       // Target: a Buffer (2) or an Array (4), never a Word (1) or a Tuple (3)
       for (const id of [2, 4]) {
@@ -1317,25 +1337,43 @@ describe("Integrity", () => {
       }
 
       // Comparisons: any Interpretation, as long as both sides share it
-      for (const i of [
+      for (const interpretation of [
         Interpretation.Uint,
         Interpretation.Int,
         Interpretation.Raw,
       ]) {
         await expectPackOk({
           shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [opLength(4, i), one(i)])],
+          rule: [
+            ruleNode(0, Operator.Equal, [
+              opLength(4, interpretation),
+              one(interpretation),
+            ]),
+          ],
         });
         await expectPackOk({
           shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [one(i), opLength(4, i)])],
+          rule: [
+            ruleNode(0, Operator.Equal, [
+              one(interpretation),
+              opLength(4, interpretation),
+            ]),
+          ],
         });
       }
       for (const op of [Operator.GreaterThan, Operator.LessThan]) {
-        for (const i of [Interpretation.Uint, Interpretation.Int]) {
+        for (const interpretation of [
+          Interpretation.Uint,
+          Interpretation.Int,
+        ]) {
           await expectPackOk({
             shape: allKindsShape,
-            rule: [ruleNode(0, op, [opLength(4, i), opLength(2, i)])],
+            rule: [
+              ruleNode(0, op, [
+                opLength(4, interpretation),
+                opLength(2, interpretation),
+              ]),
+            ],
           });
         }
         // Raw only under Equal
@@ -1779,7 +1817,7 @@ describe("Integrity", () => {
             operator: Operator.Equal,
             operands: [
               { ...at(index, Interpretation.Uint), source: Source.Length },
-              { ...lit(w32(1)), i: Interpretation.Uint },
+              { ...lit(w32(1)), interpretation: Interpretation.Uint },
             ],
           },
         ],

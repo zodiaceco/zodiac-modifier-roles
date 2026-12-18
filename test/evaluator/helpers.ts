@@ -101,7 +101,7 @@ export function flattenCondition({ shape, rule }: Condition) {
         }
         return {
           source: operand.source,
-          i: operand.i,
+          interpretation: operand.interpretation,
           index,
           literal: "0x" as Hex,
         };
@@ -109,14 +109,14 @@ export function flattenCondition({ shape, rule }: Condition) {
       if (operand.source === Source.ReturnData) {
         return {
           source: Source.ReturnData,
-          i: operand.i,
+          interpretation: operand.interpretation,
           index: operand.index,
           literal: "0x" as Hex,
         };
       }
       return {
         source: operand.source,
-        i: operand.i,
+        interpretation: operand.interpretation,
         index: 0,
         literal:
           operand.source === Source.Literal ? operand.literal : ("0x" as Hex),

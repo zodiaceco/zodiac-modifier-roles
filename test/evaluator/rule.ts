@@ -41,31 +41,35 @@ export enum Interpretation {
 }
 
 export type Operand =
-  | { source: Source.Calldata; i: Interpretation; capture: Capture }
-  | { source: Source.Length; i: Interpretation; capture: Capture }
-  | { source: Source.ReturnData; i: Interpretation; index: number }
-  | { source: Source.Literal; i: Interpretation; literal: Hex }
-  | { source: Source.From; i: Interpretation }
-  | { source: Source.To; i: Interpretation }
-  | { source: Source.Value; i: Interpretation };
+  | {
+      source: Source.Calldata;
+      interpretation: Interpretation;
+      capture: Capture;
+    }
+  | { source: Source.Length; interpretation: Interpretation; capture: Capture }
+  | { source: Source.ReturnData; interpretation: Interpretation; index: number }
+  | { source: Source.Literal; interpretation: Interpretation; literal: Hex }
+  | { source: Source.From; interpretation: Interpretation }
+  | { source: Source.To; interpretation: Interpretation }
+  | { source: Source.Value; interpretation: Interpretation };
 
 export const from: Operand = {
   source: Source.From,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
 };
 export const to: Operand = {
   source: Source.To,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
 };
 export const value: Operand = {
   source: Source.Value,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
 };
 export const avatar: Operand = from;
 export const etherValue: Operand = value;
 export const ret = (index = 0): Operand => ({
   source: Source.ReturnData,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
   index,
 });
 /**
@@ -74,7 +78,7 @@ export const ret = (index = 0): Operand => ({
  */
 export const len = (capture: Capture): Operand => ({
   source: Source.Length,
-  i: Interpretation.Uint,
+  interpretation: Interpretation.Uint,
   capture,
 });
 
@@ -94,20 +98,32 @@ export type OperandInput = Capture | Operand | Hex | bigint | number;
 
 /** Interprets an operand as `Interpretation.Uint` (encoding numbers as one unsigned word). */
 export const uint = (v: OperandInput): Operand => {
-  if (isOperand(v)) return { ...v, i: Interpretation.Uint };
+  if (isOperand(v)) return { ...v, interpretation: Interpretation.Uint };
   if (isCapture(v)) {
-    return { source: Source.Calldata, i: Interpretation.Uint, capture: v };
+    return {
+      source: Source.Calldata,
+      interpretation: Interpretation.Uint,
+      capture: v,
+    };
   }
   const literal =
     typeof v === "string" ? v : numberToHex(BigInt(v), { size: 32 });
-  return { source: Source.Literal, i: Interpretation.Uint, literal };
+  return {
+    source: Source.Literal,
+    interpretation: Interpretation.Uint,
+    literal,
+  };
 };
 
 /** Interprets an operand as `Interpretation.Int` (encoding numbers as one two's-complement word). */
 export const int = (v: OperandInput): Operand => {
-  if (isOperand(v)) return { ...v, i: Interpretation.Int };
+  if (isOperand(v)) return { ...v, interpretation: Interpretation.Int };
   if (isCapture(v)) {
-    return { source: Source.Calldata, i: Interpretation.Int, capture: v };
+    return {
+      source: Source.Calldata,
+      interpretation: Interpretation.Int,
+      capture: v,
+    };
   }
   if (typeof v !== "string") {
     const n = BigInt(v);
@@ -119,7 +135,11 @@ export const int = (v: OperandInput): Operand => {
     typeof v === "string"
       ? v
       : numberToHex(BigInt.asUintN(256, BigInt(v)), { size: 32 });
-  return { source: Source.Literal, i: Interpretation.Int, literal };
+  return {
+    source: Source.Literal,
+    interpretation: Interpretation.Int,
+    literal,
+  };
 };
 
 const isNumeric = (v: OperandInput): v is bigint | number =>
@@ -128,7 +148,8 @@ const isNumeric = (v: OperandInput): v is bigint | number =>
 const explicitInterpretation = (
   v: OperandInput,
 ): Interpretation | undefined => {
-  if (isOperand(v) && v.i !== Interpretation.Raw) return v.i;
+  if (isOperand(v) && v.interpretation !== Interpretation.Raw)
+    return v.interpretation;
   if (isNumeric(v) && BigInt(v) < 0n) return Interpretation.Int;
   return undefined;
 };
@@ -136,10 +157,18 @@ const explicitInterpretation = (
 const toEqualOperand = (v: OperandInput, peer?: Interpretation): Operand => {
   if (isOperand(v)) return v;
   if (isCapture(v)) {
-    return { source: Source.Calldata, i: Interpretation.Raw, capture: v };
+    return {
+      source: Source.Calldata,
+      interpretation: Interpretation.Raw,
+      capture: v,
+    };
   }
   if (typeof v === "string") {
-    return { source: Source.Literal, i: Interpretation.Raw, literal: v };
+    return {
+      source: Source.Literal,
+      interpretation: Interpretation.Raw,
+      literal: v,
+    };
   }
   const n = BigInt(v);
   if (n < 0n || peer === Interpretation.Int) return int(n);
@@ -149,7 +178,9 @@ const toEqualOperand = (v: OperandInput, peer?: Interpretation): Operand => {
 /** Defaults raw operands to `Interpretation.Uint` (or `Interpretation.Int` for signed numbers). */
 const toOrderOperand = (v: OperandInput, peer?: Interpretation): Operand => {
   if (isOperand(v)) {
-    return v.i === Interpretation.Raw ? { ...v, i: Interpretation.Uint } : v;
+    return v.interpretation === Interpretation.Raw
+      ? { ...v, interpretation: Interpretation.Uint }
+      : v;
   }
   if (isCapture(v) || typeof v === "string") return uint(v);
   const n = BigInt(v);
@@ -159,22 +190,32 @@ const toOrderOperand = (v: OperandInput, peer?: Interpretation): Operand => {
 
 const toCaptureOperand = (c: Capture): Operand => ({
   source: Source.Calldata,
-  i: Interpretation.Raw,
+  interpretation: Interpretation.Raw,
   capture: c,
 });
 
 const toSliceBound = (v: OperandInput): Operand => {
   if (isOperand(v)) {
-    return v.i === Interpretation.Raw ? { ...v, i: Interpretation.Int } : v;
+    return v.interpretation === Interpretation.Raw
+      ? { ...v, interpretation: Interpretation.Int }
+      : v;
   }
   if (isCapture(v)) {
-    return { source: Source.Calldata, i: Interpretation.Int, capture: v };
+    return {
+      source: Source.Calldata,
+      interpretation: Interpretation.Int,
+      capture: v,
+    };
   }
   const literal =
     typeof v === "string"
       ? v
       : numberToHex(BigInt.asUintN(256, BigInt(v)), { size: 32 });
-  return { source: Source.Literal, i: Interpretation.Int, literal };
+  return {
+    source: Source.Literal,
+    interpretation: Interpretation.Int,
+    literal,
+  };
 };
 
 export const and = (...children: Rule[]): Rule => ({
@@ -194,7 +235,7 @@ export const or = (...children: Rule[]): Rule => ({
 export const eq = (left: OperandInput, right: OperandInput): Rule => {
   const a = toEqualOperand(left, explicitInterpretation(right));
   const b = toEqualOperand(right, explicitInterpretation(left));
-  if (a.i !== b.i) {
+  if (a.interpretation !== b.interpretation) {
     throw new Error(
       "eq requires matching Interpretation on both operands; wrap with uint() or int()",
     );
@@ -209,7 +250,7 @@ const order = (
 ): Rule => {
   const a = toOrderOperand(left, explicitInterpretation(right));
   const b = toOrderOperand(right, explicitInterpretation(left));
-  if (a.i !== b.i) {
+  if (a.interpretation !== b.interpretation) {
     throw new Error(
       "gt/lt require matching Interpretation on both operands; wrap with uint() or int()",
     );
@@ -274,11 +315,15 @@ export function slice(
 
 /** Interprets an operand as `Interpretation.Raw`. */
 export const raw = (v: OperandInput): Operand => {
-  if (isOperand(v)) return { ...v, i: Interpretation.Raw };
+  if (isOperand(v)) return { ...v, interpretation: Interpretation.Raw };
   if (isCapture(v)) return toCaptureOperand(v);
   const literal =
     typeof v === "string" ? v : numberToHex(BigInt(v), { size: 32 });
-  return { source: Source.Literal, i: Interpretation.Raw, literal };
+  return {
+    source: Source.Literal,
+    interpretation: Interpretation.Raw,
+    literal,
+  };
 };
 
 /** `(value & mask) == expected` across all bytes (same non-zero length). */
@@ -423,13 +468,17 @@ export const withinAllowance = (
 
 // `from` and `to` are `Raw` by default; a target is always read as `Uint`
 const toCallTarget = (v: OperandInput): Operand =>
-  isOperand(v) && v.i !== Interpretation.Raw ? v : uint(v);
+  isOperand(v) && v.interpretation !== Interpretation.Raw ? v : uint(v);
 
 const toCallArg = (v: OperandInput): Operand => {
   if (isOperand(v)) return v;
   if (isCapture(v)) return toCaptureOperand(v);
   if (typeof v === "string") {
-    return { source: Source.Literal, i: Interpretation.Raw, literal: v };
+    return {
+      source: Source.Literal,
+      interpretation: Interpretation.Raw,
+      literal: v,
+    };
   }
   const n = BigInt(v);
   return n < 0n ? int(n) : uint(n);

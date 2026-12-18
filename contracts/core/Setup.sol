@@ -188,7 +188,7 @@ abstract contract Setup is RolesStorage {
         emit ScopeTarget(roleKey, targetAddress);
     }
 
-    /// @dev   Clears target clearance without deleting stored entries.
+    /// @dev   Clears target clearance without deleting stored permissions.
     ///        Global permissions can still authorize calls to this target.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to revoke.
