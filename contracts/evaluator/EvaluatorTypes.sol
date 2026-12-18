@@ -158,8 +158,8 @@ error IllFormedShape();
 /// The rule violates structural rules (see `Rule`).
 error IllFormedRule();
 
-/// The `permission` pointer has no deployed code.
+/// The condition pointer has no deployed code.
 error PointerWithoutCode();
 
-/// The packed condition buffer has an unrecognized format version.
+/// The packed condition has an unrecognized format version.
 error UnsupportedVersion();

@@ -56,13 +56,13 @@ struct Membership {
  *           - `*:selector`       0, selector, isTarget = 0
  *
  *         `permissions` value (bits)
- *             94        2        160
- *         ┌────────┬─────────┬─────────┐
- *         │ unused │ options │ pointer │
- *         └────────┴─────────┴─────────┘
+ *             94        2             160
+ *         ┌────────┬─────────┬──────────────────┐
+ *         │ unused │ options │ conditionPointer │
+ *         └────────┴─────────┴──────────────────┘
  *
- *         A zero word means the entry is absent. `pointer` is the address
- *         storing the packed condition.
+ *         A zero word means the entry is absent. `conditionPointer` is the
+ *         address storing the packed condition.
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member clearance Permission lookup mode per target.

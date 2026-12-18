@@ -10,7 +10,7 @@ import {Status} from "../../evaluator/EvaluatorTypes.sol";
 /// @dev Malicious/permissive evaluator that always approves every call.
 contract TestAlwaysAllowEvaluator is IEvaluator {
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -24,7 +24,7 @@ contract TestAlwaysAllowEvaluator is IEvaluator {
 /// @dev Replacement evaluator that always rejects with a fixed violation.
 contract TestAlwaysDenyEvaluator is IEvaluator {
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -41,7 +41,7 @@ contract TestFutureEvaluator is IEvaluator {
     uint8 public constant FUTURE_STATUS = 200;
 
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -58,7 +58,7 @@ contract TestMutatingEvaluator {
     uint256 public counter;
 
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -83,7 +83,7 @@ contract TestForgingConsumptionEvaluator is IEvaluator {
     }
 
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -99,7 +99,7 @@ contract TestRevertingEvaluator is IEvaluator {
     error IntentionalEvaluatorRevert();
 
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,
@@ -113,7 +113,7 @@ contract TestRevertingEvaluator is IEvaluator {
 /// @dev Evaluator that returns invalid/unparseable bytes.
 contract TestMalformedReturnEvaluator {
     function evaluate(
-        uint256,
+        address,
         address,
         uint256,
         bytes calldata,

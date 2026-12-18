@@ -156,9 +156,9 @@ abstract contract Setup is RolesStorage {
     /// @dev   Sets one permission for all selectors and empty calldata.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to allow.
-    /// @param condition Packed condition buffer; empty bytes means no condition
-    ///        check (always passes). Stored without validation — validate and
-    ///        pack off-chain via `Evaluator.pack`.
+    /// @param condition Packed condition; empty bytes means no condition check
+    ///        (always passes). Stored without validation — validate and pack
+    ///        off-chain via `Evaluator.pack`.
     /// @param options Whether calls may send ETH or use delegatecall.
     function allowTarget(
         bytes32 roleKey,
@@ -210,9 +210,9 @@ abstract contract Setup is RolesStorage {
     /// @param roleKey Role to configure.
     /// @param targetAddress Target of the call.
     /// @param selector Function selector.
-    /// @param condition Packed condition buffer; empty bytes means no condition
-    ///        check (always passes). Stored without validation — validate and
-    ///        pack off-chain via `Evaluator.pack`.
+    /// @param condition Packed condition; empty bytes means no condition check
+    ///        (always passes). Stored without validation — validate and pack
+    ///        off-chain via `Evaluator.pack`.
     /// @param options Whether calls may send ETH or use delegatecall.
     function allowFunction(
         bytes32 roleKey,
@@ -239,9 +239,9 @@ abstract contract Setup is RolesStorage {
     ///        Only zero-value `Operation.Call` transactions qualify.
     /// @param roleKey Role to configure.
     /// @param selector Function selector.
-    /// @param condition Packed condition buffer; empty bytes means no condition
-    ///        check (always passes). Stored without validation — validate and
-    ///        pack off-chain via `Evaluator.pack`.
+    /// @param condition Packed condition; empty bytes means no condition check
+    ///        (always passes). Stored without validation — validate and pack
+    ///        off-chain via `Evaluator.pack`.
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
@@ -366,14 +366,13 @@ abstract contract Setup is RolesStorage {
                                INTERNALS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Writes `condition` to a pointer contract and packs it with
-    ///      `options` into a `permissions` word.
+    /// @dev Stores the condition and packs its pointer with the execution options.
     function _storePermission(
         bytes calldata condition,
         ExecutionOptions options
     ) private returns (uint256) {
-        address pointer = SSTORE2.write(condition);
-        return (uint256(options) << 160) | uint160(pointer);
+        address conditionPointer = SSTORE2.write(condition);
+        return (uint256(options) << 160) | uint160(conditionPointer);
     }
 
     function _requireNonZeroAddress(address targetAddress) private pure {

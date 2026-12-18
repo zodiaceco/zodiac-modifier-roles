@@ -258,7 +258,7 @@ describe("Operands - Avatar", () => {
     });
     const [okStatus] = await otherCore.read.evaluate([
       evaluator.address,
-      BigInt(permission),
+      permission,
       zeroAddress,
       0n,
       call(fn, [NEW_AVATAR]),
@@ -269,7 +269,7 @@ describe("Operands - Avatar", () => {
 
     const [failStatus] = await otherCore.read.evaluate([
       evaluator.address,
-      BigInt(permission),
+      permission,
       zeroAddress,
       0n,
       call(fn, [await core.read.avatar()]),
@@ -285,7 +285,7 @@ describe("Operands - Avatar", () => {
       rule: eq(addr, pad(OTHER_ADDRESS)),
     });
     const [status] = await evaluator.read.evaluate([
-      BigInt(withoutAvatar),
+      withoutAvatar,
       zeroAddress,
       0n,
       call(fn, [OTHER_ADDRESS]),
@@ -300,7 +300,7 @@ describe("Operands - Avatar", () => {
     });
     await viem.assertions.revert(
       evaluator.read.evaluate([
-        BigInt(withAvatar),
+        withAvatar,
         zeroAddress,
         0n,
         call(fn, [OTHER_ADDRESS]),

@@ -120,7 +120,7 @@ abstract contract Authorization is RolesStorage {
 
             uint8 status;
             (status, consumptions) = IEvaluator(evaluator_).evaluate(
-                permission,
+                address(uint160(permission)),
                 transaction.to,
                 transaction.value,
                 data,

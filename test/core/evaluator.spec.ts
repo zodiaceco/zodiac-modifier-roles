@@ -379,7 +379,7 @@ describe("Core / Evaluator split", () => {
       );
     });
 
-    describe("setters store the buffer without calling the Evaluator", () => {
+    describe("setters store the condition without calling the Evaluator", () => {
       async function setupWithRevertingEvaluator() {
         const ctx = await setup();
         const reverting = await viem.deployContract("TestRevertingEvaluator");
@@ -395,7 +395,7 @@ describe("Core / Evaluator split", () => {
       // any bytes: a setter stores them without calling the Evaluator. Each
       // is listed with its arguments, which are also those of the event it
       // emits.
-      const BUFFER = "0x00" as const;
+      const CONDITION = "0x00" as const;
       const SETTERS = [
         {
           name: "allowTarget",
@@ -403,7 +403,7 @@ describe("Core / Evaluator split", () => {
             const args = [
               roleKey,
               testContractAddress,
-              BUFFER,
+              CONDITION,
               ExecutionOptions.None,
             ] as const;
             return viem.assertions.emitWithArgs(
@@ -421,7 +421,7 @@ describe("Core / Evaluator split", () => {
               roleKey,
               testContractAddress,
               selector,
-              BUFFER,
+              CONDITION,
               ExecutionOptions.None,
             ] as const;
             return viem.assertions.emitWithArgs(
@@ -435,7 +435,7 @@ describe("Core / Evaluator split", () => {
         {
           name: "allowFunctionGlobally",
           run: ({ roles, roleKey }: Ctx) => {
-            const args = [roleKey, selector, BUFFER] as const;
+            const args = [roleKey, selector, CONDITION] as const;
             return viem.assertions.emitWithArgs(
               roles.write.allowFunctionGlobally([...args]),
               roles,
@@ -447,10 +447,10 @@ describe("Core / Evaluator split", () => {
       ] as const;
 
       for (const { name, run } of SETTERS)
-        it(`${name} stores the buffer without calling the Evaluator`, async () => {
+        it(`${name} stores the condition without calling the Evaluator`, async () => {
           const ctx = await loadFixture(setupWithRevertingEvaluator);
 
-          // the buffer is emitted as given, not as an Evaluator packed it
+          // The setter emits the condition bytes unchanged.
           await run(ctx);
         });
     });
@@ -916,7 +916,7 @@ describe("Core / Evaluator split", () => {
         account: owner.account,
       });
 
-      // Core stores a buffer in the future Evaluator's format (Encoding 99,
+      // Core stores a condition in the future Evaluator's format (Encoding 99,
       // Operator 200) as opaque bytes, without enum checks
       await roles.write.allowTarget([
         roleKey,

@@ -29,9 +29,9 @@ import {Condition} from "./ExternalTypes.sol";
  *        satisfies the condition. The evaluator assumes the condition is well
  *        formed.
  *
- *        The packed condition is copied into memory once. The evaluator
- *        reads shapes, rules, operands and literals through pointers into
- *        that packed buffer. Neither tree is reconstructed in memory.
+ *        The evaluator copies the packed condition into memory once and
+ *        reads its shapes, rules, operands and literals through pointers.
+ *        Neither tree is reconstructed in memory.
  *
  *        A separate `Location` table, one word per shape, maps the shape tree
  *        to calldata. Rules read captured values from these locations.
@@ -41,24 +41,22 @@ import {Condition} from "./ExternalTypes.sol";
 contract Evaluator is IEvaluator {
     /// @inheritdoc IEvaluator
     function evaluate(
-        uint256 permission,
+        address conditionPointer,
         address to,
         uint256 value,
         bytes calldata data,
         Operation,
         Consumption[] calldata consumptions
     ) external view override returns (uint8, Consumption[] memory) {
-        bytes memory buffer = _extcodecopy(address(uint160(permission)));
+        bytes memory condition = _extcodecopy(conditionPointer);
 
-        /*
-         *  Empty buffer means unrestricted condition.
-         */
-        if (buffer.length == 0) {
+        // An empty condition allows the call without consuming allowances.
+        if (condition.length == 0) {
             return (0, consumptions);
         }
 
         (Rule rules, Context memory ctx) = Unpacker.unpack(
-            buffer,
+            condition,
             msg.sender,
             to,
             value,
@@ -81,42 +79,42 @@ contract Evaluator is IEvaluator {
      * @dev    Intended for off-chain use via `eth_call`. For an unrestricted
      *         condition, pass empty bytes directly to the setter.
      *
-     * @param  condition Shape and rule trees, each in breadth-first order.
-     * @return buffer   Condition in the evaluator's packed format.
+     * @param  condition       Shape and rule trees, each in breadth-first order.
+     * @return packedCondition Serialized condition for Core's setters.
      */
     function pack(
         Condition memory condition
-    ) external pure returns (bytes memory buffer) {
+    ) external pure returns (bytes memory packedCondition) {
         Integrity.enforce(condition);
         return Packer.pack(condition);
     }
 
     /**
-     * @dev Reads the packed condition from the runtime code at `pointer`.
+     * @dev Reads the packed condition from the runtime code at `conditionPointer`.
      *
      *      Skips the leading `0x00` (STOP) that Core prepends to prevent
      *      execution of the stored bytes.
      *
-     *      An empty buffer represents an unrestricted condition.
+     *      A STOP byte alone represents an unrestricted condition.
      */
     function _extcodecopy(
-        address pointer
-    ) private view returns (bytes memory buffer) {
-        uint256 size = pointer.code.length;
+        address conditionPointer
+    ) private view returns (bytes memory condition) {
+        uint256 size = conditionPointer.code.length;
         if (size == 0) revert PointerWithoutCode();
 
         assembly {
             size := sub(size, 1)
 
-            // Allocate the buffer and store its length
-            buffer := mload(0x40)
-            mstore(buffer, size)
+            // Allocate the condition and store its length
+            condition := mload(0x40)
+            mstore(condition, size)
 
             // Advance the free memory pointer to the next word boundary
-            mstore(0x40, add(add(buffer, 0x20), and(add(size, 31), not(31))))
+            mstore(0x40, add(add(condition, 0x20), and(add(size, 31), not(31))))
 
             // Copy the condition, skipping the 0x00 prefix
-            extcodecopy(pointer, add(buffer, 0x20), 0x01, size)
+            extcodecopy(conditionPointer, add(condition, 0x20), 0x01, size)
         }
     }
 }

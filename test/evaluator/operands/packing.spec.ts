@@ -28,7 +28,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storeBuffer, storePermission, evaluate } =
+const { evaluator, core, storePackedCondition, storePermission, evaluate } =
   await setup(connection);
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
@@ -800,14 +800,16 @@ describe("Operands - packed form", () => {
         rule: eq(a, w32(1)),
       }),
     ]);
-    const badVersion = await storeBuffer(`0x02${packed.slice(4)}` as Hex);
+    const badVersion = await storePackedCondition(
+      `0x02${packed.slice(4)}` as Hex,
+    );
     await viem.assertions.revertWithCustomError(
       evaluate(badVersion, call("function fn(uint256)", [1n])),
       evaluator,
       "UnsupportedVersion",
     );
 
-    const truncatedHeader = await storeBuffer("0x01000100010002");
+    const truncatedHeader = await storePackedCondition("0x01000100010002");
     await viem.assertions.revertWithCustomError(
       evaluate(truncatedHeader, call("function fn(uint256)", [1n])),
       evaluator,
@@ -824,7 +826,7 @@ describe("Operands - packed form", () => {
     // `callTarget` has deployed code without `avatar()`; evaluation without `From` never calls it
     const [status] = await evaluator.read.evaluate(
       [
-        BigInt(withoutFrom),
+        withoutFrom,
         callTarget.address,
         0n,
         call("function fn(uint256)", [7n]),
@@ -842,7 +844,7 @@ describe("Operands - packed form", () => {
     await assert.rejects(
       evaluator.read.evaluate(
         [
-          BigInt(withFrom),
+          withFrom,
           callTarget.address,
           0n,
           call("function fn(address)", [callTarget.address]),

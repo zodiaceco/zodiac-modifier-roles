@@ -141,9 +141,9 @@ export async function setup({ viem }: Connection) {
 
   /**
    * Stores raw bytes as Core does (the runtime code `0x00 ++ packed` of a new
-   * contract) and returns that address: the pointer part of a `permission`.
+   * contract) and returns the condition pointer.
    */
-  async function storeBuffer(packed: Hex): Promise<Address> {
+  async function storePackedCondition(packed: Hex): Promise<Address> {
     const hash = await wallet.sendTransaction({
       data: concatHex([
         "0x63",
@@ -163,12 +163,12 @@ export async function setup({ viem }: Connection) {
   /** Packs `condition` with `Evaluator.pack` and stores it as Core does. */
   async function storePermission(condition: Condition): Promise<Address> {
     const packed = await evaluator.read.pack([flattenCondition(condition)]);
-    return storeBuffer(packed);
+    return storePackedCondition(packed);
   }
 
   /** `IEvaluator.evaluate` called via `MockCore`: full status and consumptions. */
   async function evaluateResult(
-    permission: Address,
+    conditionPointer: Address,
     data: Hex,
     {
       to = zeroAddress,
@@ -182,7 +182,7 @@ export async function setup({ viem }: Connection) {
   ): Promise<{ status: Status; consumptions: readonly Consumption[] }> {
     const [status, next] = await core.read.evaluate([
       evaluator.address,
-      BigInt(permission),
+      conditionPointer,
       to,
       value,
       data,
@@ -194,7 +194,7 @@ export async function setup({ viem }: Connection) {
 
   /** `IEvaluator.evaluate` called via `MockCore`: the status it returns. */
   async function evaluate(
-    permission: Address,
+    conditionPointer: Address,
     data: Hex,
     options?: {
       to?: Address;
@@ -202,14 +202,14 @@ export async function setup({ viem }: Connection) {
       consumptions?: readonly Consumption[];
     },
   ): Promise<Status> {
-    const { status } = await evaluateResult(permission, data, options);
+    const { status } = await evaluateResult(conditionPointer, data, options);
     return status;
   }
 
   return {
     evaluator,
     core,
-    storeBuffer,
+    storePackedCondition,
     storePermission,
     evaluate,
     evaluateResult,

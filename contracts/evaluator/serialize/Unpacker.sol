@@ -14,16 +14,14 @@ import {Consumption} from "../../IEvaluator.sol";
 import {Captures, Context, UnsupportedVersion} from "../EvaluatorTypes.sol";
 
 /**
- * @title Unpacker - Unpacks a condition buffer into the `Context` used by
- *        `Engine`.
+ * @title Unpacker - Builds the `Context` used by `Engine` from a packed condition.
  *
- * @dev   Reads the extcodecopied `buffer` in place, resolving section pointers
- *        in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`;
- *        `Engine` runs directly on these pointers with no further allocations
- *        for traversal.
+ * @dev   Reads the packed condition in place, resolving section pointers
+ *        in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`.
+ *        `Engine` traverses the condition through these pointers without
+ *        further allocations.
  *
- *        Assumes a well-formed buffer (`Integrity`, `Packer`); makes no
- *        guarantees on malformed input.
+ *        Assumes a well-formed condition produced by `Integrity` and `Packer`.
  */
 library Unpacker {
     uint256 private constant FORMAT_VERSION = 1;
@@ -36,7 +34,7 @@ library Unpacker {
     uint8 private constant HAS_FROM = 0x01;
 
     function unpack(
-        bytes memory buffer,
+        bytes memory condition,
         address core,
         address to,
         uint256 value,
@@ -44,9 +42,11 @@ library Unpacker {
     ) internal view returns (Rule rules, Context memory ctx) {
         uint256 header;
         assembly {
-            header := mload(add(buffer, 0x20))
+            header := mload(add(condition, 0x20))
         }
-        if (buffer.length < HEADER_BYTES || (header >> 248) != FORMAT_VERSION) {
+        if (
+            condition.length < HEADER_BYTES || (header >> 248) != FORMAT_VERSION
+        ) {
             revert UnsupportedVersion();
         }
 
@@ -71,7 +71,7 @@ library Unpacker {
             let operandCount := and(shr(200, header), 0xffff)
             hasAvatar := iszero(iszero(and(byte(7, header), HAS_FROM)))
 
-            shapes := add(buffer, add(0x20, HEADER_BYTES))
+            shapes := add(condition, add(0x20, HEADER_BYTES))
             rules := add(shapes, mul(shapeCount, SHAPE_BYTES))
             operands := add(rules, mul(ruleCount, RULE_BYTES))
             literals := add(operands, mul(operandCount, OPERAND_BYTES))

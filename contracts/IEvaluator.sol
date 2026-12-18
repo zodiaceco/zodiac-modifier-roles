@@ -12,22 +12,22 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
  */
 interface IEvaluator {
     /**
-     * @notice Evaluates the condition tree referenced by `permission` against
-     *         the transaction and running allowance consumptions.
+     * @notice Evaluates the condition at `conditionPointer` against the
+     *         transaction and running allowance consumptions.
      *
-     * @param  permission   Packed permission (options << 160 | pointer).
-     * @param  to           Destination address of the transaction.
-     * @param  value        Ether value of the transaction.
-     * @param  data         Calldata of the transaction.
-     * @param  operation    Call or DelegateCall.
-     * @param  consumptions Allowances consumed so far (e.g. in a bundle).
+     * @param  conditionPointer Address storing the packed condition.
+     * @param  to               Destination address of the transaction.
+     * @param  value            Ether value of the transaction.
+     * @param  data             Calldata of the transaction.
+     * @param  operation        Call or DelegateCall.
+     * @param  consumptions     Allowances consumed so far (e.g. in a bundle).
      *
-     * @return status       `0` if the condition passes, otherwise an
-     *                      Evaluator-defined violation code.
-     * @return next         Updated consumptions on pass, empty on failure.
+     * @return status           `0` if the condition passes, otherwise an
+     *                          Evaluator-defined violation code.
+     * @return next             Updated consumptions on pass, empty on failure.
      */
     function evaluate(
-        uint256 permission,
+        address conditionPointer,
         address to,
         uint256 value,
         bytes calldata data,

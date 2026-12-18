@@ -13,7 +13,7 @@ import {Condition, Operand, Rule, Shape} from "../ExternalTypes.sol";
  * @dev   Integers are big-endian. Assumes a well-formed `Condition`
  *        (`Integrity`).
  *
- * ╔════════════════════════════════ BUFFER ═════════════════════════════════╗
+ * ╔════════════════════════ PACKED CONDITION BUFFER ════════════════════════╗
  * ║ ┌─────────────────────────────────────────────────────────────────────┐ ║
  * ║ │ HEADER (8 bytes = 64 bits)                                          │ ║
  * ║ ├─────────────────────────────────────────────────────────────────────┤ ║
