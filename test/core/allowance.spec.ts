@@ -46,9 +46,9 @@ type FnName = keyof typeof selectors;
  *
  * This file verifies:
  * - Accrual (`AllowanceLib.accrue`): how refills accumulate over elapsed
- *   periods, read through `accruedAllowance`.
+ *   periods, read through `allowance`.
  * - Settlement (`_settle`): what an execution writes back to storage, read
- *   raw through `allowances` (balance and accrual point written, refill
+ *   raw through `allowanceRaw` (balance and accrual point written, refill
  *   configuration untouched), and the `ConsumeAllowance` events.
  *
  * Configuring allowances (`setAllowance`, `updateAllowance`) is tested in
@@ -116,8 +116,8 @@ describe("AllowanceTracking", () => {
 
     /** The allowance as stored, not as accrued on read. */
     const stored = async (key: Hex) => {
-      const [period, balance, timestamp, refill, maxRefill] =
-        await roles.read.allowances([key]);
+      const [balance, maxRefill, refill, period, timestamp] =
+        await roles.read.allowanceRaw([key]);
       return { refill, maxRefill, period, balance, timestamp };
     };
 
@@ -180,7 +180,7 @@ describe("AllowanceTracking", () => {
       const { timestamp } = await stored(ALLOWANCE_KEY);
       await time.increase(9000);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         timestamp,
       ]);
@@ -200,13 +200,13 @@ describe("AllowanceTracking", () => {
       const { timestamp } = await stored(ALLOWANCE_KEY);
       await time.increaseTo(timestamp + 599n);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         timestamp,
       ]);
     });
 
-    it("accrues one refill after exactly one period", async () => {
+    it("accrues one refill after exactly one period while allowanceRaw stays unchanged", async () => {
       const { roles, ALLOWANCE_KEY, stored } = await loadFixture(setup);
 
       await roles.write.setAllowance([
@@ -220,9 +220,16 @@ describe("AllowanceTracking", () => {
       const { timestamp } = await stored(ALLOWANCE_KEY);
       await time.increaseTo(timestamp + 600n);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         600n,
         timestamp + 600n,
+      ]);
+      assert.deepEqual(await roles.read.allowanceRaw([ALLOWANCE_KEY]), [
+        500n,
+        10000n,
+        100n,
+        600n,
+        timestamp,
       ]);
     });
 
@@ -241,7 +248,7 @@ describe("AllowanceTracking", () => {
       // 3.5 periods
       await time.increaseTo(timestamp + 2100n);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         800n,
         timestamp + 1800n,
       ]);
@@ -261,7 +268,7 @@ describe("AllowanceTracking", () => {
       const { timestamp } = await stored(ALLOWANCE_KEY);
       await time.increaseTo(timestamp + 3000n);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         timestamp + 3000n,
       ]);
@@ -281,7 +288,7 @@ describe("AllowanceTracking", () => {
       ]);
       await time.increaseTo(timestamp);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         timestamp,
       ]);
@@ -302,13 +309,13 @@ describe("AllowanceTracking", () => {
 
       // many periods after setting, but before the timestamp
       await time.increaseTo(timestamp - 1n);
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         timestamp,
       ]);
 
       await time.increaseTo(timestamp + 600n);
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         600n,
         timestamp + 600n,
       ]);
@@ -326,7 +333,7 @@ describe("AllowanceTracking", () => {
         maxUint64,
       ]);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         500n,
         maxUint64,
       ]);
@@ -348,7 +355,7 @@ describe("AllowanceTracking", () => {
         // uncapped: 1500
         await time.increaseTo(timestamp + 6000n);
 
-        assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
           1000n,
           timestamp + 6000n,
         ]);
@@ -368,15 +375,9 @@ describe("AllowanceTracking", () => {
         const { timestamp } = await stored(ALLOWANCE_KEY);
 
         await time.increaseTo(timestamp + 600n);
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          900n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
         await time.increaseTo(timestamp + 1200n);
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          1000n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
       });
 
       it("discards the part of a refill above maxRefill", async () => {
@@ -394,10 +395,7 @@ describe("AllowanceTracking", () => {
         // uncapped: 1100
         await time.increaseTo(timestamp + 1200n);
 
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          1000n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
       });
 
       it("caps without overflowing when refills exceed uint128", async () => {
@@ -415,7 +413,7 @@ describe("AllowanceTracking", () => {
         await time.increaseTo(timestamp + 1200n);
 
         assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
+          (await roles.read.allowance([ALLOWANCE_KEY]))[0],
           maxUint128,
         );
       });
@@ -434,7 +432,7 @@ describe("AllowanceTracking", () => {
         const { timestamp } = await stored(ALLOWANCE_KEY);
         await time.increaseTo(timestamp + 3000n);
 
-        assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
           1000n,
           timestamp + 3000n,
         ]);
@@ -454,7 +452,7 @@ describe("AllowanceTracking", () => {
         const { timestamp } = await stored(ALLOWANCE_KEY);
         await time.increaseTo(timestamp + 3000n);
 
-        assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+        assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
           1500n,
           timestamp + 3000n,
         ]);
@@ -496,7 +494,7 @@ describe("AllowanceTracking", () => {
         timestamp: timestamp + 1800n,
       });
       await time.increaseTo(timestamp + 2400n);
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         750n,
         timestamp + 2400n,
       ]);

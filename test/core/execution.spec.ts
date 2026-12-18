@@ -167,7 +167,7 @@ describe("Execution Mechanics", () => {
       );
 
       // Verify persistence: 1000 - 100 = 900
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -196,7 +196,7 @@ describe("Execution Mechanics", () => {
       );
 
       // Verify rollback: 1000 (unchanged)
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
   });
@@ -234,7 +234,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -263,7 +263,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
   });
@@ -298,7 +298,7 @@ describe("Execution Mechanics", () => {
         { account: invoker.account },
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 900n);
     });
 
@@ -346,7 +346,7 @@ describe("Execution Mechanics", () => {
         [encodeErrorResult({ abi: testContract.abi, errorName: "AnError" })],
       );
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
     });
 
@@ -506,10 +506,7 @@ describe("Execution Mechanics", () => {
         "HashExecuted",
         [hash],
       );
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        900n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
     });
 
     it("reverts NotAuthorized when signer is not an enabled module", async () => {
@@ -730,10 +727,7 @@ describe("Execution Mechanics", () => {
         );
 
         // Only the two valid executions consumed 100 each
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          800n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 800n);
       });
     });
 
@@ -774,10 +768,7 @@ describe("Execution Mechanics", () => {
           false,
         );
       }
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        1000n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
     });
 
     describe("deadline", () => {
@@ -904,10 +895,7 @@ describe("Execution Mechanics", () => {
           "HashAlreadyConsumed",
           [hash],
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          1000n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
       });
 
       it("is keyed by the caller: invalidating another signer's digest does nothing", async () => {
@@ -933,10 +921,7 @@ describe("Execution Mechanics", () => {
           await roles.read.consumed([invoker.account.address, hash]),
           true,
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          900n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
       });
 
       it("cancels a refused signature that would pass later", async () => {
@@ -983,10 +968,7 @@ describe("Execution Mechanics", () => {
           [kept.roleTx, kept.signature],
           { account: relayer.account },
         );
-        assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-          900n,
-        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
       });
     });
   });
@@ -1046,7 +1028,7 @@ describe("Execution Mechanics", () => {
         assert.equal(await usesLeft(OTHER_ROLE), usesDefault ? 1n : 2n);
         assert.equal(await usesLeft(ROLE_KEY), usesDefault ? 2n : 1n);
         assert.equal(
-          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
+          (await roles.read.allowance([ALLOWANCE_KEY]))[0],
           usesDefault ? 1000n : 900n,
         );
       });

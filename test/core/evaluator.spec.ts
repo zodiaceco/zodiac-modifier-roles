@@ -260,7 +260,7 @@ describe("Core / Evaluator split", () => {
         ],
         { account: member.account },
       );
-      assert.equal((await roles.read.allowances([allowanceKey]))[1], 60n);
+      assert.equal((await roles.read.allowanceRaw([allowanceKey]))[0], 60n);
 
       // Swap to always-deny evaluator: same permission now fails without redeploying Core
       const deny = await viem.deployContract("TestAlwaysDenyEvaluator");
@@ -327,7 +327,7 @@ describe("Core / Evaluator split", () => {
         ],
         { account: member.account },
       );
-      assert.equal((await roles.read.allowances([allowanceKey]))[1], 0n);
+      assert.equal((await roles.read.allowanceRaw([allowanceKey]))[0], 0n);
     });
 
     it("reverts EvaluatorNotAContract if evaluator has no code", async () => {
@@ -822,25 +822,27 @@ describe("Core / Evaluator split", () => {
         const { roles, forging, allowanceKey, exec } = await loadFixture(
           setupWithForgingEvaluator,
         );
-        const before = await roles.read.allowances([allowanceKey]);
+        const [, , , , timestamp] = await roles.read.allowanceRaw([
+          allowanceKey,
+        ]);
 
         await forging.write.setForged([
           [{ allowanceKey, balance: 999999n, consumed: 5n }],
         ]);
         // two periods later: Core accrues 120 itself, from storage
-        await time.setNextBlockTimestamp(before[2] + 1200n);
+        await time.setNextBlockTimestamp(timestamp + 1200n);
         await viem.assertions.emitWithArgs(exec(), roles, "ConsumeAllowance", [
           allowanceKey,
           5n,
           115n,
         ]);
 
-        assert.deepEqual(await roles.read.allowances([allowanceKey]), [
-          600n,
+        assert.deepEqual(await roles.read.allowanceRaw([allowanceKey]), [
           115n,
-          before[2] + 1200n,
-          10n,
           1000n,
+          10n,
+          600n,
+          timestamp + 1200n,
         ]);
       });
 
@@ -868,7 +870,7 @@ describe("Core / Evaluator split", () => {
           const { roles, forging, allowanceKey, exec } = await loadFixture(
             setupWithForgingEvaluator,
           );
-          const before = await roles.read.allowances([allowanceKey]);
+          const before = await roles.read.allowanceRaw([allowanceKey]);
           const consumptions = forged(allowanceKey);
 
           await forging.write.setForged([consumptions]);
@@ -878,7 +880,10 @@ describe("Core / Evaluator split", () => {
             "AllowanceExceeded",
             [consumptions[consumptions.length - 1].allowanceKey],
           );
-          assert.deepEqual(await roles.read.allowances([allowanceKey]), before);
+          assert.deepEqual(
+            await roles.read.allowanceRaw([allowanceKey]),
+            before,
+          );
         });
     });
 
@@ -1102,8 +1107,8 @@ describe("Core / Evaluator split", () => {
         { account: member.account },
       );
 
-      assert.equal((await roles1.read.allowances([allowanceKey]))[1], 50n);
-      assert.equal((await roles2.read.allowances([allowanceKey]))[1], 100n);
+      assert.equal((await roles1.read.allowanceRaw([allowanceKey]))[0], 50n);
+      assert.equal((await roles2.read.allowanceRaw([allowanceKey]))[0], 100n);
     });
   });
 });

@@ -19,7 +19,7 @@ abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     string public constant VERSION = "3.0.0";
 
     mapping(bytes32 => Role) internal roles;
-    mapping(bytes32 => Allowance) public allowances;
+    mapping(bytes32 => Allowance) internal allowances;
     mapping(bytes32 => address) public unwrappers;
     mapping(address => bytes32) public defaultRoles;
     address public evaluator;

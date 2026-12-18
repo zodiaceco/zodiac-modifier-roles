@@ -1907,10 +1907,7 @@ describe("Authorization", () => {
         [Status.AllowanceExceeded],
       );
 
-      assert.equal(
-        (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
-        700n,
-      );
+      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 700n);
     });
 
     it("does not recursively unwrap nested bundles", async () => {

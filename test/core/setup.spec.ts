@@ -80,8 +80,8 @@ describe("Setup", () => {
     const ROLE_KEY = keccak256(toBytes("TEST_ROLE"));
 
     const storedAllowance = async (key: Hex) => {
-      const [period, balance, timestamp, refill, maxRefill] =
-        await roles.read.allowances([key]);
+      const [balance, maxRefill, refill, period, timestamp] =
+        await roles.read.allowanceRaw([key]);
       return { refill, maxRefill, period, balance, timestamp };
     };
 
@@ -1801,13 +1801,13 @@ describe("Setup", () => {
       const allowance = await storedAllowance(ALLOWANCE_KEY);
       assert.equal(allowance.balance, 1000n);
       assert.equal(allowance.timestamp, updatedAt);
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         1000n,
         updatedAt,
       ]);
 
       await time.increase(3600);
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         11000n,
         updatedAt + 3600n,
       ]);
@@ -1834,11 +1834,11 @@ describe("Setup", () => {
       await time.setNextBlockTimestamp(initial.timestamp + 29n * DAY);
       await roles.write.updateAllowance([ALLOWANCE_KEY, 0n, 1000n, DAY]);
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 0n);
 
       await time.increase(Number(DAY));
-      const [refilled] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [refilled] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(refilled, 1000n);
     });
 
@@ -1857,13 +1857,13 @@ describe("Setup", () => {
       await time.setNextBlockTimestamp(updatedAt);
       await roles.write.updateAllowance([ALLOWANCE_KEY, 0n, 100n, DAY]);
 
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         0n,
         updatedAt,
       ]);
 
       await time.increase(Number(DAY));
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         100n,
         updatedAt + DAY,
       ]);
@@ -1889,13 +1889,13 @@ describe("Setup", () => {
         balance: 0n,
         timestamp: updatedAt,
       });
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         0n,
         updatedAt,
       ]);
 
       await time.increase(Number(DAY));
-      assert.deepEqual(await roles.read.accruedAllowance([ALLOWANCE_KEY]), [
+      assert.deepEqual(await roles.read.allowance([ALLOWANCE_KEY]), [
         100n,
         updatedAt + DAY,
       ]);
@@ -1919,12 +1919,12 @@ describe("Setup", () => {
       await time.setNextBlockTimestamp(initial.timestamp + 10n * 3600n);
       await roles.write.updateAllowance([ALLOWANCE_KEY, 100n, 100n, 3600n]);
 
-      const [balance] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [balance] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(balance, 1000n);
 
       // no refill above the new cap
       await time.increase(3600);
-      const [later] = await roles.read.accruedAllowance([ALLOWANCE_KEY]);
+      const [later] = await roles.read.allowance([ALLOWANCE_KEY]);
       assert.equal(later, 1000n);
     });
 

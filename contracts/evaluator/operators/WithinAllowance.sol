@@ -78,9 +78,7 @@ library WithinAllowance {
         if (index < length) {
             entry = consumptions[index];
         } else {
-            (entry.balance, ) = IRolesCore(ctx.core).accruedAllowance(
-                allowanceKey
-            );
+            (entry.balance, ) = IRolesCore(ctx.core).allowance(allowanceKey);
         }
 
         if (amount > entry.balance - entry.consumed) {

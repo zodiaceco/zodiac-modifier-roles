@@ -9,7 +9,7 @@ import "./Storage.sol";
 import {IRolesCore} from "../IEvaluator.sol";
 
 /**
- * @title Views - Reports current role memberships and accrued allowances.
+ * @title Views - Reports role memberships and accrued or stored allowances.
  */
 abstract contract Views is RolesStorage, IRolesCore {
     /// @dev    Returns a module's membership of a role.
@@ -41,9 +41,28 @@ abstract contract Views is RolesStorage, IRolesCore {
 
     /// @dev Returns the allowance balance accrued up to now, and the start
     ///      of the next period to accrue.
-    function accruedAllowance(
+    function allowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp) {
         return allowances[allowanceKey].accrue(uint64(block.timestamp));
+    }
+
+    /// @dev Returns the stored values in the same order as `setAllowance`,
+    ///      without applying pending refills.
+    function allowanceRaw(
+        bytes32 allowanceKey
+    )
+        external
+        view
+        returns (
+            uint128 balance,
+            uint128 maxRefill,
+            uint128 refill,
+            uint64 period,
+            uint64 timestamp
+        )
+    {
+        Allowance storage a = allowances[allowanceKey];
+        return (a.balance, a.maxRefill, a.refill, a.period, a.timestamp);
     }
 }

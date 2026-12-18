@@ -8,7 +8,7 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
 
 import {Consumption, IEvaluator, IRolesCore} from "../../IEvaluator.sol";
 
-/// @dev Minimal Core mock exposing `avatar()` and `accruedAllowance()` and
+/// @dev Minimal Core mock exposing `avatar()` and `allowance()` and
 ///      forwarding `evaluate` to an `IEvaluator` so `msg.sender` is a Core
 ///      contract.
 contract MockCore is IRolesCore {
@@ -36,11 +36,11 @@ contract MockCore is IRolesCore {
         _allowances[allowanceKey] = MockAllowance(balance, timestamp);
     }
 
-    function accruedAllowance(
+    function allowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp) {
-        MockAllowance memory allowance = _allowances[allowanceKey];
-        return (allowance.balance, allowance.timestamp);
+        MockAllowance storage a = _allowances[allowanceKey];
+        return (a.balance, a.timestamp);
     }
 
     function evaluate(
