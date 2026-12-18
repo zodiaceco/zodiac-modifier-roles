@@ -10,7 +10,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storePermission, evaluate } = await setup(connection);
+const { evaluator, core, storeCondition, evaluate } = await setup(connection);
 
 const OTHER_ADDRESS: Address = "0x000000000000000000000000000000000000bbbb";
 const NEW_AVATAR: Address = "0x000000000000000000000000000000000000cccc";
@@ -26,7 +26,7 @@ describe("Operands - Avatar", () => {
 
   it("eq(capture, avatar) passes when the word is the avatar", async () => {
     const current = await core.read.avatar();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -34,7 +34,7 @@ describe("Operands - Avatar", () => {
   });
 
   it("eq(capture, avatar) fails as NotEqual for another address", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -47,7 +47,7 @@ describe("Operands - Avatar", () => {
   it("fails as NotEqual when the upper 12 bytes of the word are dirty", async () => {
     const current = await core.read.avatar();
     const dirty = (1n << 160n) | BigInt(current);
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -59,7 +59,7 @@ describe("Operands - Avatar", () => {
 
   it("eq(avatar, capture) with the avatar on the left", async () => {
     const current = await core.read.avatar();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(avatar, addr),
     });
@@ -76,7 +76,7 @@ describe("Operands - Avatar", () => {
     const shape = calldata(
       tuple(tuple(word(), word({ as: recipient }), buffer())),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: eq(recipient, avatar),
     });
@@ -97,7 +97,7 @@ describe("Operands - Avatar", () => {
   it("fails as NotEqual against a 20-byte buffer holding the avatar", async () => {
     const current = await core.read.avatar();
     const raw = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(buffer({ as: raw }))),
       rule: eq(raw, avatar),
     });
@@ -111,7 +111,7 @@ describe("Operands - Avatar", () => {
     const current = await core.read.avatar();
     const raw = capture();
     const shape = calldata(tuple(buffer({ as: raw })));
-    const rawPermission = await storePermission({
+    const rawPermission = await storeCondition({
       shape,
       rule: slice(raw, 4, 24, eq(raw, avatar)),
     });
@@ -123,11 +123,11 @@ describe("Operands - Avatar", () => {
       Status.NotEqual,
     );
 
-    const uintPermission = await storePermission({
+    const uintPermission = await storeCondition({
       shape,
       rule: slice(raw, 4, 24, eq(uint(raw), uint(avatar))),
     });
-    const avatarLeftPermission = await storePermission({
+    const avatarLeftPermission = await storeCondition({
       shape,
       rule: slice(raw, 4, 24, eq(uint(avatar), uint(raw))),
     });
@@ -156,7 +156,7 @@ describe("Operands - Avatar", () => {
   it("a 32-byte slice holding the left-padded avatar passes", async () => {
     const current = await core.read.avatar();
     const raw = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(buffer({ as: raw }))),
       rule: slice(raw, 4, 36, eq(raw, avatar)),
     });
@@ -187,7 +187,7 @@ describe("Operands - Avatar", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
       buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: eq(dead, avatar),
     });
@@ -201,7 +201,7 @@ describe("Operands - Avatar", () => {
     const current = await core.read.avatar();
     const recipients = capture();
     const recipient = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(
         tuple(array({ as: recipients }, word({ as: recipient }))),
       ),
@@ -221,7 +221,7 @@ describe("Operands - Avatar", () => {
 
   it("handles zeroAddress as avatar and follows avatar changes on Core", async () => {
     const original = await core.read.avatar();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -252,7 +252,7 @@ describe("Operands - Avatar", () => {
 
   it("reads the avatar of the calling Core, not a fixed address", async () => {
     const otherCore = await viem.deployContract("MockCore", [NEW_AVATAR]);
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -262,7 +262,6 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [NEW_AVATAR]),
-      0,
       [],
     ]);
     assert.equal(okStatus, Status.Ok);
@@ -273,14 +272,28 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [await core.read.avatar()]),
-      0,
       [],
     ]);
     assert.equal(failStatus, Status.NotEqual);
   });
 
+  it("reverts when Core returns dirty upper bits from avatar()", async () => {
+    // The fallback's first word is the hash of the selector, too large for an address.
+    const caller = await viem.deployContract("MockCalldataHasher");
+    const permission = await storeCondition({
+      shape: singleAddr,
+      rule: eq(addr, avatar),
+    });
+    await viem.assertions.revert(
+      evaluator.read.evaluate(
+        [permission, zeroAddress, 0n, call(fn, [OTHER_ADDRESS]), []],
+        { account: caller.address },
+      ),
+    );
+  });
+
   it("a rule with no Avatar operand evaluates from a caller without avatar(), while one with Avatar reverts", async () => {
-    const withoutAvatar = await storePermission({
+    const withoutAvatar = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, pad(OTHER_ADDRESS)),
     });
@@ -289,12 +302,11 @@ describe("Operands - Avatar", () => {
       zeroAddress,
       0n,
       call(fn, [OTHER_ADDRESS]),
-      0,
       [],
     ]);
     assert.equal(status, Status.Ok);
 
-    const withAvatar = await storePermission({
+    const withAvatar = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, avatar),
     });
@@ -304,7 +316,6 @@ describe("Operands - Avatar", () => {
         zeroAddress,
         0n,
         call(fn, [OTHER_ADDRESS]),
-        0,
         [],
       ]),
     );

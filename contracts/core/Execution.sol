@@ -4,10 +4,11 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+import {Consumption} from "../interfaces/IEvaluator.sol";
+
 import "./Authorization.sol";
 
 import {RoleTx} from "./libraries/RoleTx.sol";
-import {Consumption} from "../IEvaluator.sol";
 
 /**
  * @title Execution - Executes transactions under a module's default or

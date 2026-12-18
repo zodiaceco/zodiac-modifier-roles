@@ -4,7 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "../../IEvaluator.sol";
+import "../../interfaces/IEvaluator.sol";
+
 import {Status} from "../../evaluator/EvaluatorTypes.sol";
 
 /// @dev Malicious/permissive evaluator that always approves every call.
@@ -14,7 +15,6 @@ contract TestAlwaysAllowEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata consumptions
     ) external pure override returns (uint8, Consumption[] memory) {
         return (0, consumptions);
@@ -28,7 +28,6 @@ contract TestAlwaysDenyEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata
     ) external pure override returns (uint8, Consumption[] memory) {
         return (uint8(Status.NotEqual), new Consumption[](0));
@@ -45,7 +44,6 @@ contract TestFutureEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata
     ) external pure override returns (uint8, Consumption[] memory) {
         return (FUTURE_STATUS, new Consumption[](0));
@@ -62,7 +60,6 @@ contract TestMutatingEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata consumptions
     ) external returns (uint8, Consumption[] memory) {
         counter += 1;
@@ -87,7 +84,6 @@ contract TestForgingConsumptionEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata
     ) external view override returns (uint8, Consumption[] memory) {
         return (0, _forged);
@@ -103,7 +99,6 @@ contract TestRevertingEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata
     ) external pure override returns (uint8, Consumption[] memory) {
         revert IntentionalEvaluatorRevert();
@@ -117,7 +112,6 @@ contract TestMalformedReturnEvaluator {
         address,
         uint256,
         bytes calldata,
-        Operation,
         Consumption[] calldata
     ) external pure {
         assembly {

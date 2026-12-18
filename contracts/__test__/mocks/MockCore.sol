@@ -4,9 +4,8 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
-
-import {Consumption, IEvaluator, IRolesCore} from "../../IEvaluator.sol";
+import {Consumption, IEvaluator} from "../../interfaces/IEvaluator.sol";
+import {IRolesCore} from "../../evaluator/interfaces/IRolesCore.sol";
 
 /// @dev Minimal Core mock exposing `avatar()` and `allowance()` and
 ///      forwarding `evaluate` to an `IEvaluator` so `msg.sender` is a Core
@@ -49,17 +48,9 @@ contract MockCore is IRolesCore {
         address to,
         uint256 value,
         bytes calldata data,
-        Operation operation,
         Consumption[] calldata consumptions
     ) external view returns (uint8 status, Consumption[] memory next) {
         return
-            evaluator.evaluate(
-                conditionPointer,
-                to,
-                value,
-                data,
-                operation,
-                consumptions
-            );
+            evaluator.evaluate(conditionPointer, to, value, data, consumptions);
     }
 }

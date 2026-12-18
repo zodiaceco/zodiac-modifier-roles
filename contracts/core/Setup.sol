@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./Storage.sol";
+import "./RolesStorage.sol";
 
 import {SSTORE2} from "./libraries/SSTORE2.sol";
 
@@ -188,7 +188,7 @@ abstract contract Setup is RolesStorage {
         emit ScopeTarget(roleKey, targetAddress);
     }
 
-    /// @dev   Clears target clearance without deleting stored entries.
+    /// @dev   Clears target clearance without deleting stored permissions.
     ///        Global permissions can still authorize calls to this target.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to revoke.

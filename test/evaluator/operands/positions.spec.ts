@@ -8,7 +8,7 @@ import { eq, every, gt, int, lt, or, some, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 describe("Operands - positions", () => {
   after(async () => {
@@ -20,7 +20,7 @@ describe("Operands - positions", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("gt(literal, capture) passes when the literal is larger", async () => {
-      const permission = await storePermission({ shape, rule: gt(100n, x) });
+      const permission = await storeCondition({ shape, rule: gt(100n, x) });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [99n])),
         Status.Ok,
@@ -28,7 +28,7 @@ describe("Operands - positions", () => {
     });
 
     it("gt(literal, capture) fails as NotGreaterThan when it is not", async () => {
-      const permission = await storePermission({ shape, rule: gt(100n, x) });
+      const permission = await storeCondition({ shape, rule: gt(100n, x) });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [100n])),
         Status.NotGreaterThan,
@@ -40,7 +40,7 @@ describe("Operands - positions", () => {
     });
 
     it("lt(literal, capture) mirrors gt(capture, literal)", async () => {
-      const permission = await storePermission({ shape, rule: lt(100n, x) });
+      const permission = await storeCondition({ shape, rule: lt(100n, x) });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [101n])),
         Status.Ok,
@@ -56,7 +56,7 @@ describe("Operands - positions", () => {
     });
 
     it("signed gt / lt with a negative literal on the left", async () => {
-      const sgtPermission = await storePermission({
+      const sgtPermission = await storeCondition({
         shape,
         rule: gt(-10n, int(x)),
       });
@@ -73,7 +73,7 @@ describe("Operands - positions", () => {
         Status.NotGreaterThan,
       );
 
-      const sltPermission = await storePermission({
+      const sltPermission = await storeCondition({
         shape,
         rule: lt(-10n, int(x)),
       });
@@ -96,7 +96,7 @@ describe("Operands - positions", () => {
     });
 
     it("eq(literal, capture) equals eq(capture, literal)", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(w32(42), x),
       });
@@ -117,7 +117,7 @@ describe("Operands - positions", () => {
     const twoWords = calldata(tuple(word({ as: a }), word({ as: b })));
 
     it("eq passes for two words holding the same value", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: twoWords,
         rule: eq(a, b),
       });
@@ -131,7 +131,7 @@ describe("Operands - positions", () => {
     });
 
     it("eq fails as NotEqual for two words that differ", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: twoWords,
         rule: eq(a, b),
       });
@@ -148,7 +148,7 @@ describe("Operands - positions", () => {
       const bufA = capture();
       const bufB = capture();
       const shape = calldata(tuple(buffer({ as: bufA }), buffer({ as: bufB })));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(bufA, bufB),
       });
@@ -176,7 +176,7 @@ describe("Operands - positions", () => {
     });
 
     it("gt / lt order two words", async () => {
-      const gtPermission = await storePermission({
+      const gtPermission = await storeCondition({
         shape: twoWords,
         rule: gt(a, b),
       });
@@ -202,7 +202,7 @@ describe("Operands - positions", () => {
         Status.NotGreaterThan,
       );
 
-      const ltPermission = await storePermission({
+      const ltPermission = await storeCondition({
         shape: twoWords,
         rule: lt(a, b),
       });
@@ -230,7 +230,7 @@ describe("Operands - positions", () => {
     });
 
     it("signed gt / lt order two words of opposite sign", async () => {
-      const sgtPermission = await storePermission({
+      const sgtPermission = await storeCondition({
         shape: twoWords,
         rule: gt(int(a), int(b)),
       });
@@ -249,7 +249,7 @@ describe("Operands - positions", () => {
         Status.NotGreaterThan,
       );
 
-      const sltPermission = await storePermission({
+      const sltPermission = await storeCondition({
         shape: twoWords,
         rule: lt(int(a), int(b)),
       });
@@ -274,11 +274,11 @@ describe("Operands - positions", () => {
       const full = capture();
       const shape = calldata(tuple(buffer({ as: small }), word({ as: full })));
 
-      const eqUintLR = await storePermission({
+      const eqUintLR = await storeCondition({
         shape,
         rule: eq(uint(small), uint(full)),
       });
-      const eqUintRL = await storePermission({
+      const eqUintRL = await storeCondition({
         shape,
         rule: eq(uint(full), uint(small)),
       });
@@ -304,11 +304,11 @@ describe("Operands - positions", () => {
         Status.NotEqual,
       );
 
-      const eqIntLR = await storePermission({
+      const eqIntLR = await storeCondition({
         shape,
         rule: eq(int(small), int(full)),
       });
-      const eqIntRL = await storePermission({
+      const eqIntRL = await storeCondition({
         shape,
         rule: eq(int(full), int(small)),
       });
@@ -346,7 +346,7 @@ describe("Operands - positions", () => {
       const small = capture();
       const full = capture();
       const shape = calldata(tuple(buffer({ as: small }), word({ as: full })));
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: gt(small, full),
       });
@@ -368,7 +368,7 @@ describe("Operands - positions", () => {
 
     it("eq(x, x) passes", async () => {
       const x = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(word({ as: x }))),
         rule: eq(x, x),
       });
@@ -380,7 +380,7 @@ describe("Operands - positions", () => {
 
     it("gt(x, x) fails as NotGreaterThan", async () => {
       const x = capture();
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape: calldata(tuple(word({ as: x }))),
         rule: gt(x, x),
       });
@@ -403,20 +403,20 @@ describe("Operands - positions", () => {
 
     it("fails as Malformed when only the left capture is zero", async () => {
       for (const rule of [eq(dead, live), gt(dead, live), lt(dead, 100n)]) {
-        const permission = await storePermission({ shape, rule });
+        const permission = await storeCondition({ shape, rule });
         assert.equal(await evaluate(permission, oneWord), Status.Malformed);
       }
     });
 
     it("fails as Malformed when only the right capture is zero", async () => {
       for (const rule of [eq(live, dead), gt(live, dead), eq("0xaa", dead)]) {
-        const permission = await storePermission({ shape, rule });
+        const permission = await storeCondition({ shape, rule });
         assert.equal(await evaluate(permission, oneWord), Status.Malformed);
       }
     });
 
     it("lets an enclosing Or pass on the other variant", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: or(eq(live, dead), eq(live, w32(7))),
       });
@@ -431,7 +431,7 @@ describe("Operands - positions", () => {
     const longBuf = `0x${"01".repeat(33)}` as const;
 
     it("gt fails as Malformed with a 33-byte buffer on the left", async () => {
-      const permission = await storePermission({ shape, rule: gt(a, b) });
+      const permission = await storeCondition({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
           permission,
@@ -442,7 +442,7 @@ describe("Operands - positions", () => {
     });
 
     it("gt fails as Malformed with a 33-byte buffer on the right", async () => {
-      const permission = await storePermission({ shape, rule: gt(a, b) });
+      const permission = await storeCondition({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
           permission,
@@ -453,7 +453,7 @@ describe("Operands - positions", () => {
     });
 
     it("gt fails as Malformed with an empty buffer on the left or right", async () => {
-      const permission = await storePermission({ shape, rule: gt(a, b) });
+      const permission = await storeCondition({ shape, rule: gt(a, b) });
       assert.equal(
         await evaluate(
           permission,
@@ -479,7 +479,7 @@ describe("Operands - positions", () => {
       const shape = calldata(
         tuple(word({ as: cap }), array({ as: items }, word({ as: item }))),
       );
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: every(items, lt(item, cap)),
       });
@@ -510,7 +510,7 @@ describe("Operands - positions", () => {
           array({ as: actuals }, word({ as: actual })),
         ),
       );
-      const everyPermission = await storePermission({
+      const everyPermission = await storeCondition({
         shape,
         rule: every([mins, actuals], gt(actual, min)),
       });
@@ -535,7 +535,7 @@ describe("Operands - positions", () => {
         Status.NotGreaterThan,
       );
 
-      const somePermission = await storePermission({
+      const somePermission = await storeCondition({
         shape,
         rule: some([mins, actuals], eq(actual, min)),
       });

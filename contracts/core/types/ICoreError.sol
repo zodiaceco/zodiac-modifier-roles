@@ -69,6 +69,6 @@ interface ICoreError {
     /// address(0) is not allowed
     error ZeroAddressNotAllowed();
 
-    /// Deploying the pointer contract for a packed condition buffer failed
+    /// Failed to deploy the contract that stores the packed condition
     error SSTORE2WriteFailed();
 }

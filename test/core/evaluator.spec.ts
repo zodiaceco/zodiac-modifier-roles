@@ -4,6 +4,7 @@ import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
   encodeFunctionData,
+  getAbiItem,
   getAddress,
   isAddressEqual,
   keccak256,
@@ -17,6 +18,7 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
+import { IRolesCore, Roles } from "../../build/contracts.ts";
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
 import { Status } from "../evaluator/helpers.ts";
@@ -64,6 +66,14 @@ const abi = parseAbi([
 describe("Core / Evaluator split", () => {
   after(async () => {
     await connection.close();
+  });
+
+  it("exposes every IRolesCore callback on Roles", () => {
+    // Roles inherits the avatar getter from Module, so it cannot inherit IRolesCore.
+    for (const callback of IRolesCore.abi) {
+      const actual = getAbiItem({ abi: Roles.abi, name: callback.name });
+      assert.deepEqual(actual, callback);
+    }
   });
 
   async function setup() {

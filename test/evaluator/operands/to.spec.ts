@@ -8,7 +8,7 @@ import { eq, every, from, slice, to, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { core, storePermission, evaluate } = await setup(connection);
+const { core, storeCondition, evaluate } = await setup(connection);
 
 const DEST_A: Address = "0x0000000000000000000000000000000000001111";
 const DEST_B: Address = "0x0000000000000000000000000000000000002222";
@@ -23,7 +23,7 @@ describe("Operands - To", () => {
   const fn = "function fn(address)";
 
   it("eq(capture, to) passes when the word is the destination", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, to),
     });
@@ -34,7 +34,7 @@ describe("Operands - To", () => {
   });
 
   it("eq(capture, to) fails as NotEqual for another address", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, to),
     });
@@ -45,7 +45,7 @@ describe("Operands - To", () => {
   });
 
   it("eq(to, capture) with to on the left", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(to, addr),
     });
@@ -61,7 +61,7 @@ describe("Operands - To", () => {
 
   it("fails as NotEqual when the upper 12 bytes of the word are dirty", async () => {
     const dirty = (1n << 160n) | BigInt(DEST_A);
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, to),
     });
@@ -77,7 +77,7 @@ describe("Operands - To", () => {
     const rawBuf = capture();
     const shape = calldata(tuple(buffer({ as: rawBuf })));
 
-    const rawPermission = await storePermission({
+    const rawPermission = await storeCondition({
       shape,
       rule: slice(rawBuf, 4, 24, eq(rawBuf, to)),
     });
@@ -90,7 +90,7 @@ describe("Operands - To", () => {
       Status.NotEqual,
     );
 
-    const uintPermission = await storePermission({
+    const uintPermission = await storeCondition({
       shape,
       rule: slice(rawBuf, 4, 24, eq(uint(rawBuf), uint(to))),
     });
@@ -114,7 +114,7 @@ describe("Operands - To", () => {
 
   it("eq(to, from) compares the destination with the avatar", async () => {
     const currentAvatar = await core.read.avatar();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: eq(to, from),
     });
@@ -129,7 +129,7 @@ describe("Operands - To", () => {
   });
 
   it("handles zeroAddress as the destination", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, to),
     });
@@ -144,7 +144,7 @@ describe("Operands - To", () => {
   });
 
   it("follows the destination of each evaluation under one permission", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: singleAddr,
       rule: eq(addr, to),
     });
@@ -165,7 +165,7 @@ describe("Operands - To", () => {
   it("is the same on every iteration of Every", async () => {
     const addrs = capture();
     const item = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(array({ as: addrs }, word({ as: item })))),
       rule: every(addrs, eq(item, to)),
     });
@@ -191,7 +191,7 @@ describe("Operands - To", () => {
   it("fails as Malformed against a zero capture", async () => {
     const live = capture();
     const dead = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(
         buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
         buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),

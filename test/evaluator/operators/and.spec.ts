@@ -9,7 +9,7 @@ import { and, eq, gt, lt, or } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const a = capture();
 const b = capture();
@@ -22,7 +22,7 @@ describe("Operator - And", () => {
 
   it("passes when all children pass", async () => {
     const rule = and(eq(a, w32(1)), eq(b, w32(2)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(
         permission,
@@ -34,7 +34,7 @@ describe("Operator - And", () => {
 
   it("fails on the first child and reports its status", async () => {
     const rule = and(gt(a, 10), eq(b, w32(2)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(
         permission,
@@ -54,7 +54,7 @@ describe("Operator - And", () => {
 
   it("fails on the second child after the first passes", async () => {
     const rule = and(eq(a, w32(1)), lt(b, 1));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(
         permission,
@@ -77,7 +77,7 @@ describe("Operator - And", () => {
       ),
     );
     const rule = and(eq(first, w32(7)), eq(secondB, w32(7)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,
@@ -86,7 +86,7 @@ describe("Operator - And", () => {
 
   it("nests inside Or and And", async () => {
     const rule = and(or(eq(a, w32(9)), eq(a, w32(1))), and(eq(b, w32(2))));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(
         permission,

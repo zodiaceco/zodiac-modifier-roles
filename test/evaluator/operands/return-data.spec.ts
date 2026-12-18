@@ -9,7 +9,7 @@ import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
 
@@ -29,7 +29,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("eq(ret(0), literal) passes on the returned word", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -42,7 +42,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("eq(ret(0), literal) fails as NotEqual on another word", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -55,7 +55,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("eq(literal, ret(0)) with the return on the right", async () => {
-    const okConfig = await storePermission({
+    const okConfig = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -66,7 +66,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(okConfig, "0x"), Status.Ok);
 
-    const failConfig = await storePermission({
+    const failConfig = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -80,7 +80,7 @@ describe("Operands - ReturnData", () => {
 
   it("eq(ret(0), capture) compares a return word with a calldata word", async () => {
     const x = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word({ as: x }))),
       rule: staticcall(
         target.address,
@@ -97,7 +97,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("eq(ret(0), ret(1)) compares two return words", async () => {
-    const equalCfg = await storePermission({
+    const equalCfg = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -108,7 +108,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(equalCfg, "0x"), Status.Ok);
 
-    const diffCfg = await storePermission({
+    const diffCfg = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -121,7 +121,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("gt / lt read the word as Uint", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -132,7 +132,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
-    const gtFail = await storePermission({
+    const gtFail = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -143,7 +143,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(gtFail, "0x"), Status.NotGreaterThan);
 
-    const ltFail = await storePermission({
+    const ltFail = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -156,7 +156,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("signed gt / lt read a negative return word as Int", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -167,7 +167,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(permission, "0x"), Status.Ok);
 
-    const failCfg = await storePermission({
+    const failCfg = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -180,7 +180,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("a word with the top bit set is large as Uint and negative as Int", async () => {
-    const asUint = await storePermission({
+    const asUint = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -191,7 +191,7 @@ describe("Operands - ReturnData", () => {
     });
     assert.equal(await evaluate(asUint, "0x"), Status.Ok);
 
-    const asInt = await storePermission({
+    const asInt = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -208,7 +208,7 @@ describe("Operands - ReturnData", () => {
     const buf = capture();
     const shape = calldata(tuple(buffer({ as: buf })));
 
-    const rawCfg = await storePermission({
+    const rawCfg = await storeCondition({
       shape,
       rule: staticcall(
         target.address,
@@ -222,7 +222,7 @@ describe("Operands - ReturnData", () => {
       Status.NotEqual,
     );
 
-    const uintCfg = await storePermission({
+    const uintCfg = await storeCondition({
       shape,
       rule: staticcall(
         target.address,
@@ -235,7 +235,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("ret(n) reads the last word", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -248,7 +248,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("an index past the last word is Malformed", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,
@@ -261,7 +261,7 @@ describe("Operands - ReturnData", () => {
   });
 
   it("an index past the last word lets an enclosing Or pass on another branch", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: buffer(),
       rule: staticcall(
         target.address,

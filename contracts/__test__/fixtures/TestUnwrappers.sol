@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "../../periphery/interfaces/ITransactionUnwrapper.sol";
+import "../../interfaces/ITransactionUnwrapper.sol";
 
 /// @dev Unwrapper that returns an empty transaction array without reverting.
 contract TestEmptyUnwrapper is ITransactionUnwrapper {

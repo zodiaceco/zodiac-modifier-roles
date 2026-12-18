@@ -9,7 +9,7 @@ import { eq, or } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const x = capture();
 const shape = calldata(tuple(word({ as: x })));
@@ -21,7 +21,7 @@ describe("Operator - Or", () => {
 
   it("passes when the first child passes", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, call("function fn(uint256)", [1n])),
       Status.Ok,
@@ -30,7 +30,7 @@ describe("Operator - Or", () => {
 
   it("passes when the second child passes after the first fails", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, call("function fn(uint256)", [2n])),
       Status.Ok,
@@ -39,7 +39,7 @@ describe("Operator - Or", () => {
 
   it("fails with OrViolation when all children fail", async () => {
     const rule = or(eq(x, w32(1)), eq(x, w32(2)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, call("function fn(uint256)", [3n])),
       Status.OrViolation,
@@ -57,7 +57,7 @@ describe("Operator - Or", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Ok,
@@ -74,7 +74,7 @@ describe("Operator - Or", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(await evaluate(permission, "0xaabbccdd"), Status.OrViolation);
   });
 
@@ -83,7 +83,7 @@ describe("Operator - Or", () => {
     const b = capture();
     const shape = calldata(tuple(word({ as: a }), word({ as: b })));
     const rule = or(eq(a, w32(7)), eq(a, w32(8)));
-    const permission = await storePermission({ shape, rule });
+    const permission = await storeCondition({ shape, rule });
     assert.equal(
       await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
       Status.Malformed,

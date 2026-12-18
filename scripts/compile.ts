@@ -56,7 +56,7 @@ const exportedAbis: [string, string][] = [
   ["evaluatorAbi", "contracts/evaluator/Evaluator.sol:Evaluator"],
   [
     "multiSendUnwrapperAbi",
-    "contracts/periphery/unwrappers/MultiSendUnwrapper.sol:MultiSendUnwrapper",
+    "contracts/periphery/MultiSendUnwrapper.sol:MultiSendUnwrapper",
   ],
   [
     "signTypedMessageLibAbi",

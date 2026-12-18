@@ -101,7 +101,7 @@ export function flattenCondition({ shape, rule }: Condition) {
         }
         return {
           source: operand.source,
-          i: operand.i,
+          interpretation: operand.interpretation,
           index,
           literal: "0x" as Hex,
         };
@@ -109,14 +109,14 @@ export function flattenCondition({ shape, rule }: Condition) {
       if (operand.source === Source.ReturnData) {
         return {
           source: Source.ReturnData,
-          i: operand.i,
+          interpretation: operand.interpretation,
           index: operand.index,
           literal: "0x" as Hex,
         };
       }
       return {
         source: operand.source,
-        i: operand.i,
+        interpretation: operand.interpretation,
         index: 0,
         literal:
           operand.source === Source.Literal ? operand.literal : ("0x" as Hex),
@@ -161,7 +161,7 @@ export async function setup({ viem }: Connection) {
   }
 
   /** Packs `condition` with `Evaluator.pack` and stores it as Core does. */
-  async function storePermission(condition: Condition): Promise<Address> {
+  async function storeCondition(condition: Condition): Promise<Address> {
     const packed = await evaluator.read.pack([flattenCondition(condition)]);
     return storePackedCondition(packed);
   }
@@ -186,7 +186,6 @@ export async function setup({ viem }: Connection) {
       to,
       value,
       data,
-      0,
       consumptions,
     ]);
     return { status, consumptions: next };
@@ -210,7 +209,7 @@ export async function setup({ viem }: Connection) {
     evaluator,
     core,
     storePackedCondition,
-    storePermission,
+    storeCondition,
     evaluate,
     evaluateResult,
   };

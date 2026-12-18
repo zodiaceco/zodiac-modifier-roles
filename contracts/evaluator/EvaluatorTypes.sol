@@ -4,19 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Consumption} from "../IEvaluator.sol";
+import {Consumption} from "../interfaces/IEvaluator.sol";
 
 import {Literal} from "./pointers/Literal.sol";
 import {Location} from "./pointers/Location.sol";
 import {Operand} from "./pointers/Operand.sol";
 import {Shape} from "./pointers/Shape.sol";
-
-enum Encoding {
-    Word,
-    Buffer,
-    Tuple,
-    Array
-}
 
 enum Operator {
     // Leaves Pure

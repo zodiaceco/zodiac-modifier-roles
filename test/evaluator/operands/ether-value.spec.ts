@@ -8,7 +8,7 @@ import { and, eq, etherValue, every, gt, int, lt, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 const opaque = buffer();
 
@@ -18,7 +18,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("eq(etherValue, 0) passes for a call with no value", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: eq(etherValue, w32(0)),
     });
@@ -30,7 +30,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("eq(etherValue, literal) passes on the exact value", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: eq(etherValue, w32(1000)),
     });
@@ -38,7 +38,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("eq(etherValue, literal) fails as NotEqual on a different value", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: eq(etherValue, w32(1000)),
     });
@@ -53,7 +53,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("gt / lt against a literal bound, at and around the bound", async () => {
-    const gtPermission = await storePermission({
+    const gtPermission = await storeCondition({
       shape: opaque,
       rule: gt(etherValue, 1000n),
     });
@@ -70,7 +70,7 @@ describe("Operands - EtherValue", () => {
       Status.NotGreaterThan,
     );
 
-    const ltPermission = await storePermission({
+    const ltPermission = await storeCondition({
       shape: opaque,
       rule: lt(etherValue, 1000n),
     });
@@ -89,7 +89,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("handles maxUint256 and signed comparisons", async () => {
-    const eqMax = await storePermission({
+    const eqMax = await storeCondition({
       shape: opaque,
       rule: eq(etherValue, w32(maxUint256)),
     });
@@ -99,7 +99,7 @@ describe("Operands - EtherValue", () => {
       Status.NotEqual,
     );
 
-    const eqMaxUint = await storePermission({
+    const eqMaxUint = await storeCondition({
       shape: opaque,
       rule: eq(uint(etherValue), maxUint256),
     });
@@ -113,7 +113,7 @@ describe("Operands - EtherValue", () => {
     );
 
     // Explicit Interpretation.Int reinterprets the 32-byte word in two's complement
-    const intGtNeg = await storePermission({
+    const intGtNeg = await storeCondition({
       shape: opaque,
       rule: gt(int(etherValue), -1n),
     });
@@ -123,7 +123,7 @@ describe("Operands - EtherValue", () => {
       Status.NotGreaterThan,
     );
 
-    const intLtZero = await storePermission({
+    const intLtZero = await storeCondition({
       shape: opaque,
       rule: lt(int(etherValue), 0n),
     });
@@ -136,7 +136,7 @@ describe("Operands - EtherValue", () => {
       Status.NotLessThan,
     );
 
-    const intEqNeg1 = await storePermission({
+    const intEqNeg1 = await storeCondition({
       shape: opaque,
       rule: eq(int(etherValue), -1n),
     });
@@ -151,7 +151,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("lt(etherValue, shorter literal) zero-extends the literal", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: lt(etherValue, "0x0a"),
     });
@@ -163,7 +163,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("gt(literal, etherValue) with the value on the right", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: gt(1000n, etherValue),
     });
@@ -176,7 +176,7 @@ describe("Operands - EtherValue", () => {
 
   it("lt(etherValue, capture) bounds the value by a calldata word", async () => {
     const maxValue = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word({ as: maxValue }))),
       rule: lt(etherValue, maxValue),
     });
@@ -196,7 +196,7 @@ describe("Operands - EtherValue", () => {
 
   it("eq(etherValue, capture) fails as NotEqual against a non-word buffer", async () => {
     const buf = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(buffer({ as: buf }))),
       rule: eq(etherValue, buf),
     });
@@ -215,7 +215,7 @@ describe("Operands - EtherValue", () => {
       buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
       buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
     );
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape,
       rule: lt(etherValue, dead),
     });
@@ -228,7 +228,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("still fails as Malformed when calldata does not fit the shape", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(word())),
       rule: eq(etherValue, w32(10)),
     });
@@ -241,7 +241,7 @@ describe("Operands - EtherValue", () => {
   it("is the same on every iteration of Every", async () => {
     const items = capture();
     const item = capture();
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: calldata(tuple(array({ as: items }, word({ as: item })))),
       rule: every(items, lt(item, etherValue)),
     });
@@ -260,7 +260,7 @@ describe("Operands - EtherValue", () => {
   });
 
   it("two etherValue operands in one rule read the same value", async () => {
-    const permission = await storePermission({
+    const permission = await storeCondition({
       shape: opaque,
       rule: and(gt(etherValue, 10n), lt(etherValue, 20n)),
     });

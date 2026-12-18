@@ -4,12 +4,12 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding} from "../PeripheryTypes.sol";
+import {Encoding} from "../../interfaces/Encoding.sol";
 
 /**
  * @dev Flat node in a parent-ordered EIP-712 type tree:
  *      - `parent`: parent index in `types`
- *      - `encoding`: `Word`, `Buffer`, `Array` or `Tuple`
+ *      - `encoding`: `Word`, `Buffer`, `Tuple` or `Array`
  *      - `typeHash`: EIP-712 `typeHash` for structs, `bytes32(0)` otherwise
  */
 struct TypeNodeFlat {

@@ -4,7 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding, Operator, Source} from "../EvaluatorTypes.sol";
+import {Encoding} from "../../interfaces/Encoding.sol";
+
+import {Operator, Source} from "../EvaluatorTypes.sol";
 import {Condition, Operand, Rule, Shape} from "../ExternalTypes.sol";
 
 /**
@@ -276,7 +278,7 @@ library Packer {
 
                 operands = abi.encodePacked(
                     operands,
-                    uint8((uint8(source) << 4) | uint8(operand.i)),
+                    uint8((uint8(source) << 4) | uint8(operand.interpretation)),
                     indexOrOffset
                 );
             }

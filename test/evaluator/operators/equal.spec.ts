@@ -9,7 +9,7 @@ import { eq, int, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
-const { storePermission, evaluate } = await setup(connection);
+const { storeCondition, evaluate } = await setup(connection);
 
 describe("Operator - Equal", () => {
   after(async () => {
@@ -22,7 +22,7 @@ describe("Operator - Equal", () => {
 
     it("passes on an equal word", async () => {
       const rule = eq(x, w32(42));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [42n])),
         Status.Ok,
@@ -31,7 +31,7 @@ describe("Operator - Equal", () => {
 
     it("fails with NotEqual on a different word", async () => {
       const rule = eq(x, w32(42));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [43n])),
         Status.NotEqual,
@@ -41,7 +41,7 @@ describe("Operator - Equal", () => {
     it("compares addresses, bools and bytes32 as words", async () => {
       const address = "0x00000000000000000000000000000000000000aa";
       let rule = eq(x, pad(address));
-      let permission = await storePermission({ shape, rule });
+      let permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(address)", [address])),
         Status.Ok,
@@ -52,7 +52,7 @@ describe("Operator - Equal", () => {
       );
 
       rule = eq(x, w32(1));
-      permission = await storePermission({ shape, rule });
+      permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bool)", [true])),
         Status.Ok,
@@ -60,7 +60,7 @@ describe("Operator - Equal", () => {
       const hash = `0x${"ab".repeat(32)}` as const;
 
       rule = eq(x, hash);
-      permission = await storePermission({ shape, rule });
+      permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bytes32)", [hash])),
         Status.Ok,
@@ -74,7 +74,7 @@ describe("Operator - Equal", () => {
       const shape = calldata(tuple(tuple({ as: tup }, word(), word())));
       const rule = eq(tup, encode("(uint256,uint256)", [1n, 2n]));
       const fn = "function fn((uint256,uint256))";
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, call(fn, [[1n, 2n]])), Status.Ok);
     });
 
@@ -83,7 +83,7 @@ describe("Operator - Equal", () => {
       const shape = calldata(tuple(tuple({ as: tup }, word(), buffer())));
       const rule = eq(tup, encode("(uint256,bytes)", [1n, "0xdeadbeef"]));
       const fn = "function fn((uint256,bytes))";
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[1n, "0xdeadbeef"]])),
         Status.Ok,
@@ -95,7 +95,7 @@ describe("Operator - Equal", () => {
       const shape = calldata(tuple(tuple({ as: tup }, word(), buffer())));
       const rule = eq(tup, encode("(uint256,bytes)", [1n, "0xdeadbeef"]));
       const fn = "function fn((uint256,bytes))";
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[2n, "0xdeadbeef"]])),
         Status.NotEqual,
@@ -114,7 +114,7 @@ describe("Operator - Equal", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, word())));
       const rule = eq(xs, encode("uint256[]", [1n, 2n]));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, call(fn, [[1n, 2n]])), Status.Ok);
     });
 
@@ -122,7 +122,7 @@ describe("Operator - Equal", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, buffer())));
       const rule = eq(xs, encode("bytes[]", ["0xaa", "0xbbbb"]));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -143,7 +143,7 @@ describe("Operator - Equal", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, word())));
       const rule = eq(xs, encode("uint256[]", [1n, 2n]));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[1n, 3n]])),
         Status.NotEqual,
@@ -154,7 +154,7 @@ describe("Operator - Equal", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, word())));
       const rule = eq(xs, encode("uint256[]", [1n, 2n]));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call(fn, [[1n]])),
         Status.NotEqual,
@@ -169,7 +169,7 @@ describe("Operator - Equal", () => {
       const xs = capture();
       const shape = calldata(tuple(array({ as: xs }, word())));
       const rule = eq(xs, w32(0));
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, call(fn, [[]])), Status.Ok);
       assert.equal(
         await evaluate(permission, call(fn, [[0n]])),
@@ -184,7 +184,7 @@ describe("Operator - Equal", () => {
 
     it("passes on an equal payload", async () => {
       const rule = eq(payload, "0xdeadbeef");
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bytes)", ["0xdeadbeef"])),
         Status.Ok,
@@ -193,7 +193,7 @@ describe("Operator - Equal", () => {
 
     it("passes on an empty payload", async () => {
       const rule = eq(payload, "0x");
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bytes)", ["0x"])),
         Status.Ok,
@@ -206,7 +206,7 @@ describe("Operator - Equal", () => {
 
     it("fails on a payload that is a prefix of compValue", async () => {
       const rule = eq(payload, "0xdeadbeef");
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, call("function fn(bytes)", ["0xdead"])),
         Status.NotEqual,
@@ -215,7 +215,7 @@ describe("Operator - Equal", () => {
 
     it("fails on a payload that extends compValue", async () => {
       const rule = eq(payload, "0xdeadbeef");
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(
           permission,
@@ -234,7 +234,7 @@ describe("Operator - Equal", () => {
 
     it("passes on a buffer shorter than a word", async () => {
       const payload = "0x01020304" as const;
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, payload),
       });
@@ -243,7 +243,7 @@ describe("Operator - Equal", () => {
 
     it("passes on a buffer of exactly one word", async () => {
       const payload = `0x${"ab".repeat(32)}` as const;
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, payload),
       });
@@ -252,7 +252,7 @@ describe("Operator - Equal", () => {
 
     it("passes on a buffer longer than a word", async () => {
       const payload = `0x${"cd".repeat(48)}` as const;
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, payload),
       });
@@ -260,7 +260,7 @@ describe("Operator - Equal", () => {
     });
 
     it("fails when the payload matches but compValue is one byte shorter", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, "0x010203"),
       });
@@ -268,7 +268,7 @@ describe("Operator - Equal", () => {
     });
 
     it("fails when the payload matches but compValue is one byte longer", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, "0x0102030405"),
       });
@@ -276,11 +276,11 @@ describe("Operator - Equal", () => {
     });
 
     it("does not treat a buffer and its zero-padded word as equal", async () => {
-      const rightPadded = await storePermission({
+      const rightPadded = await storeCondition({
         shape,
         rule: eq(buf, pad("0x01", { dir: "right" })),
       });
-      const leftPadded = await storePermission({
+      const leftPadded = await storeCondition({
         shape,
         rule: eq(buf, w32(1)),
       });
@@ -289,7 +289,7 @@ describe("Operator - Equal", () => {
     });
 
     it("does not treat 0x01 and 0x0001 as equal", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(buf, "0x0001"),
       });
@@ -305,7 +305,7 @@ describe("Operator - Equal", () => {
       evaluate(permission, call("function fn(bytes)", [payload]));
 
     it("Interpretation.Uint equates zero-extended values across widths", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(uint(buf), 1n),
       });
@@ -316,7 +316,7 @@ describe("Operator - Equal", () => {
     });
 
     it("Interpretation.Int equates sign-extended values across widths", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(int(buf), -1n),
       });
@@ -327,11 +327,11 @@ describe("Operator - Equal", () => {
     });
 
     it("reads 0x80 as +128 under Interpretation.Uint and -128 under Interpretation.Int", async () => {
-      const uintPermission = await storePermission({
+      const uintPermission = await storeCondition({
         shape,
         rule: eq(uint(buf), 128n),
       });
-      const intPermission = await storePermission({
+      const intPermission = await storeCondition({
         shape,
         rule: eq(int(buf), -128n),
       });
@@ -342,11 +342,11 @@ describe("Operator - Equal", () => {
     });
 
     it("fails as Malformed on empty or >32-byte spans with numeric interpretation", async () => {
-      const uintPermission = await storePermission({
+      const uintPermission = await storeCondition({
         shape,
         rule: eq(uint(buf), 0n),
       });
-      const intPermission = await storePermission({
+      const intPermission = await storeCondition({
         shape,
         rule: eq(int(buf), 0n),
       });
@@ -358,7 +358,7 @@ describe("Operator - Equal", () => {
       assert.equal(await run(intPermission, over32), Status.Malformed);
 
       // Verify maxUint256 still matches itself under Interpretation.Uint
-      const maxPermission = await storePermission({
+      const maxPermission = await storeCondition({
         shape,
         rule: eq(uint(buf), maxUint256),
       });
@@ -371,7 +371,7 @@ describe("Operator - Equal", () => {
     const shape = calldata(tuple(word({ as: x })));
 
     it("matches a right-aligned uint8 against its 32-byte encoding", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(x, w32(42)),
       });
@@ -382,7 +382,7 @@ describe("Operator - Equal", () => {
     });
 
     it("matches a left-aligned bytes4 against its 32-byte encoding", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(x, pad("0xdeadbeef", { dir: "right" })),
       });
@@ -393,7 +393,7 @@ describe("Operator - Equal", () => {
     });
 
     it("fails a bytes4 against the right-aligned form of the same bytes", async () => {
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(x, pad("0xdeadbeef", { dir: "left" })),
       });
@@ -405,7 +405,7 @@ describe("Operator - Equal", () => {
 
     it("matches a negative int8 against its sign-extended word", async () => {
       const neg3 = numberToHex(BigInt.asUintN(256, -3n), { size: 32 });
-      const permission = await storePermission({
+      const permission = await storeCondition({
         shape,
         rule: eq(x, neg3),
       });
@@ -426,7 +426,7 @@ describe("Operator - Equal", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
       );
       const rule = eq(c, "0x");
-      const permission = await storePermission({ shape, rule });
+      const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
         Status.Malformed,

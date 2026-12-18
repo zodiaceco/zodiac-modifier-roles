@@ -4,7 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {ICoreError} from "../types/CoreError.sol";
+import {ICoreError} from "../types/ICoreError.sol";
 
 interface ISingletonFactory {
     function deploy(

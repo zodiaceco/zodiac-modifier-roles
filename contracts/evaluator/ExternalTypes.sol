@@ -4,7 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Encoding, Interpretation, Operator, Source} from "./EvaluatorTypes.sol";
+import {Encoding} from "../interfaces/Encoding.sol";
+
+import {Interpretation, Operator, Source} from "./EvaluatorTypes.sol";
 
 /**
  * @dev External input structs for `Evaluator.pack`, `Integrity`, and `Packer`.
@@ -30,7 +32,7 @@ struct Rule {
 
 struct Operand {
     Source source;
-    Interpretation i;
+    Interpretation interpretation;
     uint16 index;
     bytes literal;
 }

@@ -4,9 +4,7 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
-
-import {Consumption, IEvaluator} from "../IEvaluator.sol";
+import {Consumption, IEvaluator} from "../interfaces/IEvaluator.sol";
 
 import {Engine} from "./Engine.sol";
 import {Integrity} from "./Integrity.sol";
@@ -45,7 +43,6 @@ contract Evaluator is IEvaluator {
         address to,
         uint256 value,
         bytes calldata data,
-        Operation,
         Consumption[] calldata consumptions
     ) external view override returns (uint8, Consumption[] memory) {
         bytes memory condition = _extcodecopy(conditionPointer);
