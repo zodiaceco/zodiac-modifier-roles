@@ -87,10 +87,10 @@ describe("Core / Evaluator split", () => {
 
     const roleKey = toHex(randomBytes(32));
 
-    await roles.write.grantRole([member.account.address, roleKey, 0n, 0n, 0n], {
+    await roles.write.grantRole([roleKey, member.account.address, 0n, 0n, 0n], {
       account: owner.account,
     });
-    await roles.write.setDefaultRole([member.account.address, roleKey], {
+    await roles.write.setDefaultRole([roleKey, member.account.address], {
       account: owner.account,
     });
     await roles.write.scopeTarget([roleKey, testContractAddress], {
@@ -349,13 +349,13 @@ describe("Core / Evaluator split", () => {
         nonMember.account.address,
       );
       await roles.write.grantRole([
-        member.account.address,
         roleKey,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, roleKey]);
+      await roles.write.setDefaultRole([roleKey, member.account.address]);
       await roles.write.allowTarget([
         roleKey,
         testContractAddress,
@@ -523,8 +523,8 @@ describe("Core / Evaluator split", () => {
         arrange: async ({ roles, nonMember, roleKey }) => {
           await roles.write.enableModule([nonMember.account.address]);
           await roles.write.setDefaultRole([
-            nonMember.account.address,
             roleKey,
+            nonMember.account.address,
           ]);
           return { module: nonMember };
         },
@@ -537,7 +537,7 @@ describe("Core / Evaluator split", () => {
           "execTransactionFromModuleReturnData",
         ],
         arrange: async ({ roles, member }) => {
-          await roles.write.setDefaultRole([member.account.address, zeroHash]);
+          await roles.write.setDefaultRole([zeroHash, member.account.address]);
           return { module: member };
         },
       },
@@ -585,7 +585,7 @@ describe("Core / Evaluator split", () => {
 
       // Zero role is always rejected
       await roles.write.grantRole(
-        [nonMember.account.address, zeroHash, 0n, 0n, 0n],
+        [zeroHash, nonMember.account.address, 0n, 0n, 0n],
         { account: owner.account },
       );
       await viem.assertions.revertWithCustomError(
@@ -597,7 +597,7 @@ describe("Core / Evaluator split", () => {
       // Future start timestamp rejected
       const now = BigInt(await time.latest());
       await roles.write.grantRole(
-        [nonMember.account.address, roleKey, now + 1000n, now + 2000n, 1n],
+        [roleKey, nonMember.account.address, now + 1000n, now + 2000n, 1n],
         { account: owner.account },
       );
       await viem.assertions.revertWithCustomError(
@@ -617,7 +617,7 @@ describe("Core / Evaluator split", () => {
 
       // Expired membership rejected
       await roles.write.grantRole(
-        [nonMember.account.address, roleKey, now, now + 1500n, 0n],
+        [roleKey, nonMember.account.address, now, now + 1500n, 0n],
         { account: owner.account },
       );
       await time.increaseTo(now + 1501n);
@@ -972,10 +972,10 @@ describe("Core / Evaluator split", () => {
 
       for (const mod of [roles1, roles2]) {
         await mod.write.grantRole(
-          [member.account.address, roleKey, 0n, 0n, 0n],
+          [roleKey, member.account.address, 0n, 0n, 0n],
           { account: owner.account },
         );
-        await mod.write.setDefaultRole([member.account.address, roleKey], {
+        await mod.write.setDefaultRole([roleKey, member.account.address], {
           account: owner.account,
         });
         await mod.write.scopeTarget([roleKey, testContractAddress], {

@@ -56,8 +56,8 @@ describe("Reentrancy", () => {
     // members with a default role (granting enables them as modules), so
     // that only the reentrancy guard stops the checker's call
     for (const module of [invoker.account.address, checker.address]) {
-      await roles.write.grantRole([module, roleKey, 0n, 0n, 0n]);
-      await roles.write.setDefaultRole([module, roleKey]);
+      await roles.write.grantRole([roleKey, module, 0n, 0n, 0n]);
+      await roles.write.setDefaultRole([roleKey, module]);
     }
     await roles.write.allowTarget([
       roleKey,
@@ -132,7 +132,7 @@ describe("Reentrancy", () => {
         outer === "execTransactionWithRoleSigned"
           ? invoker.account.address
           : checker.address;
-      await roles.write.grantRole([module, roleKey, 0n, 0n, 3n]);
+      await roles.write.grantRole([roleKey, module, 0n, 0n, 3n]);
       await checker.write.setReentry([
         await encode(
           "execTransactionWithRole",
@@ -157,7 +157,7 @@ describe("Reentrancy", () => {
         toFunctionSelector("Reentrancy()"),
       );
       assert.equal(await checker.read.doNothingCalled(), false);
-      const [, , , usesLeft] = await roles.read.membershipOf([module, roleKey]);
+      const [, , , usesLeft] = await roles.read.membership([roleKey, module]);
       assert.equal(usesLeft, 2n);
     });
 

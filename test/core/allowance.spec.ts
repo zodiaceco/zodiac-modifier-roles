@@ -78,8 +78,8 @@ describe("AllowanceTracking", () => {
     const ROLE_KEY = keccak256(toBytes("TEST_ROLE"));
     const ALLOWANCE_KEY = keccak256(toBytes("TEST_ALLOWANCE"));
 
-    await roles.write.grantRole([member.account.address, ROLE_KEY, 0n, 0n, 0n]);
-    await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+    await roles.write.grantRole([ROLE_KEY, member.account.address, 0n, 0n, 0n]);
+    await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
     await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
     /** Lets the role call `fn` on the test contract with each parameter

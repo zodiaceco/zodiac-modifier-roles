@@ -82,15 +82,15 @@ describe("Execution Mechanics", () => {
 
     // Grant role (which enables the invoker as a module)
     await roles.write.grantRole([
-      invoker.account.address,
       ROLE_KEY,
+      invoker.account.address,
       0n,
       0n,
       0n,
     ]);
 
     // Set as default role (for FromModule calls)
-    await roles.write.setDefaultRole([invoker.account.address, ROLE_KEY]);
+    await roles.write.setDefaultRole([ROLE_KEY, invoker.account.address]);
 
     // Set initial allowance: 1000
     await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n]);
@@ -417,8 +417,8 @@ describe("Execution Mechanics", () => {
     // another role of the invoker that would authorize the same call
     const OTHER_ROLE = keccak256(toBytes("OTHER_ROLE"));
     await fixture.roles.write.grantRole([
-      fixture.invoker.account.address,
       OTHER_ROLE,
+      fixture.invoker.account.address,
       0n,
       0n,
       0n,
@@ -602,8 +602,8 @@ describe("Execution Mechanics", () => {
           avatarAddress,
         );
         await other.write.grantRole([
-          invoker.account.address,
           ROLE_KEY,
+          invoker.account.address,
           0n,
           0n,
           0n,
@@ -635,8 +635,8 @@ describe("Execution Mechanics", () => {
         const walletB = await viem.deployContract("TestERC1271Signer", [
           invoker.account.address,
         ]);
-        await roles.write.grantRole([walletA.address, ROLE_KEY, 0n, 0n, 0n]);
-        await roles.write.grantRole([walletB.address, ROLE_KEY, 0n, 0n, 0n]);
+        await roles.write.grantRole([ROLE_KEY, walletA.address, 0n, 0n, 0n]);
+        await roles.write.grantRole([ROLE_KEY, walletB.address, 0n, 0n, 0n]);
 
         // 1. Signed for the EOA: executes as EOA, cannot be replayed via walletA
         const forEoa = await signedTx(fixture);
@@ -1010,9 +1010,9 @@ describe("Execution Mechanics", () => {
         const { roles, invoker, ROLE_KEY, OTHER_ROLE, ALLOWANCE_KEY } = fixture;
         const module = invoker.account.address;
         for (const role of [ROLE_KEY, OTHER_ROLE]) {
-          await roles.write.grantRole([module, role, 0n, 0n, 2n]);
+          await roles.write.grantRole([role, module, 0n, 0n, 2n]);
         }
-        await roles.write.setDefaultRole([module, OTHER_ROLE]);
+        await roles.write.setDefaultRole([OTHER_ROLE, module]);
 
         const data = encodeFunctionData({
           abi,
@@ -1024,7 +1024,7 @@ describe("Execution Mechanics", () => {
         // IAvatar uses OTHER_ROLE. Only ROLE_KEY charges the allowance.
         const usesDefault = entrypoint.startsWith("execTransactionFromModule");
         const usesLeft = async (role: Hex) =>
-          (await roles.read.membershipOf([module, role]))[3];
+          (await roles.read.membership([role, module]))[3];
         assert.equal(await usesLeft(OTHER_ROLE), usesDefault ? 1n : 2n);
         assert.equal(await usesLeft(ROLE_KEY), usesDefault ? 2n : 1n);
         assert.equal(
@@ -1079,8 +1079,8 @@ describe("Execution Mechanics", () => {
         const fixture = await loadFixture(signedSetup);
         const { roles, invoker, ROLE_KEY } = fixture;
         await roles.write.grantRole([
-          invoker.account.address,
           ROLE_KEY,
+          invoker.account.address,
           0n,
           0n,
           1n,
@@ -1105,7 +1105,7 @@ describe("Execution Mechanics", () => {
         }
 
         assert.deepEqual(
-          await roles.read.membershipOf([invoker.account.address, ROLE_KEY]),
+          await roles.read.membership([ROLE_KEY, invoker.account.address]),
           [true, 0n, maxUint64, 1n],
         );
       });
@@ -1120,7 +1120,7 @@ describe("Execution Mechanics", () => {
         functionName: "fnThatMaybeReverts",
         args: [100n, false],
       });
-      await roles.write.setDefaultRole([invoker.account.address, zeroHash]);
+      await roles.write.setDefaultRole([zeroHash, invoker.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(

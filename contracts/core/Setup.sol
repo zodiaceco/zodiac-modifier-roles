@@ -77,14 +77,14 @@ abstract contract Setup is RolesStorage {
     //////////////////////////////////////////////////////////////*/
 
     /// @dev   Grants a role to a module with optional session parameters.
-    /// @param module Module to grant the role to.
     /// @param roleKey Role to grant.
+    /// @param module Module to grant the role to.
     /// @param startTimestamp Start timestamp (0 = immediately valid).
     /// @param endTimestamp End timestamp (0 = never expires).
     /// @param usesLeft Number of uses (0 = unlimited).
     function grantRole(
-        address module,
         bytes32 roleKey,
+        address module,
         uint64 startTimestamp,
         uint64 endTimestamp,
         uint128 usesLeft
@@ -103,9 +103,9 @@ abstract contract Setup is RolesStorage {
     }
 
     /// @dev   Revokes a role from a module.
-    /// @param module Module to revoke the role from.
     /// @param roleKey Role to revoke.
-    function revokeRole(address module, bytes32 roleKey) public onlyOwner {
+    /// @param module Module to revoke the role from.
+    function revokeRole(bytes32 roleKey, address module) public onlyOwner {
         delete roles[roleKey].members[module];
         emit RevokeRole(roleKey, module);
     }
@@ -118,20 +118,20 @@ abstract contract Setup is RolesStorage {
     }
 
     /// @dev   Batch assigns roles to a module.
-    /// @param module Module to assign roles to.
     /// @param roleKeys Roles to assign.
+    /// @param module Module to assign roles to.
     /// @param memberOf true to grant, false to revoke.
     function assignRoles(
-        address module,
         bytes32[] calldata roleKeys,
+        address module,
         bool[] calldata memberOf
     ) external onlyOwner {
         for (uint256 i; i < roleKeys.length; ++i) {
             bytes32 key = roleKeys[i];
             if (memberOf[i]) {
-                grantRole(module, key, 0, 0, 0);
+                grantRole(key, module, 0, 0, 0);
             } else {
-                revokeRole(module, key);
+                revokeRole(key, module);
             }
         }
     }
@@ -139,14 +139,14 @@ abstract contract Setup is RolesStorage {
     /// @dev   Sets the default role used for a module if it calls
     ///        execTransactionFromModule() or
     ///        execTransactionFromModuleReturnData().
-    /// @param module Address of the module on which to set default role.
     /// @param roleKey Role to be set as default.
+    /// @param module Address of the module on which to set default role.
     function setDefaultRole(
-        address module,
-        bytes32 roleKey
+        bytes32 roleKey,
+        address module
     ) external onlyOwner {
         defaultRoles[module] = roleKey;
-        emit SetDefaultRole(module, roleKey);
+        emit SetDefaultRole(roleKey, module);
     }
 
     /*//////////////////////////////////////////////////////////////

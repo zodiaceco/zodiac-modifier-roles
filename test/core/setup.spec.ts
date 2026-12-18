@@ -107,13 +107,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -137,8 +137,8 @@ describe("Setup", () => {
       );
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -155,8 +155,8 @@ describe("Setup", () => {
 
       await viem.assertions.emitWithArgs(
         roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           100n,
           200n,
           5n,
@@ -173,8 +173,8 @@ describe("Setup", () => {
 
         await viem.assertions.emitWithArgs(
           roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             1000n,
             0n,
             0n,
@@ -189,7 +189,7 @@ describe("Setup", () => {
         const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
         await viem.assertions.emitWithArgs(
-          roles.write.grantRole([member.account.address, ROLE_KEY, 0n, 0n, 0n]),
+          roles.write.grantRole([ROLE_KEY, member.account.address, 0n, 0n, 0n]),
           roles,
           "GrantRole",
           [ROLE_KEY, member.account.address, 0n, maxUint64, maxUint128],
@@ -201,8 +201,8 @@ describe("Setup", () => {
 
         await viem.assertions.emitWithArgs(
           roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             0n,
             9999n,
             0n,
@@ -217,7 +217,7 @@ describe("Setup", () => {
         const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
         await viem.assertions.emitWithArgs(
-          roles.write.grantRole([member.account.address, ROLE_KEY, 0n, 0n, 0n]),
+          roles.write.grantRole([ROLE_KEY, member.account.address, 0n, 0n, 0n]),
           roles,
           "GrantRole",
           [ROLE_KEY, member.account.address, 0n, maxUint64, maxUint128],
@@ -231,8 +231,8 @@ describe("Setup", () => {
 
         await viem.assertions.emitWithArgs(
           roles.write.grantRole([
-            member.account.address,
             ROLE_KEY,
+            member.account.address,
             0n,
             0n,
             10n,
@@ -247,7 +247,7 @@ describe("Setup", () => {
         const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
         await viem.assertions.emitWithArgs(
-          roles.write.grantRole([member.account.address, ROLE_KEY, 0n, 0n, 0n]),
+          roles.write.grantRole([ROLE_KEY, member.account.address, 0n, 0n, 0n]),
           roles,
           "GrantRole",
           [ROLE_KEY, member.account.address, 0n, maxUint64, maxUint128],
@@ -259,8 +259,8 @@ describe("Setup", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         100n,
         200n,
         5n,
@@ -268,8 +268,8 @@ describe("Setup", () => {
 
       await viem.assertions.emitWithArgs(
         roles.write.grantRole([
-          member.account.address,
           ROLE_KEY,
+          member.account.address,
           300n,
           400n,
           10n,
@@ -287,13 +287,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -306,7 +306,7 @@ describe("Setup", () => {
         { account: member.account },
       );
 
-      await roles.write.revokeRole([member.account.address, ROLE_KEY]);
+      await roles.write.revokeRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -322,15 +322,15 @@ describe("Setup", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
 
       await viem.assertions.emitWithArgs(
-        roles.write.revokeRole([member.account.address, ROLE_KEY]),
+        roles.write.revokeRole([ROLE_KEY, member.account.address]),
         roles,
         "RevokeRole",
         [ROLE_KEY, member.account.address],
@@ -347,20 +347,20 @@ describe("Setup", () => {
         false,
       );
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY_2,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.revokeRole([member.account.address, ROLE_KEY]);
+      await roles.write.revokeRole([ROLE_KEY, member.account.address]);
       assert.equal(
         await roles.read.isModuleEnabled([member.account.address]),
         true,
@@ -370,7 +370,7 @@ describe("Setup", () => {
     it("succeeds even if membership doesn't exist", async () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
-      await roles.write.revokeRole([member.account.address, ROLE_KEY]);
+      await roles.write.revokeRole([ROLE_KEY, member.account.address]);
     });
   });
 
@@ -380,13 +380,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -415,8 +415,8 @@ describe("Setup", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -438,8 +438,8 @@ describe("Setup", () => {
       const ROLE_KEY_2 = keccak256(toBytes("TEST_ROLE_2"));
 
       await roles.write.assignRoles([
-        member.account.address,
         [ROLE_KEY, ROLE_KEY_2],
+        member.account.address,
         [true, true],
       ]);
 
@@ -455,15 +455,15 @@ describe("Setup", () => {
       const ROLE_KEY_2 = keccak256(toBytes("TEST_ROLE_2"));
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY_2,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -471,8 +471,8 @@ describe("Setup", () => {
 
       await viem.assertions.emitWithArgs(
         roles.write.assignRoles([
-          member.account.address,
           [ROLE_KEY, ROLE_KEY_2],
+          member.account.address,
           [false, false],
         ]),
         roles,
@@ -487,8 +487,8 @@ describe("Setup", () => {
       const ROLE_KEY_2 = keccak256(toBytes("TEST_ROLE_2"));
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -496,8 +496,8 @@ describe("Setup", () => {
 
       // Revoke ROLE_KEY, grant ROLE_KEY_2
       const hash = await roles.write.assignRoles([
-        member.account.address,
         [ROLE_KEY, ROLE_KEY_2],
+        member.account.address,
         [false, true],
       ]);
 
@@ -519,7 +519,7 @@ describe("Setup", () => {
     it("sets default role for module", async () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       assert.equal(
         await roles.read.defaultRoles([member.account.address]),
@@ -531,23 +531,23 @@ describe("Setup", () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
       await viem.assertions.emitWithArgs(
-        roles.write.setDefaultRole([member.account.address, ROLE_KEY]),
+        roles.write.setDefaultRole([ROLE_KEY, member.account.address]),
         roles,
         "SetDefaultRole",
-        [member.account.address, ROLE_KEY],
+        [ROLE_KEY, member.account.address],
       );
     });
 
     it("allows setting to zero role (effectively no default)", async () => {
       const { roles, member, ROLE_KEY } = await loadFixture(setup);
 
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.emitWithArgs(
-        roles.write.setDefaultRole([member.account.address, zeroHash]),
+        roles.write.setDefaultRole([zeroHash, member.account.address]),
         roles,
         "SetDefaultRole",
-        [member.account.address, zeroHash],
+        [zeroHash, member.account.address],
       );
 
       assert.equal(
@@ -561,13 +561,13 @@ describe("Setup", () => {
 
       const ROLE_KEY_2 = keccak256(toBytes("TEST_ROLE_2"));
 
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       assert.equal(
         await roles.read.defaultRoles([member.account.address]),
         ROLE_KEY,
       );
 
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY_2]);
+      await roles.write.setDefaultRole([ROLE_KEY_2, member.account.address]);
       assert.equal(
         await roles.read.defaultRoles([member.account.address]),
         ROLE_KEY_2,
@@ -585,13 +585,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -637,13 +637,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       // Allow target with no conditions
       await roles.write.allowTarget([
@@ -734,13 +734,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Without allowFunction, calls should fail
@@ -787,13 +787,13 @@ describe("Setup", () => {
         await loadFixture(setup);
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -844,13 +844,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
@@ -925,13 +925,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
@@ -965,13 +965,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("oneParamStatic(uint256)");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 42
@@ -1045,13 +1045,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("oneParamStatic(uint256)");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
 
       // Allow with condition: param must equal 1
@@ -1135,13 +1135,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
@@ -1216,13 +1216,13 @@ describe("Setup", () => {
       const selector2 = toFunctionSelector("doEvenLess()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
@@ -1293,13 +1293,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
@@ -1337,13 +1337,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("oneParamStatic(uint256)");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       const conditionsEq1 = await firstParamEq(1n);
       await roles.write.allowFunctionGlobally([
@@ -1401,13 +1401,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
@@ -1464,13 +1464,13 @@ describe("Setup", () => {
       const selector2 = toFunctionSelector("doEvenLess()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector1, "0x"]);
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector2, "0x"]);
 
@@ -2069,13 +2069,13 @@ describe("Setup", () => {
       const testContract2Address = testContract2.address;
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
@@ -2107,13 +2107,13 @@ describe("Setup", () => {
       const selector1 = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.allowFunction([
         ROLE_KEY,
@@ -2165,13 +2165,13 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.scopeTarget([ROLE_KEY, testContractAddress]);
       await roles.write.scopeTarget([ROLE_KEY, testContract2Address]);
       await roles.write.allowFunction([
@@ -2225,15 +2225,15 @@ describe("Setup", () => {
 
       // Setup: member has ROLE_KEY, grant them both roles
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY,
+        member.account.address,
         0n,
         0n,
         0n,
       ]);
       await roles.write.grantRole([
-        member.account.address,
         ROLE_KEY_2,
+        member.account.address,
         0n,
         0n,
         0n,
@@ -2260,7 +2260,7 @@ describe("Setup", () => {
       ]);
 
       // With ROLE_KEY as default, can call selector1 but not selector2
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
 
       await viem.assertions.emitWithArgs(
         roles.write.execTransactionFromModule(
@@ -2292,7 +2292,7 @@ describe("Setup", () => {
       );
 
       // With ROLE_KEY_2 as default, can call selector2 but not selector1
-      await roles.write.setDefaultRole([member.account.address, ROLE_KEY_2]);
+      await roles.write.setDefaultRole([ROLE_KEY_2, member.account.address]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(

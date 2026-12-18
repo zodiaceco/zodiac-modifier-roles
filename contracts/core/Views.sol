@@ -18,9 +18,9 @@ abstract contract Views is RolesStorage, IRolesCore {
     /// @return start First valid timestamp
     /// @return end Last valid timestamp (uint64 max = no expiry)
     /// @return usesLeft Remaining uses (uint128 max = unlimited)
-    function membershipOf(
-        address module,
-        bytes32 roleKey
+    function membership(
+        bytes32 roleKey,
+        address module
     )
         external
         view
