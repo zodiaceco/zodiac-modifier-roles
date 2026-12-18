@@ -6,7 +6,7 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import "./Storage.sol";
 
-import {ExtCode} from "./libraries/ExtCode.sol";
+import {SSTORE2} from "./libraries/SSTORE2.sol";
 
 /**
  * @title Setup - Owner configuration of roles, permissions, allowances, and
@@ -372,7 +372,7 @@ abstract contract Setup is RolesStorage {
         bytes calldata condition,
         ExecutionOptions options
     ) private returns (uint256) {
-        address pointer = ExtCode.write(condition);
+        address pointer = SSTORE2.write(condition);
         return (uint256(options) << 160) | uint160(pointer);
     }
 
