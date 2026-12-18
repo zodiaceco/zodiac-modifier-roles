@@ -4,9 +4,9 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "./Accrual.sol";
-import "./ExtCode.sol";
 import "./Storage.sol";
+
+import {ExtCode} from "./libraries/ExtCode.sol";
 
 /**
  * @title Setup - Owner configuration of roles, permissions, allowances, and
@@ -91,10 +91,11 @@ abstract contract Setup is RolesStorage {
     ) public onlyOwner {
         endTimestamp = endTimestamp != 0 ? endTimestamp : type(uint64).max;
         usesLeft = usesLeft != 0 ? usesLeft : type(uint128).max;
-        roles[roleKey].members[module] =
-            (uint256(startTimestamp) << 192) |
-            (uint256(endTimestamp) << 128) |
-            uint256(usesLeft);
+        roles[roleKey].members[module] = Membership({
+            start: startTimestamp,
+            end: endTimestamp,
+            usesLeft: usesLeft
+        });
         if (!isModuleEnabled(module)) {
             enableModule(module);
         }
@@ -331,8 +332,7 @@ abstract contract Setup is RolesStorage {
         maxRefill = maxRefill != 0 ? maxRefill : type(uint128).max;
 
         // Settle what accrued under the old terms, then restart the clock
-        (uint128 balance, uint64 timestamp) = Accrual.accrue(
-            allowances[key],
+        (uint128 balance, uint64 timestamp) = allowances[key].accrue(
             uint64(block.timestamp)
         );
         if (timestamp < block.timestamp) timestamp = uint64(block.timestamp);

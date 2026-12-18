@@ -45,9 +45,9 @@ type FnName = keyof typeof selectors;
  * Scope: Allowance Accounting.
  *
  * This file verifies:
- * - Accrual (`_accrue`): how refills accumulate over elapsed periods, read
- *   through `accruedAllowance`.
- * - Settlement (`_consume`): what an execution writes back to storage, read
+ * - Accrual (`AllowanceLib.accrue`): how refills accumulate over elapsed
+ *   periods, read through `accruedAllowance`.
+ * - Settlement (`_settle`): what an execution writes back to storage, read
  *   raw through `allowances` (balance and accrual point written, refill
  *   configuration untouched), and the `ConsumeAllowance` events.
  *
@@ -116,7 +116,7 @@ describe("AllowanceTracking", () => {
 
     /** The allowance as stored, not as accrued on read. */
     const stored = async (key: Hex) => {
-      const [refill, maxRefill, period, balance, timestamp] =
+      const [period, balance, timestamp, refill, maxRefill] =
         await roles.read.allowances([key]);
       return { refill, maxRefill, period, balance, timestamp };
     };

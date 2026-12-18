@@ -260,7 +260,7 @@ describe("Core / Evaluator split", () => {
         ],
         { account: member.account },
       );
-      assert.equal((await roles.read.allowances([allowanceKey]))[3], 60n);
+      assert.equal((await roles.read.allowances([allowanceKey]))[1], 60n);
 
       // Swap to always-deny evaluator: same permission now fails without redeploying Core
       const deny = await viem.deployContract("TestAlwaysDenyEvaluator");
@@ -327,7 +327,7 @@ describe("Core / Evaluator split", () => {
         ],
         { account: member.account },
       );
-      assert.equal((await roles.read.allowances([allowanceKey]))[3], 0n);
+      assert.equal((await roles.read.allowances([allowanceKey]))[1], 0n);
     });
 
     it("reverts EvaluatorNotAContract if evaluator has no code", async () => {
@@ -828,7 +828,7 @@ describe("Core / Evaluator split", () => {
           [{ allowanceKey, balance: 999999n, consumed: 5n }],
         ]);
         // two periods later: Core accrues 120 itself, from storage
-        await time.setNextBlockTimestamp(before[4] + 1200n);
+        await time.setNextBlockTimestamp(before[2] + 1200n);
         await viem.assertions.emitWithArgs(exec(), roles, "ConsumeAllowance", [
           allowanceKey,
           5n,
@@ -836,11 +836,11 @@ describe("Core / Evaluator split", () => {
         ]);
 
         assert.deepEqual(await roles.read.allowances([allowanceKey]), [
-          10n,
-          1000n,
           600n,
           115n,
-          before[4] + 1200n,
+          before[2] + 1200n,
+          10n,
+          1000n,
         ]);
       });
 
@@ -1102,8 +1102,8 @@ describe("Core / Evaluator split", () => {
         { account: member.account },
       );
 
-      assert.equal((await roles1.read.allowances([allowanceKey]))[3], 50n);
-      assert.equal((await roles2.read.allowances([allowanceKey]))[3], 100n);
+      assert.equal((await roles1.read.allowances([allowanceKey]))[1], 50n);
+      assert.equal((await roles2.read.allowances([allowanceKey]))[1], 100n);
     });
   });
 });

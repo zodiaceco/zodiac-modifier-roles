@@ -1023,6 +1023,34 @@ describe("Execution Mechanics", () => {
     }
 
     for (const entrypoint of ENTRYPOINTS) {
+      it(`${entrypoint} consumes only the selected role when both roles allow the call`, async () => {
+        const fixture = await loadFixture(signedSetup);
+        const { roles, invoker, ROLE_KEY, OTHER_ROLE, ALLOWANCE_KEY } = fixture;
+        const module = invoker.account.address;
+        for (const role of [ROLE_KEY, OTHER_ROLE]) {
+          await roles.write.grantRole([module, role, 0n, 0n, 2n]);
+        }
+        await roles.write.setDefaultRole([module, OTHER_ROLE]);
+
+        const data = encodeFunctionData({
+          abi,
+          functionName: "fnThatMaybeReverts",
+          args: [100n, false],
+        });
+        await send(fixture, entrypoint, data);
+
+        // IAvatar uses OTHER_ROLE. Only ROLE_KEY charges the allowance.
+        const usesDefault = entrypoint.startsWith("execTransactionFromModule");
+        const usesLeft = async (role: Hex) =>
+          (await roles.read.membershipOf([module, role]))[3];
+        assert.equal(await usesLeft(OTHER_ROLE), usesDefault ? 1n : 2n);
+        assert.equal(await usesLeft(ROLE_KEY), usesDefault ? 2n : 1n);
+        assert.equal(
+          (await roles.read.accruedAllowance([ALLOWANCE_KEY]))[0],
+          usesDefault ? 1000n : 900n,
+        );
+      });
+
       it(`${entrypoint} sends the value it is given`, async () => {
         const fixture = await loadFixture(signedSetup);
         const { testContract, testContractAddress } = fixture;

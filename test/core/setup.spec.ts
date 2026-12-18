@@ -80,7 +80,7 @@ describe("Setup", () => {
     const ROLE_KEY = keccak256(toBytes("TEST_ROLE"));
 
     const storedAllowance = async (key: Hex) => {
-      const [refill, maxRefill, period, balance, timestamp] =
+      const [period, balance, timestamp, refill, maxRefill] =
         await roles.read.allowances([key]);
       return { refill, maxRefill, period, balance, timestamp };
     };
