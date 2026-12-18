@@ -5,7 +5,6 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import "./Authorization.sol";
-import "./Settlement.sol";
 
 import {RoleTx} from "./libraries/RoleTx.sol";
 import {Consumption} from "../IEvaluator.sol";
@@ -14,7 +13,7 @@ import {Consumption} from "../IEvaluator.sol";
  * @title Execution - Executes transactions under a module's default or
  *        explicitly selected role.
  */
-abstract contract Execution is Authorization, Settlement {
+abstract contract Execution is Authorization {
     /*//////////////////////////////////////////////////////////////
                       STANDARD EXECUTION (IAvatar)
     //////////////////////////////////////////////////////////////*/
@@ -121,27 +120,6 @@ abstract contract Execution is Authorization, Settlement {
                                INTERNALS
     //////////////////////////////////////////////////////////////*/
 
-    function _authenticate(
-        bytes32 roleKey
-    ) private view returns (address module) {
-        // Never authorize the zero role
-        if (roleKey == 0) {
-            revert NoMembership();
-        }
-
-        module = sentOrSignedByModule();
-        Membership memory m = roles[roleKey].members[module];
-        if (m.usesLeft == 0) {
-            revert NoMembership();
-        }
-        if (block.timestamp < m.start) {
-            revert MembershipNotYetValid();
-        }
-        if (block.timestamp > m.end) {
-            revert MembershipExpired();
-        }
-    }
-
     /// @dev Does not revert if the inner execution fails, for IAvatar
     ///      compatibility.
     function _exec(
@@ -180,6 +158,77 @@ abstract contract Execution is Authorization, Settlement {
         (success, returnData) = _exec(to, value, data, operation, roleKey);
         if (!success) {
             revert ModuleTransactionFailed(returnData);
+        }
+    }
+
+    function _authenticate(
+        bytes32 roleKey
+    ) private view returns (address module) {
+        // Never authorize the zero role
+        if (roleKey == 0) {
+            revert NoMembership();
+        }
+
+        module = sentOrSignedByModule();
+        Membership memory m = roles[roleKey].members[module];
+        if (m.usesLeft == 0) {
+            revert NoMembership();
+        }
+        if (block.timestamp < m.start) {
+            revert MembershipNotYetValid();
+        }
+        if (block.timestamp > m.end) {
+            revert MembershipExpired();
+        }
+    }
+
+    /**
+     * @dev   Settles allowance consumption and membership updates after a
+     *        successful execution.
+     */
+    function _settle(
+        bytes32 roleKey,
+        address module,
+        Consumption[] memory consumptions
+    ) private {
+        uint256 count = consumptions.length;
+        for (uint256 i; i < count; ++i) {
+            Consumption memory consumption = consumptions[i];
+
+            Allowance storage allowance = allowances[consumption.allowanceKey];
+            (uint128 balance, uint64 timestamp) = allowance.accrue(
+                uint64(block.timestamp)
+            );
+            if (consumption.consumed > balance) {
+                revert AllowanceExceeded(consumption.allowanceKey);
+            }
+            uint128 updatedBalance = balance - consumption.consumed;
+            allowance.commit(updatedBalance, timestamp);
+
+            emit ConsumeAllowance(
+                consumption.allowanceKey,
+                consumption.consumed,
+                updatedBalance
+            );
+        }
+
+        /*
+         * Re-read membership after execution, in case the call revoked,
+         * renounced or updated it.
+         *
+         * Nothing to settle if it was cleared or has unlimited uses.
+         */
+        Membership storage m = roles[roleKey].members[module];
+        uint128 usesLeft = m.usesLeft;
+        if (usesLeft == 0 || usesLeft == type(uint128).max) return;
+
+        if (usesLeft > 1) {
+            usesLeft -= 1;
+            m.usesLeft = usesLeft;
+            emit UpdateRole(roleKey, module, m.start, m.end, usesLeft);
+        } else {
+            delete roles[roleKey].members[module];
+            emit RevokeRole(roleKey, module);
         }
     }
 
