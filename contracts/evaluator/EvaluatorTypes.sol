@@ -14,6 +14,7 @@ import {Shape} from "./pointers/Shape.sol";
 enum Operator {
     // Leaves Pure
     Equal,
+    NotEqual,
     GreaterThan,
     LessThan,
     Bitmask,
@@ -113,6 +114,7 @@ enum Status {
     /// No child of an `Or` passed.
     OrViolation,
     NotEqual,
+    Equal,
     NotGreaterThan,
     NotLessThan,
     /// The Arrays of a `Some` or `Every` differ in length.

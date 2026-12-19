@@ -276,13 +276,12 @@ library Engine {
     }
 
     /**
-     * @dev Evaluates `Equal`, `GreaterThan`, or `LessThan` over
-     *      `[left, right]`.
+     * @dev Compares `[left, right]` for equality, inequality, or ordering.
      *
      *      Fails as `Malformed` if either operand cannot be read.
      *
      *      Assumes both operands share one `Interpretation`, and `Raw` only
-     *      under `Equal` (`Integrity`).
+     *      under `Equal` or `NotEqual` (`Integrity`).
      */
     function _compare(
         Operator operator,
@@ -309,15 +308,15 @@ library Engine {
             (bool yOk, bytes memory y) = right.asBytes(captures);
             if (!xOk || !yOk) return Status.Malformed;
 
-            return keccak256(x) == keccak256(y) ? Status.Ok : Status.NotEqual;
+            return _equality(operator, keccak256(x) == keccak256(y));
         }
 
         (bool aOk, bytes32 a) = left.asWord(captures);
         (bool bOk, bytes32 b) = right.asWord(captures);
         if (!aOk || !bOk) return Status.Malformed;
 
-        if (operator == Operator.Equal) {
-            return a == b ? Status.Ok : Status.NotEqual;
+        if (operator == Operator.Equal || operator == Operator.NotEqual) {
+            return _equality(operator, a == b);
         }
 
         bool signed = i == Interpretation.Int;
@@ -331,5 +330,15 @@ library Engine {
             (signed ? int256(uint256(a)) < int256(uint256(b)) : a < b)
                 ? Status.Ok
                 : Status.NotLessThan;
+    }
+
+    function _equality(
+        Operator operator,
+        bool equal
+    ) private pure returns (Status) {
+        if (operator == Operator.NotEqual) {
+            return equal ? Status.Equal : Status.Ok;
+        }
+        return equal ? Status.Ok : Status.NotEqual;
     }
 }

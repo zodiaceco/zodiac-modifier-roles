@@ -25,6 +25,7 @@ export enum Status {
   Malformed,
   OrViolation,
   NotEqual,
+  Equal,
   NotGreaterThan,
   NotLessThan,
   ArrayLengthMismatch,

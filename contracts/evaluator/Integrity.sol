@@ -164,6 +164,7 @@ library Integrity {
             next.returnData = true;
         } else if (
             operator == Operator.Equal ||
+            operator == Operator.NotEqual ||
             operator == Operator.GreaterThan ||
             operator == Operator.LessThan
         ) {
@@ -172,6 +173,7 @@ library Integrity {
             _check(ops[0].interpretation == ops[1].interpretation);
             _check(
                 operator == Operator.Equal ||
+                    operator == Operator.NotEqual ||
                     ops[0].interpretation != Interpretation.Raw
             );
         } else if (operator == Operator.Bitmask) {
