@@ -12,22 +12,26 @@ import {SSTORE2} from "./libraries/SSTORE2.sol";
  * @title Setup - Owner configuration of roles, permissions, allowances, and
  *        unwrappers.
  *
- * @dev   See `Authorization` for lookup order and `CoreTypes` for layouts.
+ * @dev   See `Authorization` for lookup order and `CoreTypes` for storage
+ *        layouts.
  *
- *        ┌────────────────────────┬────────────────────────────────────────┐
- *        │ Setter                 │ Effect                                 │
- *        ├────────────────────────┼────────────────────────────────────────┤
- *        │ allowTarget            │ set    targets[to].permission          │
- *        │ revokeTarget           │ clear  targets[to].permission          │
- *        │                        │        increment the target version    │
- *        │ allowFunction          │ set    targets[to].functions[selector] │
- *        │ revokeFunction         │ delete targets[to].functions[selector] │
- *        │ allowFunctionGlobally  │ set    globalFunctions[selector]       │
- *        │ revokeFunctionGlobally │ delete globalFunctions[selector]       │
- *        └────────────────────────┴────────────────────────────────────────┘
+ *        ┌────────────────────────┬───────────────────────────────────┐
+ *        │ Setter                 │ Effect                            │
+ *        ├────────────────────────┼───────────────────────────────────┤
+ *        │ allowFunction          │ set    functions[to][selector]    │
+ *        │ clearFunction          │ delete functions[to][selector]    │
+ *        │ denyFunction           │ deny   functions[to][selector]    │
+ *        │ allowTarget            │ set    targets[to]                │
+ *        │ clearTarget            │ delete targets[to]                │
+ *        │ denyTarget             │ deny   targets[to]                │
+ *        │ allowFunctionGlobally  │ set    globalFunctions[selector]  │
+ *        │ clearFunctionGlobally  │ delete globalFunctions[selector]  │
+ *        └────────────────────────┴───────────────────────────────────┘
  *
- *        `allowFunction` and `revokeFunction` revert with `TargetAlreadyAllowed`
- *        while a target-wide permission is set; call `revokeTarget` first.
+ *        Permissions are resolved from top to bottom. The first
+ *        explicit allow or deny wins.
+ *        Clearing an entry can widen access by exposing a less restrictive
+ *        fallback.
  */
 abstract contract Setup is RolesStorage {
     /*//////////////////////////////////////////////////////////////
@@ -63,8 +67,8 @@ abstract contract Setup is RolesStorage {
         );
     }
 
-    /// @dev   Sets the stateless condition evaluator contract used by this mod.
-    /// @param _evaluator Address of the Evaluator contract.
+    /// @dev   Sets the stateless condition evaluator contract.
+    /// @param _evaluator Evaluator contract address.
     function setEvaluator(address _evaluator) external onlyOwner {
         _requireNonZeroAddress(_evaluator);
         if (_evaluator.code.length == 0) {
@@ -78,12 +82,12 @@ abstract contract Setup is RolesStorage {
                            ROLE MEMBERSHIP
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Grants a role to a module with optional session parameters.
+    /// @dev   Grants a role to a module with optional session limits.
     /// @param roleKey Role to grant.
     /// @param module Module to grant the role to.
-    /// @param startTimestamp Start timestamp (0 = immediately valid).
-    /// @param endTimestamp End timestamp (0 = never expires).
-    /// @param usesLeft Number of uses (0 = unlimited).
+    /// @param startTimestamp First valid timestamp (0 = immediately).
+    /// @param endTimestamp Last valid timestamp (0 = never expires).
+    /// @param usesLeft Remaining uses (0 = unlimited).
     function grantRole(
         bytes32 roleKey,
         address module,
@@ -138,11 +142,9 @@ abstract contract Setup is RolesStorage {
         }
     }
 
-    /// @dev   Sets the default role used for a module if it calls
-    ///        execTransactionFromModule() or
-    ///        execTransactionFromModuleReturnData().
-    /// @param roleKey Role to be set as default.
-    /// @param module Address of the module on which to set default role.
+    /// @dev   Sets the default role used by `execTransactionFromModule*`.
+    /// @param roleKey Default role key.
+    /// @param module Module address.
     function setDefaultRole(
         bytes32 roleKey,
         address module
@@ -152,70 +154,17 @@ abstract contract Setup is RolesStorage {
     }
 
     /*//////////////////////////////////////////////////////////////
-                         TARGET PERMISSIONS
-    //////////////////////////////////////////////////////////////*/
-
-    /// @dev   Sets one permission for all selectors and empty calldata,
-    ///        overriding any per-function or global permissions on this target.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to allow.
-    /// @param condition Packed condition; empty bytes means no condition check
-    ///        (always passes). Stored without validation — validate and pack
-    ///        off-chain via `Evaluator.pack`.
-    /// @param options Whether calls may send ETH or use delegatecall.
-    function allowTarget(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes calldata condition,
-        ExecutionOptions options
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-
-        uint256 version =
-            roles[roleKey].targets[targetAddress].permission &
-                PERMISSION_VERSION_MASK;
-
-        roles[roleKey].targets[targetAddress].permission =
-            version | _storePermission(condition, options);
-
-        emit AllowTarget(roleKey, targetAddress, condition, options);
-    }
-
-    /// @dev   Removes the target-wide permission and invalidates every
-    ///        per-function permission on this target. Global permissions
-    ///        may still authorize calls.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to revoke.
-    function revokeTarget(
-        bytes32 roleKey,
-        address targetAddress
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-
-        uint256 version =
-            roles[roleKey].targets[targetAddress].permission &
-                PERMISSION_VERSION_MASK;
-
-        // Clear the target-wide permission and bump the version.
-        roles[roleKey].targets[targetAddress].permission =
-            version + PERMISSION_VERSION_STEP;
-
-        emit RevokeTarget(roleKey, targetAddress);
-    }
-
-    /*//////////////////////////////////////////////////////////////
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets a permission for one selector at the target's current
-    ///        version. Revoke any target-wide permission first.
+    /// @dev   Sets a per-function permission, taking precedence over
+    ///        target-wide and global entries.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target of the call.
     /// @param selector Function selector.
-    /// @param condition Packed condition; empty bytes means no condition check
-    ///        (always passes). Stored without validation — validate and pack
-    ///        off-chain via `Evaluator.pack`.
-    /// @param options Whether calls may send ETH or use delegatecall.
+    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
+    ///        Empty bytes mean no condition check.
+    /// @param options Allowed execution options (ETH send, delegatecall).
     function allowFunction(
         bytes32 roleKey,
         address targetAddress,
@@ -225,15 +174,10 @@ abstract contract Setup is RolesStorage {
     ) external onlyOwner {
         _requireNonZeroAddress(targetAddress);
 
-        uint256 permission = roles[roleKey].targets[targetAddress].permission;
-        if (uint160(permission) != 0) {
-            revert TargetAlreadyAllowed(targetAddress);
-        }
-
-        uint256 version = permission & PERMISSION_VERSION_MASK;
-
-        roles[roleKey].targets[targetAddress].functions[selector] =
-            version | _storePermission(condition, options);
+        roles[roleKey].functions[targetAddress][selector] = _storePermission(
+            condition,
+            options
+        );
 
         emit AllowFunction(
             roleKey,
@@ -244,13 +188,111 @@ abstract contract Setup is RolesStorage {
         );
     }
 
-    /// @dev   Sets the fallback for this selector across all targets.
-    ///        Only zero-value `Operation.Call` transactions qualify.
+    /// @dev   Removes a target's per-function entry; target-wide or global may
+    ///        now apply.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target of the call.
+    /// @param selector Function selector.
+    function clearFunction(
+        bytes32 roleKey,
+        address targetAddress,
+        bytes4 selector
+    ) external onlyOwner {
+        _requireNonZeroAddress(targetAddress);
+
+        delete roles[roleKey].functions[targetAddress][selector];
+
+        emit ClearFunction(roleKey, targetAddress, selector);
+    }
+
+    /// @dev   Denies this selector on the target, preventing target-wide
+    ///        and global permissions from applying.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target of the call.
+    /// @param selector Function selector.
+    function denyFunction(
+        bytes32 roleKey,
+        address targetAddress,
+        bytes4 selector
+    ) external onlyOwner {
+        _requireNonZeroAddress(targetAddress);
+
+        roles[roleKey].functions[targetAddress][selector] = PERMISSION_DENIED;
+
+        emit DenyFunction(roleKey, targetAddress, selector);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         TARGET PERMISSIONS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev   Sets the default for empty calldata and functions without
+    ///        their own permission on this target.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to allow.
+    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
+    ///        Empty bytes mean no condition check.
+    /// @param options Allowed execution options (ETH send, delegatecall).
+    function allowTarget(
+        bytes32 roleKey,
+        address targetAddress,
+        bytes calldata condition,
+        ExecutionOptions options
+    ) external onlyOwner {
+        _requireNonZeroAddress(targetAddress);
+
+        roles[roleKey].targets[targetAddress] = _storePermission(
+            condition,
+            options
+        );
+
+        emit AllowTarget(roleKey, targetAddress, condition, options);
+    }
+
+    /// @dev   Removes the target-wide entry. Global function permissions
+    ///        may now apply to selectors without their own entry.
+    ///        Empty calldata is denied.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to clear.
+    function clearTarget(
+        bytes32 roleKey,
+        address targetAddress
+    ) external onlyOwner {
+        _requireNonZeroAddress(targetAddress);
+
+        delete roles[roleKey].targets[targetAddress];
+
+        emit ClearTarget(roleKey, targetAddress);
+    }
+
+    /// @dev   Sets the target default to deny: blocks empty calldata and
+    ///        every selector without its own entry, so global function
+    ///        permissions no longer apply. Per-function grants on this
+    ///        target stay in force; clear or deny each one to cut the
+    ///        target off entirely.
+    /// @param roleKey Role to configure.
+    /// @param targetAddress Target to deny by default.
+    function denyTarget(
+        bytes32 roleKey,
+        address targetAddress
+    ) external onlyOwner {
+        _requireNonZeroAddress(targetAddress);
+
+        roles[roleKey].targets[targetAddress] = PERMISSION_DENIED;
+
+        emit DenyTarget(roleKey, targetAddress);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                     GLOBAL FUNCTION PERMISSIONS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev   Sets the global fallback for this selector.
+    ///        No ETH or delegatecall are ever allowed
     /// @param roleKey Role to configure.
     /// @param selector Function selector.
-    /// @param condition Packed condition; empty bytes means no condition check
-    ///        (always passes). Stored without validation — validate and pack
-    ///        off-chain via `Evaluator.pack`.
+    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
+    ///        Empty bytes mean no condition check.
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
@@ -264,47 +306,22 @@ abstract contract Setup is RolesStorage {
         emit AllowFunctionGlobally(roleKey, selector, condition);
     }
 
-    /// @dev   Removes the target's permission for this selector. Revoke any
-    ///        target-wide permission first. A global permission for the
-    ///        selector may now apply.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target of the call.
-    /// @param selector Function selector.
-    function revokeFunction(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes4 selector
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-
-        TargetPermissions storage config = roles[roleKey].targets[
-            targetAddress
-        ];
-        if (uint160(config.permission) != 0) {
-            revert TargetAlreadyAllowed(targetAddress);
-        }
-        delete config.functions[selector];
-
-        emit RevokeFunction(roleKey, targetAddress, selector);
-    }
-
-    /// @dev   Removes the global permission for this selector.
+    /// @dev   Removes the global entry for a selector.
     /// @param roleKey Role to configure.
     /// @param selector Function selector.
-    function revokeFunctionGlobally(
+    function clearFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector
     ) external onlyOwner {
         delete roles[roleKey].globalFunctions[selector];
-        emit RevokeFunctionGlobally(roleKey, selector);
+        emit ClearFunctionGlobally(roleKey, selector);
     }
 
     /*//////////////////////////////////////////////////////////////
                              ALLOWANCES
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets an allowance's balance and refill schedule, overwriting any
-    ///        existing configuration.
+    /// @dev   Overwrites an allowance's balance and refill schedule.
     /// @param key Allowance key.
     /// @param balance Initial balance (may exceed `maxRefill`).
     /// @param maxRefill Refill cap (0 = `type(uint128).max`).
@@ -334,9 +351,8 @@ abstract contract Setup is RolesStorage {
 
     /// @dev   Updates an allowance's refill schedule going forward. Accrues
     ///        full periods under the old terms (preserving any balance above
-    ///        the new cap), drops any partial period, and starts the new
-    ///        schedule now or at the stored timestamp, whichever is later.
-    /// @param key Allowance key (unset keys start with zero balance).
+    ///        the new cap).
+    /// @param key Allowance key (unset keys start at zero balance).
     /// @param maxRefill Refill cap (0 = `type(uint128).max`).
     /// @param refill Amount added per full period.
     /// @param period Refill interval in seconds (0 = no refills).
@@ -383,7 +399,7 @@ abstract contract Setup is RolesStorage {
                                INTERNALS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Stores the condition and packs its pointer with the execution options.
+    /// @dev Stores the condition and packs its pointer with execution options.
     function _storePermission(
         bytes calldata condition,
         ExecutionOptions options

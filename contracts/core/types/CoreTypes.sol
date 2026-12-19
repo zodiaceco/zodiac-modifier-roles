@@ -7,44 +7,33 @@ pragma solidity >=0.8.28 <0.9.0;
 /**
  * @notice Memberships and permissions for a single role.
  *
- * @dev    Permission words (stored in `targets` and `globalFunctions`):
- *             94         2             160
- *         ┌─────────┬─────────┬──────────────────┐
- *         │ version │ options │ conditionPointer │
- *         └─────────┴─────────┴──────────────────┘
+ * @dev    Permission layout:
  *
- *         A zero condition pointer means unset, even with a nonzero version.
- *         Otherwise it points to the packed condition in SSTORE2.
- *         `options` is an `ExecutionOptions` bitmask. Global permissions
- *         always have version zero.
+ *            1      93        2            160
+ *         ┌──────┬────────┬─────────┬──────────────────┐
+ *         │ deny │ unused │ options │ conditionPointer │
+ *         └──────┴────────┴─────────┴──────────────────┘
+ *
+ *         Clearing stores zero so lookup continues to the next layer.
+ *         A deny stores `PERMISSION_DENIED`: non-zero, so lookup stops, with
+ *         a zero pointer, so authorization fails.
+ *         A grant stores an `ExecutionOptions` bitmask and a non-zero SSTORE2
+ *         pointer even for an empty condition.
+ *         Global entries only support allow and clear.
  *
  * @custom:member members Validity window and remaining uses per module.
- * @custom:member targets Target-wide and per-function permissions by address.
- * @custom:member globalFunctions Fallback permissions by selector on any target.
+ * @custom:member functions Per-selector permissions by target address.
+ * @custom:member targets Target-wide permissions by address.
+ * @custom:member globalFunctions Fallback permissions by selector.
  */
 struct Role {
     mapping(address => Membership) members;
-    mapping(address => TargetPermissions) targets;
+    mapping(address => mapping(bytes4 => uint256)) functions;
+    mapping(address => uint256) targets;
     mapping(bytes4 => uint256) globalFunctions;
 }
 
-/**
- * @notice Target-wide and per-function permissions for one target address.
- *
- * @dev    Revoking the target increments its version, invalidating all
- *         per-function permissions without iterating over selectors.
- *
- * @custom:member permission Current version and optional target-wide permission.
- * @custom:member functions Per-selector permissions for use when the target-wide
- *                permission is unset and the stored version matches the target's.
- */
-struct TargetPermissions {
-    uint256 permission;
-    mapping(bytes4 => uint256) functions;
-}
-
-uint256 constant PERMISSION_VERSION_MASK = type(uint256).max << 162;
-uint256 constant PERMISSION_VERSION_STEP = 1 << 162;
+uint256 constant PERMISSION_DENIED = 1 << 255;
 
 /**
  * @notice Validity window and remaining uses for a module's role membership.
@@ -61,7 +50,6 @@ struct Membership {
     uint128 usesLeft;
 }
 
-/// @dev Bitmask stored in bits 160–161 of a permission word.
 enum ExecutionOptions {
     None,
     Send,

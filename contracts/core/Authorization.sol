@@ -15,7 +15,8 @@ import "./RolesStorage.sol";
  * @dev   Runs in three steps:
  *
  *          1. Permission resolution — resolve one permission for the call
- *                                     (target-wide, per-function, or global)
+ *                                     (most specific first: per-function,
+ *                                      target-wide, or global)
  *          2. Execution options     — check ETH sending and delegatecall
  *          3. Condition evaluation  — check the call against its condition
  *
@@ -81,7 +82,8 @@ abstract contract Authorization is RolesStorage {
             transaction.to,
             data
         );
-        if (permission == 0) {
+        // Both an unset permission and an explicit deny have a zero pointer.
+        if (uint160(permission) == 0) {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
 
@@ -130,35 +132,43 @@ abstract contract Authorization is RolesStorage {
     }
 
     /**
-     * @dev Resolves the first applicable permission for a call, in order:
+     * @dev Returns the most specific non-zero permission for a call:
      *
-     *        1. `role.targets[to].permission`          (target-wide)
-     *        2. `role.targets[to].functions[selector]` (per-function)
-     *        3. `role.globalFunctions[selector]`       (global fallback)
+     *        1. Per-function  `role.functions[to][selector]`
+     *        2. Per-target    `role.targets[to]`
+     *        3. Global        `role.globalFunctions[selector]`
      *
-     *      Empty calldata has no selector and only matches (1).
+     *      Empty calldata has no selector and checks only (2).
+     *      A deny is non-zero and stops lookup just like a grant.
      *      Returns zero if no permission applies.
      */
     function _resolvePermission(
         Role storage role,
         address to,
         bytes calldata data
-    ) private view returns (uint256) {
-        uint256 permission = role.targets[to].permission;
-        if (uint160(permission) != 0) return permission;
-
+    ) private view returns (uint256 permission) {
         // Empty calldata has no selector, even if 0x00000000 is allowed.
-        if (data.length < 4) return 0;
+        if (data.length < 4) return role.targets[to];
 
-        uint256 version = permission & PERMISSION_VERSION_MASK;
         bytes4 selector = bytes4(data);
 
-        permission = role.targets[to].functions[selector];
-        // Versions only increase in the high bits. Only a current grant
-        // exceeds the version alone because its pointer is nonzero.
-        if (permission > version) return permission;
+        permission = role.functions[to][selector];
+        if (permission != 0) return permission;
 
-        return role.globalFunctions[selector];
+        permission = role.targets[to];
+        if (permission != 0) return permission;
+
+        // Global permissions never apply to protected addresses.
+        if (
+            to == address(0) ||
+            to == address(this) ||
+            to == avatar ||
+            to == target
+        ) {
+            return 0;
+        }
+
+        permission = role.globalFunctions[selector];
     }
 
     function _unwrapper(
