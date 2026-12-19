@@ -140,7 +140,7 @@ abstract contract Authorization is RolesStorage {
      *
      *      Empty calldata has no selector and checks only (2).
      *      A deny is non-zero and stops lookup just like a grant.
-     *      Returns zero if none is set.
+     *      Returns zero if no permission applies.
      */
     function _resolvePermission(
         Role storage role,
@@ -157,6 +157,16 @@ abstract contract Authorization is RolesStorage {
 
         permission = role.targets[to];
         if (permission != 0) return permission;
+
+        // Global permissions never apply to protected addresses.
+        if (
+            to == address(0) ||
+            to == address(this) ||
+            to == avatar ||
+            to == target
+        ) {
+            return 0;
+        }
 
         permission = role.globalFunctions[selector];
     }

@@ -361,7 +361,7 @@ describe("Authorization", () => {
         );
       });
 
-      it("resolves to global function entry on any target", async () => {
+      it("resolves to global function entry on unprotected targets", async () => {
         const {
           roles,
           targetA,
@@ -392,6 +392,158 @@ describe("Authorization", () => {
           targetB,
           "Invoked",
           [DO_NOTHING],
+        );
+      });
+
+      it("never applies global fallback to address(0), roles, avatar, or target, tracking setAvatar and setTarget", async () => {
+        const {
+          avatar,
+          avatarAddress,
+          roles,
+          targetA,
+          targetAddressA,
+          roleKey,
+          exec,
+        } = await loadFixture(setup);
+
+        const nextTarget = await viem.deployContract("TestAvatar");
+        await roles.write.setTarget([nextTarget.address]);
+
+        const execSelector = toFunctionSelector(
+          "exec(address,uint256,bytes,uint8)",
+        );
+        const execCall = encodeFunctionData({
+          abi: avatar.abi,
+          functionName: "exec",
+          args: [targetAddressA, 0n, DO_NOTHING, 0],
+        });
+
+        await roles.write.allowFunctionGlobally([roleKey, execSelector, "0x"]);
+
+        for (const protectedAddress of [
+          zeroAddress,
+          roles.address,
+          avatarAddress,
+          nextTarget.address,
+        ]) {
+          await viem.assertions.revertWithCustomErrorWithArgs(
+            exec(protectedAddress, execCall),
+            roles,
+            "TransactionNotAllowed",
+            [protectedAddress, execSelector],
+          );
+        }
+
+        // Moving `target` back to `avatar` unblocks `nextTarget` as an ordinary external contract
+        await roles.write.setTarget([avatarAddress]);
+        await viem.assertions.emitWithArgs(
+          exec(nextTarget.address, execCall),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+
+        // Moving `avatar` to `nextTarget` blocks it again while `target` (`avatarAddress`) stays blocked
+        await roles.write.setAvatar([nextTarget.address]);
+        for (const protectedAddress of [avatarAddress, nextTarget.address]) {
+          await viem.assertions.revertWithCustomErrorWithArgs(
+            exec(protectedAddress, execCall),
+            roles,
+            "TransactionNotAllowed",
+            [protectedAddress, execSelector],
+          );
+        }
+      });
+
+      it("still honors explicit per-function and target-wide grants on roles, avatar, and target", async () => {
+        const {
+          avatar,
+          avatarAddress,
+          roles,
+          member,
+          targetA,
+          targetAddressA,
+          roleKey,
+          exec,
+        } = await loadFixture(setup);
+
+        const nextTarget = await viem.deployContract("TestAvatar");
+        await roles.write.setTarget([nextTarget.address]);
+
+        const execSelector = toFunctionSelector(
+          "exec(address,uint256,bytes,uint8)",
+        );
+        const execCall = encodeFunctionData({
+          abi: avatar.abi,
+          functionName: "exec",
+          args: [targetAddressA, 0n, DO_NOTHING, 0],
+        });
+        const versionSelector = toFunctionSelector("VERSION()");
+
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
+        await roles.write.allowFunctionGlobally([roleKey, execSelector, "0x"]);
+        await roles.write.allowFunctionGlobally([
+          roleKey,
+          versionSelector,
+          "0x",
+        ]);
+
+        await roles.write.allowFunction([
+          roleKey,
+          avatarAddress,
+          execSelector,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+        await roles.write.allowTarget([
+          roleKey,
+          nextTarget.address,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+        await roles.write.allowFunction([
+          roleKey,
+          roles.address,
+          versionSelector,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+
+        // Explicit grants succeed on all three protected contracts
+        await viem.assertions.emitWithArgs(
+          exec(avatarAddress, execCall),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+        await viem.assertions.emitWithArgs(
+          exec(nextTarget.address, execCall),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+        await roles.write.execTransactionWithRole(
+          [roles.address, 0n, versionSelector, 0, roleKey],
+          { account: member.account },
+        );
+
+        // Unconfigured selectors on `avatar` and `roles` still do not fall through to global
+        for (const protectedAddress of [avatarAddress, roles.address]) {
+          await viem.assertions.revertWithCustomErrorWithArgs(
+            exec(protectedAddress, DO_NOTHING),
+            roles,
+            "TransactionNotAllowed",
+            [protectedAddress, DO_NOTHING],
+          );
+        }
+
+        // Clearing `nextTarget`'s target-wide grant does not expose global fallback
+        await roles.write.clearTarget([roleKey, nextTarget.address]);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(nextTarget.address, execCall),
+          roles,
+          "TransactionNotAllowed",
+          [nextTarget.address, execSelector],
         );
       });
     });
@@ -1833,8 +1985,9 @@ describe("Authorization", () => {
       );
     });
 
-    it("refuses a bundle entry to the zero address, even where a global function entry covers it", async () => {
+    it("refuses bundle entries to zeroAddress, roles, avatar, and target under a global function entry", async () => {
       const {
+        avatarAddress,
         roles,
         targetA,
         targetAddressA,
@@ -1844,14 +1997,20 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      // A global function entry authorizes the selector on any destination,
-      // the zero address included.
+      const nextTarget = await viem.deployContract("TestAvatar");
+      await roles.write.setTarget([nextTarget.address]);
+
       await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
       const doNothing = encodeFunctionData({ abi, functionName: "doNothing" });
-      await exec(zeroAddress, doNothing);
 
-      // In a bundle, MultiSend implementations disagree on where a zero
-      // destination executes, so the entry is refused.
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(zeroAddress, doNothing),
+        roles,
+        "TransactionNotAllowed",
+        [zeroAddress, DO_NOTHING],
+      );
+
+      // In a bundle, MultiSendUnwrapper rejects zeroAddress upfront
       const entry = (to: Address) => ({
         to,
         value: 0n,
@@ -1867,6 +2026,24 @@ describe("Authorization", () => {
         roles,
         "MalformedMultiEntrypoint",
       );
+
+      // Bundle entries to `roles`, `avatar`, and `target` reach per-entry authorization and fail global fallback
+      for (const protectedAddress of [
+        roles.address,
+        avatarAddress,
+        nextTarget.address,
+      ]) {
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(
+            multisendAddress,
+            encodeBatch([entry(targetAddressA), entry(protectedAddress)]),
+            { operation: 1 },
+          ),
+          roles,
+          "TransactionNotAllowed",
+          [protectedAddress, DO_NOTHING],
+        );
+      }
 
       // Both calls execute when the second destination is also valid.
       const hash = await exec(

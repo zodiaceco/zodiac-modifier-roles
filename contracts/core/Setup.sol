@@ -287,9 +287,8 @@ abstract contract Setup is RolesStorage {
                      GLOBAL FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets the fallback for a selector on any target without a
-    ///        matching allow or deny. ExecutionOptions.None forbids both
-    ///        sending ETH and delegatecall.
+    /// @dev   Sets the global fallback for this selector.
+    ///        No ETH or delegatecall are ever allowed
     /// @param roleKey Role to configure.
     /// @param selector Function selector.
     /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
