@@ -9,17 +9,15 @@ pragma solidity >=0.8.28 <0.9.0;
  *
  * @dev    Permission layout:
  *
- *            1      93        2            160
- *         ┌──────┬────────┬─────────┬──────────────────┐
- *         │ deny │ unused │ options │ conditionPointer │
- *         └──────┴────────┴─────────┴──────────────────┘
+ *            94        2            160
+ *         ┌────────┬─────────┬──────────────────┐
+ *         │ unused │ options │ conditionPointer │
+ *         └────────┴─────────┴──────────────────┘
  *
- *         Clearing stores zero so lookup continues to the next layer.
- *         A deny stores `PERMISSION_DENIED`: non-zero, so lookup stops, with
- *         a zero pointer, so authorization fails.
- *         A grant stores an `ExecutionOptions` bitmask and a non-zero SSTORE2
- *         pointer even for an empty condition.
- *         Global entries only support allow and clear.
+ *         Every permission stores an `ExecutionOptions` bitmask and a non-zero
+ *         SSTORE2 pointer.
+ *
+ *         Zero means the entry is unset and lookup continues.
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member functions Per-selector permissions by target address.
@@ -32,8 +30,6 @@ struct Role {
     mapping(address => uint256) targets;
     mapping(bytes4 => uint256) globalFunctions;
 }
-
-uint256 constant PERMISSION_DENIED = 1 << 255;
 
 /**
  * @notice Validity window and remaining uses for a module's role membership.

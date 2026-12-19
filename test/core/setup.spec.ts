@@ -835,29 +835,6 @@ describe("Setup", () => {
     });
   });
 
-  describe("denyTarget", () => {
-    it("emits DenyTarget even without a prior grant", async () => {
-      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
-
-      await viem.assertions.emitWithArgs(
-        roles.write.denyTarget([ROLE_KEY, testContractAddress]),
-        roles,
-        "DenyTarget",
-        [ROLE_KEY, testContractAddress],
-      );
-    });
-
-    it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
-      const { roles, ROLE_KEY } = await loadFixture(setup);
-
-      await viem.assertions.revertWithCustomError(
-        roles.write.denyTarget([ROLE_KEY, zeroAddress]),
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-    });
-  });
-
   // ═══════════════════════════════════════════════════════════════════════════
   // FUNCTION PERMISSIONS
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1323,31 +1300,6 @@ describe("Setup", () => {
 
       await viem.assertions.revertWithCustomError(
         roles.write.clearFunction([ROLE_KEY, zeroAddress, selector]),
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-    });
-  });
-
-  describe("denyFunction", () => {
-    it("emits DenyFunction even without a prior grant", async () => {
-      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
-      const selector = toFunctionSelector("doNothing()");
-
-      await viem.assertions.emitWithArgs(
-        roles.write.denyFunction([ROLE_KEY, testContractAddress, selector]),
-        roles,
-        "DenyFunction",
-        [ROLE_KEY, testContractAddress, selector],
-      );
-    });
-
-    it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
-      const { roles, ROLE_KEY } = await loadFixture(setup);
-      const selector = toFunctionSelector("doNothing()");
-
-      await viem.assertions.revertWithCustomError(
-        roles.write.denyFunction([ROLE_KEY, zeroAddress, selector]),
         roles,
         "ZeroAddressNotAllowed",
       );

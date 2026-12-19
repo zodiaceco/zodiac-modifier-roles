@@ -14,14 +14,13 @@ import "./RolesStorage.sol";
  *
  * @dev   Runs in three steps:
  *
- *          1. Permission resolution — resolve one permission for the call
- *                                     (most specific first: per-function,
- *                                      target-wide, or global)
+ *          1. Permission resolution — check per-function, then target-wide,
+ *                                     then global entries
  *          2. Execution options     — check ETH sending and delegatecall
  *          3. Condition evaluation  — check the call against its condition
  *
  *        Steps 2 and 3 check only the single permission selected in step 1;
- *        rejection reverts without trying a less specific permission.
+ *        rejection reverts without trying any fallback.
  */
 abstract contract Authorization is RolesStorage {
     function _authorize(
@@ -82,8 +81,7 @@ abstract contract Authorization is RolesStorage {
             transaction.to,
             data
         );
-        // Both an unset permission and an explicit deny have a zero pointer.
-        if (uint160(permission) == 0) {
+        if (permission == 0) {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
 
@@ -132,14 +130,13 @@ abstract contract Authorization is RolesStorage {
     }
 
     /**
-     * @dev Returns the most specific non-zero permission for a call:
+     * @dev Returns the first configured permission in this order:
      *
      *        1. Per-function  `role.functions[to][selector]`
      *        2. Per-target    `role.targets[to]`
      *        3. Global        `role.globalFunctions[selector]`
      *
      *      Empty calldata has no selector and checks only (2).
-     *      A deny is non-zero and stops lookup just like a grant.
      *      Returns zero if no permission applies.
      */
     function _resolvePermission(
@@ -158,7 +155,7 @@ abstract contract Authorization is RolesStorage {
         permission = role.targets[to];
         if (permission != 0) return permission;
 
-        // Global permissions never apply to protected addresses.
+        // Global functions never apply to protected addresses.
         if (
             to == address(0) ||
             to == address(this) ||

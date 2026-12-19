@@ -52,7 +52,7 @@ const ONE_PARAM = toFunctionSelector("oneParamStatic(uint256)");
  *
  * Structured to mirror the contract's evaluation pipeline:
  * 1. Calldata length & selector boundaries (`FunctionSignatureTooShort`, empty calldata)
- * 2. Permission precedence, global fallback and explicit denies
+ * 2. Permission precedence and fallback after clearing entries
  * 3. ExecutionOptions enforcement (`None`, `Send`, `DelegateCall`, `Both`, global)
  * 4. Condition evaluation & cross-stage check ordering
  * 5. Transaction unwrapping (`_authorize` adapter dispatch, per-entry enforcement,
@@ -893,149 +893,8 @@ describe("Authorization", () => {
       });
     });
 
-    describe("explicit denies", () => {
-      it("blocks target and global fallback for one function until cleared", async () => {
-        const {
-          roles,
-          targetA,
-          targetAddressA,
-          targetB,
-          targetAddressB,
-          roleKey,
-          exec,
-        } = await loadFixture(setup);
-        const entry = [roleKey, targetAddressA, DO_NOTHING] as const;
-        const expectDenied = () =>
-          viem.assertions.revertWithCustomErrorWithArgs(
-            exec(targetAddressA, DO_NOTHING),
-            roles,
-            "TransactionNotAllowed",
-            [targetAddressA, DO_NOTHING],
-          );
-
-        await roles.write.denyFunction(entry);
-        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
-        await expectDenied();
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressB, DO_NOTHING),
-          targetB,
-          "Invoked",
-          [DO_NOTHING],
-        );
-
-        await roles.write.allowTarget([
-          roleKey,
-          targetAddressA,
-          "0x",
-          ExecutionOptions.Both,
-        ]);
-        await expectDenied();
-        await viem.assertions.emitWithArgs(
-          exec(
-            targetAddressA,
-            encodeFunctionData({
-              abi,
-              functionName: "oneParamStatic",
-              args: [1n],
-            }),
-          ),
-          targetA,
-          "Invoked",
-          [ONE_PARAM],
-        );
-
-        await roles.write.clearFunction(entry);
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressA, DO_NOTHING),
-          targetA,
-          "Invoked",
-          [DO_NOTHING],
-        );
-      });
-
-      it("denies empty calldata and global fallback but preserves per-function grants", async () => {
-        const { roles, targetA, targetAddressA, roleKey, exec } =
-          await loadFixture(setup);
-        const target = [roleKey, targetAddressA] as const;
-        const entry = [...target, DO_NOTHING] as const;
-        const expectAllowed = () =>
-          viem.assertions.emitWithArgs(
-            exec(targetAddressA, DO_NOTHING),
-            targetA,
-            "Invoked",
-            [DO_NOTHING],
-          );
-
-        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
-        await roles.write.allowTarget([...target, "0x", ExecutionOptions.None]);
-        await roles.write.allowFunction([
-          ...entry,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await roles.write.denyTarget(target);
-        await expectAllowed();
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          exec(targetAddressA),
-          roles,
-          "TransactionNotAllowed",
-          [targetAddressA, "0x00000000"],
-        );
-
-        await roles.write.clearFunction(entry);
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          exec(targetAddressA, DO_NOTHING),
-          roles,
-          "TransactionNotAllowed",
-          [targetAddressA, DO_NOTHING],
-        );
-        await roles.write.clearTarget(target);
-        await expectAllowed();
-      });
-
-      it("allows replacing a deny at either scope and checks denies before execution options", async () => {
-        const { roles, targetA, targetAddressA, roleKey, exec } =
-          await loadFixture(setup);
-        const target = [roleKey, targetAddressA] as const;
-        const entry = [...target, DO_NOTHING] as const;
-
-        await roles.write.denyTarget(target);
-        await roles.write.allowTarget([...target, "0x", ExecutionOptions.None]);
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressA),
-          targetA,
-          "Invoked",
-          ["0x00000000"],
-        );
-
-        await roles.write.allowFunction([
-          ...entry,
-          "0x",
-          ExecutionOptions.Both,
-        ]);
-        await roles.write.denyFunction(entry);
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          exec(targetAddressA, DO_NOTHING, { operation: 1 }),
-          roles,
-          "TransactionNotAllowed",
-          [targetAddressA, DO_NOTHING],
-        );
-        await roles.write.allowFunction([
-          ...entry,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressA, DO_NOTHING),
-          targetA,
-          "Invoked",
-          [DO_NOTHING],
-        );
-      });
-    });
-
     describe("precedence and independence", () => {
-      it("resolves most specific first and restores fallback one layer at a time", async () => {
+      it("resolves function, target, then global as each entry is cleared", async () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
         const call = (value: bigint) =>
@@ -2238,9 +2097,10 @@ describe("Authorization", () => {
       );
     });
 
-    it("blocks a denied inner function even when its target is allowed", async () => {
+    it("uses the target default for an inner call only after clearing its function entry", async () => {
       const {
         roles,
+        targetA,
         targetAddressA,
         roleKey,
         exec,
@@ -2253,16 +2113,34 @@ describe("Authorization", () => {
         "0x",
         ExecutionOptions.None,
       ]);
-      await roles.write.denyFunction([roleKey, targetAddressA, DO_NOTHING]);
+      const entry = [roleKey, targetAddressA, ONE_PARAM] as const;
+      await roles.write.allowFunction([
+        ...entry,
+        await eqFirstParam(42),
+        ExecutionOptions.None,
+      ]);
 
-      const data = encodeBatch([
-        { to: targetAddressA, value: 0n, operation: 0, data: DO_NOTHING },
+      const data = encodeFunctionData({
+        abi,
+        functionName: "oneParamStatic",
+        args: [99n],
+      });
+      const batch = encodeBatch([
+        { to: targetAddressA, value: 0n, operation: 0, data },
       ]);
       await viem.assertions.revertWithCustomErrorWithArgs(
-        exec(multisendAddress, data, { operation: 1 }),
+        exec(multisendAddress, batch, { operation: 1 }),
         roles,
-        "TransactionNotAllowed",
-        [targetAddressA, DO_NOTHING],
+        "ConditionViolation",
+        [Status.NotEqual],
+      );
+
+      await roles.write.clearFunction(entry);
+      await viem.assertions.emitWithArgs(
+        exec(multisendAddress, batch, { operation: 1 }),
+        targetA,
+        "Invoked",
+        [ONE_PARAM],
       );
     });
 

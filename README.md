@@ -38,6 +38,28 @@ The contracts have been developed with [Solidity 0.8.39](https://github.com/ethe
 - Assign the role to an address with `assignRoles()`
 - Address can now trigger the safe to call those targets, functions, and parameters via `execTransactionWithRole()`
 
+### Permission resolution
+
+For each call, Roles uses the first configured entry in this order.
+
+| Priority | Scope                       | Set or replace          | Remove                  |
+| -------- | --------------------------- | ----------------------- | ----------------------- |
+| 1        | Selector on a target        | `allowFunction`         | `clearFunction`         |
+| 2        | Default for a target        | `allowTarget`           | `clearTarget`           |
+| 3        | Global fallback by selector | `allowFunctionGlobally` | `clearFunctionGlobally` |
+
+Only the selected entry's execution options and condition apply. The call
+reverts if either check fails or if no entry applies. Empty calldata uses
+only the target default.
+
+**Clearing an entry can widen access.** `clearFunction` removes a function's
+restriction, falling back to any target or global permission; `clearTarget`
+leaves function entries intact and exposes other selectors to global
+permissions.
+
+Global permissions never allow ETH or delegatecall, and exclude the zero
+address, the Roles Modifier, its avatar, and its execution target.
+
 ### Deployments
 
 Roles v3 is not yet deployed for production. The first release targets Ethereum, Optimism, Gnosis, Arbitrum, Base and Sepolia; Zodiac deploys it to further chains.

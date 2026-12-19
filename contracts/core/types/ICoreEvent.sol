@@ -74,9 +74,6 @@ interface ICoreEvent {
         bytes4 selector
     );
 
-    /// Emitted when a function is denied on a specific target for a role.
-    event DenyFunction(bytes32 roleKey, address targetAddress, bytes4 selector);
-
     /*//////////////////////////////////////////////////////////////
                        TARGET PERMISSION EVENTS
     //////////////////////////////////////////////////////////////*/
@@ -91,9 +88,6 @@ interface ICoreEvent {
 
     /// Emitted when the target default is cleared for a role.
     event ClearTarget(bytes32 roleKey, address targetAddress);
-
-    /// Emitted when the target default is set to deny for a role.
-    event DenyTarget(bytes32 roleKey, address targetAddress);
 
     /*//////////////////////////////////////////////////////////////
                   GLOBAL FUNCTION PERMISSION EVENTS

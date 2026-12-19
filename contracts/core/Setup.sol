@@ -20,16 +20,14 @@ import {SSTORE2} from "./libraries/SSTORE2.sol";
  *        ├────────────────────────┼───────────────────────────────────┤
  *        │ allowFunction          │ set    functions[to][selector]    │
  *        │ clearFunction          │ delete functions[to][selector]    │
- *        │ denyFunction           │ deny   functions[to][selector]    │
  *        │ allowTarget            │ set    targets[to]                │
  *        │ clearTarget            │ delete targets[to]                │
- *        │ denyTarget             │ deny   targets[to]                │
  *        │ allowFunctionGlobally  │ set    globalFunctions[selector]  │
  *        │ clearFunctionGlobally  │ delete globalFunctions[selector]  │
  *        └────────────────────────┴───────────────────────────────────┘
  *
- *        Permissions are resolved from top to bottom. The first
- *        explicit allow or deny wins.
+ *        Each setter changes only its own entry. Lookup stops at the first
+ *        configured entry in the order above, even if its checks fail.
  *        Clearing an entry can widen access by exposing a less restrictive
  *        fallback.
  */
@@ -188,8 +186,8 @@ abstract contract Setup is RolesStorage {
         );
     }
 
-    /// @dev   Removes a target's per-function entry; target-wide or global may
-    ///        now apply.
+    /// @dev   Removes the per-function entry. The target or global function
+    ///        permission may now apply.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target of the call.
     /// @param selector Function selector.
@@ -203,23 +201,6 @@ abstract contract Setup is RolesStorage {
         delete roles[roleKey].functions[targetAddress][selector];
 
         emit ClearFunction(roleKey, targetAddress, selector);
-    }
-
-    /// @dev   Denies this selector on the target, preventing target-wide
-    ///        and global permissions from applying.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target of the call.
-    /// @param selector Function selector.
-    function denyFunction(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes4 selector
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-
-        roles[roleKey].functions[targetAddress][selector] = PERMISSION_DENIED;
-
-        emit DenyFunction(roleKey, targetAddress, selector);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -249,9 +230,9 @@ abstract contract Setup is RolesStorage {
         emit AllowTarget(roleKey, targetAddress, condition, options);
     }
 
-    /// @dev   Removes the target-wide entry. Global function permissions
-    ///        may now apply to selectors without their own entry.
-    ///        Empty calldata is denied.
+    /// @dev   Removes the target default and leaves per-function entries intact.
+    ///        Other selectors may now use global permissions. Calls with
+    ///        empty calldata revert.
     /// @param roleKey Role to configure.
     /// @param targetAddress Target to clear.
     function clearTarget(
@@ -263,24 +244,6 @@ abstract contract Setup is RolesStorage {
         delete roles[roleKey].targets[targetAddress];
 
         emit ClearTarget(roleKey, targetAddress);
-    }
-
-    /// @dev   Sets the target default to deny: blocks empty calldata and
-    ///        every selector without its own entry, so global function
-    ///        permissions no longer apply. Per-function grants on this
-    ///        target stay in force; clear or deny each one to cut the
-    ///        target off entirely.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to deny by default.
-    function denyTarget(
-        bytes32 roleKey,
-        address targetAddress
-    ) external onlyOwner {
-        _requireNonZeroAddress(targetAddress);
-
-        roles[roleKey].targets[targetAddress] = PERMISSION_DENIED;
-
-        emit DenyTarget(roleKey, targetAddress);
     }
 
     /*//////////////////////////////////////////////////////////////
