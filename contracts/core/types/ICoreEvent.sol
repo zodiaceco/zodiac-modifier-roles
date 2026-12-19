@@ -48,21 +48,15 @@ interface ICoreEvent {
     /// Emitted when the default role is set for a module
     event SetDefaultRole(bytes32 defaultRoleKey, address module);
 
+    /// Emitted when a transaction unwrap adapter is set
+    event SetUnwrapAdapter(address to, bytes4 selector, address adapter);
+
+    /// Emitted when the condition evaluator is set
+    event SetEvaluator(address evaluator);
+
     /*//////////////////////////////////////////////////////////////
-                           PERMISSION EVENTS
+                      FUNCTION PERMISSION EVENTS
     //////////////////////////////////////////////////////////////*/
-
-    /// Emitted when a target address is allowed for a role
-    event AllowTarget(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes condition,
-        ExecutionOptions options
-    );
-
-    /// Emitted when all target-wide and per-function permissions on a target
-    /// are revoked for a role
-    event RevokeTarget(bytes32 roleKey, address targetAddress);
 
     /// Emitted when a function is allowed for a role
     event AllowFunction(
@@ -73,22 +67,51 @@ interface ICoreEvent {
         ExecutionOptions options
     );
 
-    /// Emitted when a function is allowed globally (applies to all targets)
+    /// Emitted when a per-function entry is cleared for a role.
+    event ClearFunction(
+        bytes32 roleKey,
+        address targetAddress,
+        bytes4 selector
+    );
+
+    /// Emitted when a function is denied on a specific target for a role.
+    event DenyFunction(bytes32 roleKey, address targetAddress, bytes4 selector);
+
+    /*//////////////////////////////////////////////////////////////
+                       TARGET PERMISSION EVENTS
+    //////////////////////////////////////////////////////////////*/
+
+    /// Emitted when a target address is allowed for a role
+    event AllowTarget(
+        bytes32 roleKey,
+        address targetAddress,
+        bytes condition,
+        ExecutionOptions options
+    );
+
+    /// Emitted when the target default is cleared for a role.
+    event ClearTarget(bytes32 roleKey, address targetAddress);
+
+    /// Emitted when the target default is set to deny for a role.
+    event DenyTarget(bytes32 roleKey, address targetAddress);
+
+    /*//////////////////////////////////////////////////////////////
+                  GLOBAL FUNCTION PERMISSION EVENTS
+    //////////////////////////////////////////////////////////////*/
+
+    /// Emitted when a selector's global fallback is set for a role.
     event AllowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
         bytes condition
     );
 
-    /// Emitted when a function is revoked from a role
-    event RevokeFunction(
-        bytes32 roleKey,
-        address targetAddress,
-        bytes4 selector
-    );
+    /// Emitted when a selector's global fallback is cleared for a role.
+    event ClearFunctionGlobally(bytes32 roleKey, bytes4 selector);
 
-    /// Emitted when a globally allowed function is revoked
-    event RevokeFunctionGlobally(bytes32 roleKey, bytes4 selector);
+    /*//////////////////////////////////////////////////////////////
+                           ALLOWANCE EVENTS
+    //////////////////////////////////////////////////////////////*/
 
     /// Emitted when an allowance is configured
     event SetAllowance(
@@ -99,16 +122,6 @@ interface ICoreEvent {
         uint64 period,
         uint64 timestamp
     );
-
-    /// Emitted when a transaction unwrap adapter is set
-    event SetUnwrapAdapter(address to, bytes4 selector, address adapter);
-
-    /// Emitted when the condition evaluator is set
-    event SetEvaluator(address evaluator);
-
-    /*//////////////////////////////////////////////////////////////
-                           ALLOWANCE EVENTS
-    //////////////////////////////////////////////////////////////*/
 
     /// Emitted when an allowance is consumed during execution
     event ConsumeAllowance(

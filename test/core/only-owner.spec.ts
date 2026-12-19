@@ -165,27 +165,30 @@ describe("onlyOwner", () => {
       });
     });
 
-    describe("revokeTarget", () => {
-      it("succeeds when called by owner", async () => {
-        const { roles, owner, ROLE_KEY, TARGET } = await loadFixture(setup);
+    for (const method of ["clearTarget", "denyTarget"] as const) {
+      describe(method, () => {
+        it("succeeds when called by owner", async () => {
+          const { roles, owner, ROLE_KEY, TARGET } = await loadFixture(setup);
 
-        await roles.write.revokeTarget([ROLE_KEY, TARGET], {
-          account: owner.account,
+          await roles.write[method]([ROLE_KEY, TARGET], {
+            account: owner.account,
+          });
+        });
+
+        it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
+          const { roles, nonOwner, ROLE_KEY, TARGET } =
+            await loadFixture(setup);
+
+          await viem.assertions.revertWithCustomError(
+            roles.write[method]([ROLE_KEY, TARGET], {
+              account: nonOwner.account,
+            }),
+            roles,
+            "OwnableUnauthorizedAccount",
+          );
         });
       });
-
-      it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
-        const { roles, nonOwner, ROLE_KEY, TARGET } = await loadFixture(setup);
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.revokeTarget([ROLE_KEY, TARGET], {
-            account: nonOwner.account,
-          }),
-          roles,
-          "OwnableUnauthorizedAccount",
-        );
-      });
-    });
+    }
   });
 
   describe("Function permission functions", () => {
@@ -215,28 +218,44 @@ describe("onlyOwner", () => {
       });
     });
 
-    describe("revokeFunction", () => {
-      it("succeeds when called by owner", async () => {
-        const { roles, owner, ROLE_KEY, TARGET, SELECTOR } =
-          await loadFixture(setup);
+    for (const method of ["clearFunction", "denyFunction"] as const) {
+      describe(method, () => {
+        it("succeeds when called by owner", async () => {
+          const { roles, owner, ROLE_KEY, TARGET, SELECTOR } =
+            await loadFixture(setup);
 
-        await roles.write.revokeFunction([ROLE_KEY, TARGET, SELECTOR], {
-          account: owner.account,
+          await roles.write[method]([ROLE_KEY, TARGET, SELECTOR], {
+            account: owner.account,
+          });
+        });
+
+        it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
+          const { roles, nonOwner, ROLE_KEY, TARGET, SELECTOR } =
+            await loadFixture(setup);
+
+          await viem.assertions.revertWithCustomError(
+            roles.write[method]([ROLE_KEY, TARGET, SELECTOR], {
+              account: nonOwner.account,
+            }),
+            roles,
+            "OwnableUnauthorizedAccount",
+          );
         });
       });
+    }
+  });
 
-      it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
-        const { roles, nonOwner, ROLE_KEY, TARGET, SELECTOR } =
-          await loadFixture(setup);
+  describe("clearFunctionGlobally", () => {
+    it("reverts 'OwnableUnauthorizedAccount' when called by non-owner", async () => {
+      const { roles, nonOwner, ROLE_KEY, SELECTOR } = await loadFixture(setup);
 
-        await viem.assertions.revertWithCustomError(
-          roles.write.revokeFunction([ROLE_KEY, TARGET, SELECTOR], {
-            account: nonOwner.account,
-          }),
-          roles,
-          "OwnableUnauthorizedAccount",
-        );
-      });
+      await viem.assertions.revertWithCustomError(
+        roles.write.clearFunctionGlobally([ROLE_KEY, SELECTOR], {
+          account: nonOwner.account,
+        }),
+        roles,
+        "OwnableUnauthorizedAccount",
+      );
     });
   });
 

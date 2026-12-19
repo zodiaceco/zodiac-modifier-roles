@@ -728,7 +728,7 @@ describe("Setup", () => {
     });
   });
 
-  describe("revokeTarget", () => {
+  describe("clearTarget", () => {
     it("removes the target-wide permission", async () => {
       const { roles, member, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
@@ -748,13 +748,13 @@ describe("Setup", () => {
         ExecutionOptions.None,
       ]);
 
-      // Verify target is allowed before revoking
+      // Verify target is allowed before clearing
       await roles.write.execTransactionFromModule(
         [testContractAddress, 0n, "0x", 0],
         { account: member.account },
       );
 
-      await roles.write.revokeTarget([ROLE_KEY, testContractAddress]);
+      await roles.write.clearTarget([ROLE_KEY, testContractAddress]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -766,7 +766,7 @@ describe("Setup", () => {
       );
     });
 
-    it("emits RevokeTarget event", async () => {
+    it("emits ClearTarget event", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
       await roles.write.allowTarget([
@@ -777,14 +777,14 @@ describe("Setup", () => {
       ]);
 
       await viem.assertions.emitWithArgs(
-        roles.write.revokeTarget([ROLE_KEY, testContractAddress]),
+        roles.write.clearTarget([ROLE_KEY, testContractAddress]),
         roles,
-        "RevokeTarget",
+        "ClearTarget",
         [ROLE_KEY, testContractAddress],
       );
     });
 
-    it("invalidates function permissions even without a target-wide permission", async () => {
+    it("does not affect function permissions", async () => {
       const { roles, member, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
 
@@ -810,29 +810,48 @@ describe("Setup", () => {
         { account: member.account },
       );
 
-      await roles.write.revokeTarget([ROLE_KEY, testContractAddress]);
+      await roles.write.clearTarget([ROLE_KEY, testContractAddress]);
 
-      await viem.assertions.revertWithCustomError(
-        roles.write.execTransactionFromModule(
-          [testContractAddress, 0n, selector, 0],
-          { account: member.account },
-        ),
-        roles,
-        "TransactionNotAllowed",
+      await roles.write.execTransactionFromModule(
+        [testContractAddress, 0n, selector, 0],
+        { account: member.account },
       );
     });
 
     it("succeeds even if target was not allowed", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
-      await roles.write.revokeTarget([ROLE_KEY, testContractAddress]);
+      await roles.write.clearTarget([ROLE_KEY, testContractAddress]);
     });
 
     it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
 
       await viem.assertions.revertWithCustomError(
-        roles.write.revokeTarget([ROLE_KEY, zeroAddress]),
+        roles.write.clearTarget([ROLE_KEY, zeroAddress]),
+        roles,
+        "ZeroAddressNotAllowed",
+      );
+    });
+  });
+
+  describe("denyTarget", () => {
+    it("emits DenyTarget even without a prior grant", async () => {
+      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+
+      await viem.assertions.emitWithArgs(
+        roles.write.denyTarget([ROLE_KEY, testContractAddress]),
+        roles,
+        "DenyTarget",
+        [ROLE_KEY, testContractAddress],
+      );
+    });
+
+    it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
+      const { roles, ROLE_KEY } = await loadFixture(setup);
+
+      await viem.assertions.revertWithCustomError(
+        roles.write.denyTarget([ROLE_KEY, zeroAddress]),
         roles,
         "ZeroAddressNotAllowed",
       );
@@ -844,26 +863,62 @@ describe("Setup", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("allowFunction", () => {
-    it("rejects function grants while a target-wide permission is active", async () => {
-      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+    it("allows function grants while a target-wide permission is active", async () => {
+      const { roles, member, ROLE_KEY, testContractAddress } =
+        await loadFixture(setup);
+      const selector = toFunctionSelector("oneParamStatic(uint256)");
 
+      await roles.write.grantRole([
+        ROLE_KEY,
+        member.account.address,
+        0n,
+        0n,
+        0n,
+      ]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
-        "0x",
+        await firstParamEq(42n),
         ExecutionOptions.None,
       ]);
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.allowFunction([
-          ROLE_KEY,
+      await roles.write.allowFunction([
+        ROLE_KEY,
+        testContractAddress,
+        selector,
+        await firstParamEq(99n),
+        ExecutionOptions.None,
+      ]);
+
+      await roles.write.execTransactionFromModule(
+        [
           testContractAddress,
-          toFunctionSelector("doNothing()"),
-          "0x",
-          ExecutionOptions.None,
-        ]),
+          0n,
+          encodeFunctionData({
+            abi,
+            functionName: "oneParamStatic",
+            args: [99n],
+          }),
+          0,
+        ],
+        { account: member.account },
+      );
+      await viem.assertions.revertWithCustomError(
+        roles.write.execTransactionFromModule(
+          [
+            testContractAddress,
+            0n,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [42n],
+            }),
+            0,
+          ],
+          { account: member.account },
+        ),
         roles,
-        "TargetAlreadyAllowed",
-        [testContractAddress],
+        "ConditionViolation",
       );
     });
 
@@ -1073,25 +1128,49 @@ describe("Setup", () => {
     });
   });
 
-  describe("revokeFunction", () => {
-    it("rejects function revocations while a target-wide permission is active", async () => {
-      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+  describe("clearFunction", () => {
+    it("clears a function while a target-wide permission is active", async () => {
+      const { roles, member, ROLE_KEY, testContractAddress } =
+        await loadFixture(setup);
+      const selector = toFunctionSelector("doNothing()");
 
+      await roles.write.grantRole([
+        ROLE_KEY,
+        member.account.address,
+        0n,
+        0n,
+        0n,
+      ]);
+      await roles.write.setDefaultRole([ROLE_KEY, member.account.address]);
       await roles.write.allowTarget([
         ROLE_KEY,
         testContractAddress,
         "0x",
         ExecutionOptions.None,
       ]);
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.revokeFunction([
-          ROLE_KEY,
+      await roles.write.allowFunction([
+        ROLE_KEY,
+        testContractAddress,
+        selector,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+
+      await roles.write.clearFunction([
+        ROLE_KEY,
+        testContractAddress,
+        selector,
+      ]);
+
+      // Target-wide permission still authorizes the call.
+      await roles.write.execTransactionFromModule(
+        [
           testContractAddress,
-          toFunctionSelector("doNothing()"),
-        ]),
-        roles,
-        "TargetAlreadyAllowed",
-        [testContractAddress],
+          0n,
+          encodeFunctionData({ abi, functionName: "doNothing" }),
+          0,
+        ],
+        { account: member.account },
       );
     });
 
@@ -1132,7 +1211,7 @@ describe("Setup", () => {
         [selector],
       );
 
-      await roles.write.revokeFunction([
+      await roles.write.clearFunction([
         ROLE_KEY,
         testContractAddress,
         selector,
@@ -1153,7 +1232,7 @@ describe("Setup", () => {
       );
     });
 
-    it("emits RevokeFunction event", async () => {
+    it("emits ClearFunction event", async () => {
       const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
 
       const selector = toFunctionSelector("doNothing()");
@@ -1167,9 +1246,9 @@ describe("Setup", () => {
       ]);
 
       await viem.assertions.emitWithArgs(
-        roles.write.revokeFunction([ROLE_KEY, testContractAddress, selector]),
+        roles.write.clearFunction([ROLE_KEY, testContractAddress, selector]),
         roles,
-        "RevokeFunction",
+        "ClearFunction",
         [ROLE_KEY, testContractAddress, selector],
       );
     });
@@ -1204,14 +1283,14 @@ describe("Setup", () => {
         ExecutionOptions.None,
       ]);
 
-      // Revoke selector1
-      await roles.write.revokeFunction([
+      // Clear selector1
+      await roles.write.clearFunction([
         ROLE_KEY,
         testContractAddress,
         selector1,
       ]);
 
-      // selector1 should be revoked
+      // selector1 should be cleared
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
           [
@@ -1243,7 +1322,32 @@ describe("Setup", () => {
       const selector = toFunctionSelector("doNothing()");
 
       await viem.assertions.revertWithCustomError(
-        roles.write.revokeFunction([ROLE_KEY, zeroAddress, selector]),
+        roles.write.clearFunction([ROLE_KEY, zeroAddress, selector]),
+        roles,
+        "ZeroAddressNotAllowed",
+      );
+    });
+  });
+
+  describe("denyFunction", () => {
+    it("emits DenyFunction even without a prior grant", async () => {
+      const { roles, ROLE_KEY, testContractAddress } = await loadFixture(setup);
+      const selector = toFunctionSelector("doNothing()");
+
+      await viem.assertions.emitWithArgs(
+        roles.write.denyFunction([ROLE_KEY, testContractAddress, selector]),
+        roles,
+        "DenyFunction",
+        [ROLE_KEY, testContractAddress, selector],
+      );
+    });
+
+    it("reverts with ZeroAddressNotAllowed for address(0)", async () => {
+      const { roles, ROLE_KEY } = await loadFixture(setup);
+      const selector = toFunctionSelector("doNothing()");
+
+      await viem.assertions.revertWithCustomError(
+        roles.write.denyFunction([ROLE_KEY, zeroAddress, selector]),
         roles,
         "ZeroAddressNotAllowed",
       );
@@ -1358,7 +1462,7 @@ describe("Setup", () => {
     });
   });
 
-  describe("revokeFunctionGlobally", () => {
+  describe("clearFunctionGlobally", () => {
     it("deletes global permission for selector", async () => {
       const { roles, member, testContract, ROLE_KEY, testContractAddress } =
         await loadFixture(setup);
@@ -1390,7 +1494,7 @@ describe("Setup", () => {
         [selector],
       );
 
-      await roles.write.revokeFunctionGlobally([ROLE_KEY, selector]);
+      await roles.write.clearFunctionGlobally([ROLE_KEY, selector]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -1407,16 +1511,16 @@ describe("Setup", () => {
       );
     });
 
-    it("emits RevokeFunctionGlobally event", async () => {
+    it("emits ClearFunctionGlobally event", async () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
       const selector = toFunctionSelector("doNothing()");
 
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector, "0x"]);
 
       await viem.assertions.emitWithArgs(
-        roles.write.revokeFunctionGlobally([ROLE_KEY, selector]),
+        roles.write.clearFunctionGlobally([ROLE_KEY, selector]),
         roles,
-        "RevokeFunctionGlobally",
+        "ClearFunctionGlobally",
         [ROLE_KEY, selector],
       );
     });
@@ -1439,7 +1543,7 @@ describe("Setup", () => {
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector1, "0x"]);
       await roles.write.allowFunctionGlobally([ROLE_KEY, selector2, "0x"]);
 
-      await roles.write.revokeFunctionGlobally([ROLE_KEY, selector1]);
+      await roles.write.clearFunctionGlobally([ROLE_KEY, selector1]);
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionFromModule(
@@ -1475,7 +1579,7 @@ describe("Setup", () => {
       const { roles, ROLE_KEY } = await loadFixture(setup);
       const selector = toFunctionSelector("doNothing()");
 
-      await roles.write.revokeFunctionGlobally([ROLE_KEY, selector]);
+      await roles.write.clearFunctionGlobally([ROLE_KEY, selector]);
     });
   });
 

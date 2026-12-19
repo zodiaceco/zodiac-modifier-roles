@@ -52,7 +52,7 @@ const ONE_PARAM = toFunctionSelector("oneParamStatic(uint256)");
  *
  * Structured to mirror the contract's evaluation pipeline:
  * 1. Calldata length & selector boundaries (`FunctionSignatureTooShort`, empty calldata)
- * 2. Permission precedence, global fallback and revocation
+ * 2. Permission precedence, global fallback and explicit denies
  * 3. ExecutionOptions enforcement (`None`, `Send`, `DelegateCall`, `Both`, global)
  * 4. Condition evaluation & cross-stage check ordering
  * 5. Transaction unwrapping (`_authorize` adapter dispatch, per-entry enforcement,
@@ -290,6 +290,48 @@ describe("Authorization", () => {
         [targetAddressA, "0x00000000"],
       );
     });
+
+    it("uses target-wide permission for empty calldata even when local selector 0x00000000 is set", async () => {
+      const { roles, targetA, targetAddressA, roleKey, exec, fundAvatar } =
+        await loadFixture(setup);
+
+      await roles.write.allowFunction([
+        roleKey,
+        targetAddressA,
+        "0x00000000",
+        "0x",
+        ExecutionOptions.Send,
+      ]);
+      await roles.write.allowTarget([
+        roleKey,
+        targetAddressA,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+      await fundAvatar();
+
+      // Empty calldata uses target-wide permission (None), not local 0x00000000 (Send)
+      await viem.assertions.emitWithArgs(
+        exec(targetAddressA, "0x"),
+        targetA,
+        "Invoked",
+        ["0x00000000"],
+      );
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(targetAddressA, "0x", { value: parseEther("0.1") }),
+        roles,
+        "SendNotAllowed",
+        [targetAddressA],
+      );
+
+      // Explicit 4-byte 0x00000000 selector still uses the local Send permission
+      await viem.assertions.emitWithArgs(
+        exec(targetAddressA, "0x00000000", { value: parseEther("0.1") }),
+        targetA,
+        "Invoked",
+        ["0x00000000"],
+      );
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -298,7 +340,7 @@ describe("Authorization", () => {
 
   describe("permission resolution", () => {
     describe("global permissions only", () => {
-      it("reverts with TransactionNotAllowed when no global rule exists", async () => {
+      it("reverts with TransactionNotAllowed when no rule exists", async () => {
         const { roles, targetAddressA, exec } = await loadFixture(setup);
 
         await viem.assertions.revertWithCustomErrorWithArgs(
@@ -395,17 +437,14 @@ describe("Authorization", () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
-        // Target-specific: first param must equal 42
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
-        // Global: unconstrained
         await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
-        // 42 passes via target entry
         await viem.assertions.emitWithArgs(
           exec(
             targetAddressA,
@@ -435,9 +474,54 @@ describe("Authorization", () => {
           [Status.NotEqual],
         );
       });
+
+      it("governs unconfigured selectors even when another selector has a function entry", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec } =
+          await loadFixture(setup);
+
+        const otherCall = (value: bigint) =>
+          exec(
+            targetAddressA,
+            encodeFunctionData({
+              abi,
+              functionName: "otherParamStatic",
+              args: [value],
+            }),
+          );
+
+        await roles.write.allowTarget([
+          roleKey,
+          targetAddressA,
+          await eqFirstParam(42),
+          ExecutionOptions.None,
+        ]);
+        await roles.write.allowFunction([
+          roleKey,
+          targetAddressA,
+          ONE_PARAM,
+          await eqFirstParam(99),
+          ExecutionOptions.None,
+        ]);
+        await roles.write.allowFunctionGlobally([
+          roleKey,
+          toFunctionSelector("otherParamStatic(uint256)"),
+          "0x",
+        ]);
+
+        // Unconfigured selector falls back to target-wide (42), not global
+        await viem.assertions.emitWithArgs(otherCall(42n), targetA, "Invoked", [
+          toFunctionSelector("otherParamStatic(uint256)"),
+        ]);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          otherCall(99n),
+          roles,
+          "ConditionViolation",
+          [Status.NotEqual],
+        );
+      });
     });
 
-    describe("target-specific function permission", () => {
+    describe("per-function permission", () => {
       it("allows only permitted selectors and reverts TransactionNotAllowed for others", async () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
@@ -475,11 +559,32 @@ describe("Authorization", () => {
         );
       });
 
-      it("takes precedence over a global function entry for the same selector", async () => {
-        const { roles, targetA, targetAddressA, roleKey, exec } =
+      it("takes precedence over a target-wide permission without merging options or falling through", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec, fundAvatar } =
           await loadFixture(setup);
+        await fundAvatar();
 
-        // Target-specific: param must equal 42
+        const call = (
+          value: bigint,
+          opts: { value?: bigint; operation?: number } = {},
+        ) =>
+          exec(
+            targetAddressA,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [value],
+            }),
+            opts,
+          );
+
+        // Target-wide is unconstrained with Both; per-function is stricter (== 42, None)
+        await roles.write.allowTarget([
+          roleKey,
+          targetAddressA,
+          "0x",
+          ExecutionOptions.Both,
+        ]);
         await roles.write.allowFunction([
           roleKey,
           targetAddressA,
@@ -487,10 +592,45 @@ describe("Authorization", () => {
           await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
-        // Global: unconstrained
+
+        await viem.assertions.emitWithArgs(call(42n), targetA, "Invoked", [
+          ONE_PARAM,
+        ]);
+
+        // Rejections must not fall through to the looser target-wide permission
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          call(99n),
+          roles,
+          "ConditionViolation",
+          [Status.NotEqual],
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          call(42n, { value: 1n }),
+          roles,
+          "SendNotAllowed",
+          [targetAddressA],
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          call(42n, { operation: 1 }),
+          roles,
+          "DelegateCallNotAllowed",
+          [targetAddressA],
+        );
+      });
+
+      it("takes precedence over a global function entry for the same selector", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec } =
+          await loadFixture(setup);
+
+        await roles.write.allowFunction([
+          roleKey,
+          targetAddressA,
+          ONE_PARAM,
+          await eqFirstParam(42),
+          ExecutionOptions.None,
+        ]);
         await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
-        // 42 passes via function rule
         await viem.assertions.emitWithArgs(
           exec(
             targetAddressA,
@@ -549,7 +689,7 @@ describe("Authorization", () => {
         );
       });
 
-      it("keeps selector 0xffffffff independent of the target-wide permission", async () => {
+      it("handles boundary selector 0xffffffff independently of the target-wide permission", async () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
@@ -567,43 +707,184 @@ describe("Authorization", () => {
           await eqFirstParam(42),
           ExecutionOptions.None,
         ]);
-
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressA, payload(42)),
-          targetA,
-          "Invoked",
-          [maxSelector],
-        );
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, payload(100)),
-          roles,
-          "ConditionViolation",
-        );
-
-        // The target-wide permission takes precedence over the local rule.
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           await eqFirstParam(100),
           ExecutionOptions.None,
         ]);
+
         await viem.assertions.emitWithArgs(
-          exec(targetAddressA, payload(100)),
+          exec(targetAddressA, payload(42)),
           targetA,
           "Invoked",
           [maxSelector],
         );
         await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, payload(42)),
+          exec(targetAddressA, payload(100)),
           roles,
           "ConditionViolation",
+        );
+        await viem.assertions.emitWithArgs(
+          exec(
+            targetAddressA,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [100n],
+            }),
+          ),
+          targetA,
+          "Invoked",
+          [ONE_PARAM],
         );
       });
     });
 
-    describe("permission changes", () => {
-      it("rejects allowFunction until revokeTarget and keeps the target condition in force", async () => {
-        const { roles, targetAddressA, roleKey, exec } =
+    describe("explicit denies", () => {
+      it("blocks target and global fallback for one function until cleared", async () => {
+        const {
+          roles,
+          targetA,
+          targetAddressA,
+          targetB,
+          targetAddressB,
+          roleKey,
+          exec,
+        } = await loadFixture(setup);
+        const entry = [roleKey, targetAddressA, DO_NOTHING] as const;
+        const expectDenied = () =>
+          viem.assertions.revertWithCustomErrorWithArgs(
+            exec(targetAddressA, DO_NOTHING),
+            roles,
+            "TransactionNotAllowed",
+            [targetAddressA, DO_NOTHING],
+          );
+
+        await roles.write.denyFunction(entry);
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
+        await expectDenied();
+        await viem.assertions.emitWithArgs(
+          exec(targetAddressB, DO_NOTHING),
+          targetB,
+          "Invoked",
+          [DO_NOTHING],
+        );
+
+        await roles.write.allowTarget([
+          roleKey,
+          targetAddressA,
+          "0x",
+          ExecutionOptions.Both,
+        ]);
+        await expectDenied();
+        await viem.assertions.emitWithArgs(
+          exec(
+            targetAddressA,
+            encodeFunctionData({
+              abi,
+              functionName: "oneParamStatic",
+              args: [1n],
+            }),
+          ),
+          targetA,
+          "Invoked",
+          [ONE_PARAM],
+        );
+
+        await roles.write.clearFunction(entry);
+        await viem.assertions.emitWithArgs(
+          exec(targetAddressA, DO_NOTHING),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+      });
+
+      it("denies empty calldata and global fallback but preserves per-function grants", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec } =
+          await loadFixture(setup);
+        const target = [roleKey, targetAddressA] as const;
+        const entry = [...target, DO_NOTHING] as const;
+        const expectAllowed = () =>
+          viem.assertions.emitWithArgs(
+            exec(targetAddressA, DO_NOTHING),
+            targetA,
+            "Invoked",
+            [DO_NOTHING],
+          );
+
+        await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
+        await roles.write.allowTarget([...target, "0x", ExecutionOptions.None]);
+        await roles.write.allowFunction([
+          ...entry,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+        await roles.write.denyTarget(target);
+        await expectAllowed();
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(targetAddressA),
+          roles,
+          "TransactionNotAllowed",
+          [targetAddressA, "0x00000000"],
+        );
+
+        await roles.write.clearFunction(entry);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(targetAddressA, DO_NOTHING),
+          roles,
+          "TransactionNotAllowed",
+          [targetAddressA, DO_NOTHING],
+        );
+        await roles.write.clearTarget(target);
+        await expectAllowed();
+      });
+
+      it("allows replacing a deny at either scope and checks denies before execution options", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec } =
+          await loadFixture(setup);
+        const target = [roleKey, targetAddressA] as const;
+        const entry = [...target, DO_NOTHING] as const;
+
+        await roles.write.denyTarget(target);
+        await roles.write.allowTarget([...target, "0x", ExecutionOptions.None]);
+        await viem.assertions.emitWithArgs(
+          exec(targetAddressA),
+          targetA,
+          "Invoked",
+          ["0x00000000"],
+        );
+
+        await roles.write.allowFunction([
+          ...entry,
+          "0x",
+          ExecutionOptions.Both,
+        ]);
+        await roles.write.denyFunction(entry);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(targetAddressA, DO_NOTHING, { operation: 1 }),
+          roles,
+          "TransactionNotAllowed",
+          [targetAddressA, DO_NOTHING],
+        );
+        await roles.write.allowFunction([
+          ...entry,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+        await viem.assertions.emitWithArgs(
+          exec(targetAddressA, DO_NOTHING),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+      });
+    });
+
+    describe("precedence and independence", () => {
+      it("resolves most specific first and restores fallback one layer at a time", async () => {
+        const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
         const call = (value: bigint) =>
           exec(
@@ -614,44 +895,88 @@ describe("Authorization", () => {
               args: [value],
             }),
           );
-        const grantFunction = () =>
-          roles.write.allowFunction([
-            roleKey,
-            targetAddressA,
-            ONE_PARAM,
-            "0x",
-            ExecutionOptions.None,
-          ]);
 
+        await roles.write.allowFunctionGlobally([
+          roleKey,
+          ONE_PARAM,
+          await eqFirstParam(3),
+        ]);
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
-          await eqFirstParam(42),
+          await eqFirstParam(2),
           ExecutionOptions.None,
         ]);
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          grantFunction(),
-          roles,
-          "TargetAlreadyAllowed",
-          [targetAddressA],
-        );
-        await call(42n);
+        await roles.write.allowFunction([
+          roleKey,
+          targetAddressA,
+          ONE_PARAM,
+          await eqFirstParam(1),
+          ExecutionOptions.None,
+        ]);
+
+        // Level 1: per-function wins
+        await viem.assertions.emitWithArgs(call(1n), targetA, "Invoked", [
+          ONE_PARAM,
+        ]);
         await viem.assertions.revertWithCustomError(
-          call(99n),
+          call(2n),
+          roles,
+          "ConditionViolation",
+        );
+        await viem.assertions.revertWithCustomError(
+          call(3n),
           roles,
           "ConditionViolation",
         );
 
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-        await grantFunction();
-        await call(99n);
+        // Clear level 1 -> exposes level 2 (target-wide)
+        await roles.write.clearFunction([roleKey, targetAddressA, ONE_PARAM]);
+        await viem.assertions.emitWithArgs(call(2n), targetA, "Invoked", [
+          ONE_PARAM,
+        ]);
+        await viem.assertions.revertWithCustomError(
+          call(1n),
+          roles,
+          "ConditionViolation",
+        );
+        await viem.assertions.revertWithCustomError(
+          call(3n),
+          roles,
+          "ConditionViolation",
+        );
+
+        // Clear level 2 -> exposes level 3 (global)
+        await roles.write.clearTarget([roleKey, targetAddressA]);
+        await viem.assertions.emitWithArgs(call(3n), targetA, "Invoked", [
+          ONE_PARAM,
+        ]);
+        await viem.assertions.revertWithCustomError(
+          call(1n),
+          roles,
+          "ConditionViolation",
+        );
+        await viem.assertions.revertWithCustomError(
+          call(2n),
+          roles,
+          "ConditionViolation",
+        );
+
+        // Clear level 3 -> no permission remains
+        await roles.write.clearFunctionGlobally([roleKey, ONE_PARAM]);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          call(3n),
+          roles,
+          "TransactionNotAllowed",
+          [targetAddressA, ONE_PARAM],
+        );
       });
 
-      it("allowTarget overrides a previous allowFunction grant for the same selector", async () => {
+      it("does not let allowTarget override a previously granted per-function permission", async () => {
         const { roles, targetAddressA, roleKey, exec, fundAvatar } =
           await loadFixture(setup);
-        const send = () => exec(targetAddressA, DO_NOTHING, { value: 1n });
         await fundAvatar();
+
         await roles.write.allowFunction([
           roleKey,
           targetAddressA,
@@ -659,220 +984,35 @@ describe("Authorization", () => {
           "0x",
           ExecutionOptions.Send,
         ]);
-        await send();
-
         await roles.write.allowTarget([
           roleKey,
           targetAddressA,
           "0x",
           ExecutionOptions.None,
         ]);
-        await exec(targetAddressA, DO_NOTHING);
+
+        // Per-function entry keeps Send enabled regardless of grant order
+        await exec(targetAddressA, DO_NOTHING, { value: 1n });
+
+        // Empty calldata uses the target-wide None option
+        await exec(targetAddressA, "0x");
         await viem.assertions.revertWithCustomErrorWithArgs(
-          send(),
+          exec(targetAddressA, "0x", { value: 1n }),
           roles,
           "SendNotAllowed",
           [targetAddressA],
         );
       });
 
-      it("does not restore earlier function permissions when the target-wide permission is revoked", async () => {
-        const { roles, targetA, targetAddressA, roleKey, exec } =
-          await loadFixture(setup);
-
-        const oneParamCall = encodeFunctionData({
-          abi,
-          functionName: "oneParamStatic",
-          args: [42n],
-        });
-
-        await roles.write.allowFunction([
-          roleKey,
-          targetAddressA,
-          DO_NOTHING,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await roles.write.allowTarget([
-          roleKey,
-          targetAddressA,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await exec(targetAddressA, "0x");
-        await viem.assertions.emitWithArgs(
-          exec(targetAddressA, oneParamCall),
-          targetA,
-          "Invoked",
-          [ONE_PARAM],
-        );
-
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, DO_NOTHING),
-          roles,
-          "TransactionNotAllowed",
-        );
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, "0x"),
-          roles,
-          "TransactionNotAllowed",
-        );
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          exec(targetAddressA, oneParamCall),
-          roles,
-          "TransactionNotAllowed",
-          [targetAddressA, ONE_PARAM],
-        );
-      });
-
-      it("only re-enables explicitly granted selectors across repeated revocations", async () => {
-        const { roles, targetAddressA, targetAddressB, roleKey, exec } =
-          await loadFixture(setup);
-
-        const oneParamCall = encodeFunctionData({
-          abi,
-          functionName: "oneParamStatic",
-          args: [42n],
-        });
-        for (const target of [targetAddressA, targetAddressB]) {
-          for (const selector of [DO_NOTHING, ONE_PARAM]) {
-            await roles.write.allowFunction([
-              roleKey,
-              target,
-              selector,
-              "0x",
-              ExecutionOptions.Both,
-            ]);
-          }
-        }
-
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-        for (const data of [DO_NOTHING, oneParamCall]) {
-          await viem.assertions.revertWithCustomError(
-            exec(targetAddressA, data),
-            roles,
-            "TransactionNotAllowed",
-          );
-          await exec(targetAddressB, data);
-        }
-
-        await roles.write.allowFunction([
-          roleKey,
-          targetAddressA,
-          DO_NOTHING,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await exec(targetAddressA, DO_NOTHING);
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, DO_NOTHING, { operation: 1 }),
-          roles,
-          "DelegateCallNotAllowed",
-        );
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, oneParamCall),
-          roles,
-          "TransactionNotAllowed",
-        );
-
-        // Resetting the version in allowTarget would revive DO_NOTHING here.
-        await roles.write.allowTarget([
-          roleKey,
-          targetAddressA,
-          "0x",
-          ExecutionOptions.Both,
-        ]);
-        await exec(targetAddressA, "0x");
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, DO_NOTHING),
-          roles,
-          "TransactionNotAllowed",
-        );
-      });
-
-      it("rejects revokeFunction until revokeTarget and keeps the target permission in force", async () => {
-        const { roles, targetAddressA, roleKey, exec } =
-          await loadFixture(setup);
-
-        await roles.write.allowFunction([
-          roleKey,
-          targetAddressA,
-          DO_NOTHING,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await roles.write.allowTarget([
-          roleKey,
-          targetAddressA,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.revokeFunction([roleKey, targetAddressA, DO_NOTHING]),
-          roles,
-          "TargetAlreadyAllowed",
-          [targetAddressA],
-        );
-        await exec(targetAddressA, DO_NOTHING);
-
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-        await roles.write.allowFunction([
-          roleKey,
-          targetAddressA,
-          DO_NOTHING,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await exec(targetAddressA, DO_NOTHING);
-
-        await roles.write.revokeFunction([roleKey, targetAddressA, DO_NOTHING]);
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, DO_NOTHING),
-          roles,
-          "TransactionNotAllowed",
-        );
-      });
-
-      it("keeps revoked functions disabled across a target-wide grant and revocation", async () => {
-        const { roles, targetAddressA, roleKey, exec } =
-          await loadFixture(setup);
-
-        await roles.write.allowFunction([
-          roleKey,
-          targetAddressA,
-          DO_NOTHING,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await roles.write.revokeFunction([roleKey, targetAddressA, DO_NOTHING]);
-        await roles.write.allowTarget([
-          roleKey,
-          targetAddressA,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        await exec(targetAddressA, DO_NOTHING);
-
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
-        await viem.assertions.revertWithCustomError(
-          exec(targetAddressA, DO_NOTHING),
-          roles,
-          "TransactionNotAllowed",
-        );
-      });
-
-      it("revokeTarget skips stale local permissions and preserves global fallback", async () => {
+      it("clearTarget removes only the target-wide entry, leaving function and global entries intact", async () => {
         const { roles, targetA, targetAddressA, roleKey, exec } =
           await loadFixture(setup);
 
         await roles.write.allowFunction([
           roleKey,
           targetAddressA,
-          ONE_PARAM,
-          await eqFirstParam(99),
+          DO_NOTHING,
+          "0x",
           ExecutionOptions.None,
         ]);
         await roles.write.allowTarget([
@@ -883,19 +1023,38 @@ describe("Authorization", () => {
         ]);
         await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
-        await roles.write.revokeTarget([roleKey, targetAddressA]);
+        await roles.write.clearTarget([roleKey, targetAddressA]);
 
-        // Target-level doNothing is disabled
-        await viem.assertions.revertWithCustomError(
+        // Target-wide paths without a function or global fallback are blocked
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(targetAddressA, "0x"),
+          roles,
+          "TransactionNotAllowed",
+          [targetAddressA, "0x00000000"],
+        );
+        await viem.assertions.revertWithCustomErrorWithArgs(
           exec(
             targetAddressA,
-            encodeFunctionData({ abi, functionName: "doNothing" }),
+            encodeFunctionData({
+              abi,
+              functionName: "otherParamStatic",
+              args: [1n],
+            }),
           ),
           roles,
           "TransactionNotAllowed",
+          [targetAddressA, toFunctionSelector("otherParamStatic(uint256)")],
         );
 
-        // Global oneParamStatic still authorizes
+        // Local per-function permission stays allowed
+        await viem.assertions.emitWithArgs(
+          exec(targetAddressA, DO_NOTHING),
+          targetA,
+          "Invoked",
+          [DO_NOTHING],
+        );
+
+        // Global permission stays allowed
         await viem.assertions.emitWithArgs(
           exec(
             targetAddressA,
@@ -911,7 +1070,7 @@ describe("Authorization", () => {
         );
       });
 
-      it("revokeFunction clears only target-specific entry, exposing global fallback", async () => {
+      it("clearFunction clears only target-specific entry, exposing global fallback", async () => {
         const {
           roles,
           targetA,
@@ -922,7 +1081,6 @@ describe("Authorization", () => {
           exec,
         } = await loadFixture(setup);
 
-        // Target-specific requires param == 42; global is unconstrained
         await roles.write.allowFunction([
           roleKey,
           targetAddressA,
@@ -932,7 +1090,7 @@ describe("Authorization", () => {
         ]);
         await roles.write.allowFunctionGlobally([roleKey, ONE_PARAM, "0x"]);
 
-        await roles.write.revokeFunction([roleKey, targetAddressA, ONE_PARAM]);
+        await roles.write.clearFunction([roleKey, targetAddressA, ONE_PARAM]);
 
         // Target-specific constraint is gone — global fallback allows param == 99
         await viem.assertions.emitWithArgs(
@@ -965,7 +1123,7 @@ describe("Authorization", () => {
         );
       });
 
-      it("revokeFunctionGlobally clears only global entry, preserving target-specific entry", async () => {
+      it("clearFunctionGlobally clears only global entry, preserving target-specific entries", async () => {
         const {
           roles,
           targetA,
@@ -984,7 +1142,7 @@ describe("Authorization", () => {
         ]);
         await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);
 
-        await roles.write.revokeFunctionGlobally([roleKey, DO_NOTHING]);
+        await roles.write.clearFunctionGlobally([roleKey, DO_NOTHING]);
 
         // Target-specific still works
         await viem.assertions.emitWithArgs(
@@ -1006,6 +1164,53 @@ describe("Authorization", () => {
           roles,
           "TransactionNotAllowed",
         );
+      });
+
+      it("keeps function entries isolated across targets and selectors", async () => {
+        const { roles, targetAddressA, targetAddressB, roleKey, exec } =
+          await loadFixture(setup);
+
+        const oneParamCall = encodeFunctionData({
+          abi,
+          functionName: "oneParamStatic",
+          args: [42n],
+        });
+        for (const target of [targetAddressA, targetAddressB]) {
+          for (const selector of [DO_NOTHING, ONE_PARAM]) {
+            await roles.write.allowFunction([
+              roleKey,
+              target,
+              selector,
+              "0x",
+              ExecutionOptions.Both,
+            ]);
+          }
+        }
+
+        // Updating and clearing DO_NOTHING on A affects neither ONE_PARAM on A nor target B
+        await roles.write.allowFunction([
+          roleKey,
+          targetAddressA,
+          DO_NOTHING,
+          "0x",
+          ExecutionOptions.None,
+        ]);
+        await viem.assertions.revertWithCustomError(
+          exec(targetAddressA, DO_NOTHING, { operation: 1 }),
+          roles,
+          "DelegateCallNotAllowed",
+        );
+        await exec(targetAddressA, oneParamCall, { operation: 1 });
+        await exec(targetAddressB, DO_NOTHING, { operation: 1 });
+
+        await roles.write.clearFunction([roleKey, targetAddressA, DO_NOTHING]);
+        await viem.assertions.revertWithCustomError(
+          exec(targetAddressA, DO_NOTHING),
+          roles,
+          "TransactionNotAllowed",
+        );
+        await exec(targetAddressA, oneParamCall);
+        await exec(targetAddressB, DO_NOTHING);
       });
     });
   });
@@ -1853,6 +2058,34 @@ describe("Authorization", () => {
         ),
         roles,
         "FunctionSignatureTooShort",
+      );
+    });
+
+    it("blocks a denied inner function even when its target is allowed", async () => {
+      const {
+        roles,
+        targetAddressA,
+        roleKey,
+        exec,
+        multisendAddress,
+        encodeBatch,
+      } = await loadFixture(setupMultiSend);
+      await roles.write.allowTarget([
+        roleKey,
+        targetAddressA,
+        "0x",
+        ExecutionOptions.None,
+      ]);
+      await roles.write.denyFunction([roleKey, targetAddressA, DO_NOTHING]);
+
+      const data = encodeBatch([
+        { to: targetAddressA, value: 0n, operation: 0, data: DO_NOTHING },
+      ]);
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        exec(multisendAddress, data, { operation: 1 }),
+        roles,
+        "TransactionNotAllowed",
+        [targetAddressA, DO_NOTHING],
       );
     });
 
