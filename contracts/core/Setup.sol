@@ -66,14 +66,12 @@ abstract contract Setup is RolesStorage {
     }
 
     /// @dev   Sets the stateless condition evaluator contract.
-    /// @param _evaluator Evaluator contract address.
-    function setEvaluator(address _evaluator) external onlyOwner {
-        _requireNonZeroAddress(_evaluator);
-        if (_evaluator.code.length == 0) {
-            revert EvaluatorNotAContract(_evaluator);
-        }
-        evaluator = _evaluator;
-        emit SetEvaluator(_evaluator);
+    /// @param evaluator_ Evaluator contract address.
+    function setEvaluator(address evaluator_) external onlyOwner {
+        _requireNonZeroAddress(evaluator_);
+        require(evaluator_.code.length != 0, EvaluatorNotAContract(evaluator_));
+        evaluator = evaluator_;
+        emit SetEvaluator(evaluator_);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -372,6 +370,6 @@ abstract contract Setup is RolesStorage {
     }
 
     function _requireNonZeroAddress(address targetAddress) private pure {
-        if (targetAddress == address(0)) revert ZeroAddressNotAllowed();
+        require(targetAddress != address(0), ZeroAddressNotAllowed());
     }
 }

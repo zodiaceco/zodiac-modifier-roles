@@ -101,12 +101,8 @@ abstract contract Execution is Authorization {
         returns (bytes memory returnData)
     {
         address signer = sentOrSignedByModule();
-        if (signer != roleTx.module) {
-            revert NotAuthorized(signer);
-        }
-        if (block.timestamp > roleTx.deadline) {
-            revert SignatureExpired();
-        }
+        require(signer == roleTx.module, NotAuthorized(signer));
+        require(block.timestamp <= roleTx.deadline, SignatureExpired());
         return
             _execOrRevert(
                 roleTx.to,
@@ -157,30 +153,20 @@ abstract contract Execution is Authorization {
     ) private returns (bytes memory returnData) {
         bool success;
         (success, returnData) = _exec(to, value, data, operation, roleKey);
-        if (!success) {
-            revert ModuleTransactionFailed(returnData);
-        }
+        require(success, ModuleTransactionFailed(returnData));
     }
 
     function _authenticate(
         bytes32 roleKey
     ) private view returns (address module) {
         // Never authorize the zero role
-        if (roleKey == 0) {
-            revert NoMembership();
-        }
+        require(roleKey != 0, NoMembership());
 
         module = sentOrSignedByModule();
         Membership memory m = roles[roleKey].members[module];
-        if (m.usesLeft == 0) {
-            revert NoMembership();
-        }
-        if (block.timestamp < m.start) {
-            revert MembershipNotYetValid();
-        }
-        if (block.timestamp > m.end) {
-            revert MembershipExpired();
-        }
+        require(m.usesLeft != 0, NoMembership());
+        require(block.timestamp >= m.start, MembershipNotYetValid());
+        require(block.timestamp <= m.end, MembershipExpired());
     }
 
     /**
@@ -200,9 +186,10 @@ abstract contract Execution is Authorization {
             (uint128 balance, uint64 timestamp) = allowance.accrue(
                 uint64(block.timestamp)
             );
-            if (consumption.consumed > balance) {
-                revert AllowanceExceeded(consumption.allowanceKey);
-            }
+            require(
+                consumption.consumed <= balance,
+                AllowanceExceeded(consumption.allowanceKey)
+            );
             uint128 updatedBalance = balance - consumption.consumed;
             allowance.commit(updatedBalance, timestamp);
 
@@ -237,8 +224,6 @@ abstract contract Execution is Authorization {
         // Only direct IAvatar calls use a default role, so
         // sentOrSignedByModule() would always return msg.sender here.
         roleKey = defaultRoles[msg.sender];
-        if (roleKey == 0) {
-            revert NoDefaultRole();
-        }
+        require(roleKey != 0, NoDefaultRole());
     }
 }

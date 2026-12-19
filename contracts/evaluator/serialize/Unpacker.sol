@@ -49,11 +49,11 @@ library Unpacker {
         assembly {
             header := mload(add(condition, 0x20))
         }
-        if (
-            condition.length < HEADER_BYTES || (header >> 248) != FORMAT_VERSION
-        ) {
-            revert UnsupportedVersion();
-        }
+        require(
+            condition.length >= HEADER_BYTES &&
+                (header >> 248) == FORMAT_VERSION,
+            UnsupportedVersion()
+        );
 
         uint256 shapeCount;
         bool hasAvatar;

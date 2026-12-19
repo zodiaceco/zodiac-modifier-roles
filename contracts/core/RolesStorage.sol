@@ -18,10 +18,10 @@ import "./types/CoreTypes.sol";
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     string public constant VERSION = "3.0.0";
 
-    mapping(bytes32 => Role) internal roles;
-    mapping(bytes32 => Allowance) internal allowances;
-    mapping(bytes32 => address) public unwrappers;
-    mapping(address => bytes32) public defaultRoles;
+    mapping(bytes32 roleKey => Role) internal roles;
+    mapping(bytes32 allowanceKey => Allowance) internal allowances;
+    mapping(bytes32 unwrapperKey => address adapter) public unwrappers;
+    mapping(address module => bytes32 roleKey) public defaultRoles;
     address public evaluator;
 
     // uint256 to avoid packing with other slots

@@ -29,13 +29,14 @@ library Integrity {
         Shape[] memory nodes
     ) private pure returns (ShapeInfo[] memory shapes) {
         uint256 count = nodes.length;
-        if (count == 0 || count > type(uint16).max) revert IllFormedShape();
+        require(count != 0 && count <= type(uint16).max, IllFormedShape());
 
         uint256[] memory children = new uint256[](count);
         for (uint256 i = 1; i < count; ++i) {
-            if (!_isBFS(i, nodes[i].parent, nodes[i - 1].parent)) {
-                revert IllFormedShape();
-            }
+            require(
+                _isBFS(i, nodes[i].parent, nodes[i - 1].parent),
+                IllFormedShape()
+            );
             ++children[nodes[i].parent];
         }
 
@@ -75,7 +76,7 @@ library Integrity {
                 bit = uint256(1) << arrayCount++;
             }
 
-            if (!ok) revert IllFormedShape();
+            require(ok, IllFormedShape());
             shapes[i] = ShapeInfo(encoding, arrays, bit);
         }
     }
@@ -296,7 +297,7 @@ library Integrity {
     }
 
     function _check(bool ok) private pure {
-        if (!ok) revert IllFormedRule();
+        require(ok, IllFormedRule());
     }
 
     /// @dev What `rule` needs to know about a shape.

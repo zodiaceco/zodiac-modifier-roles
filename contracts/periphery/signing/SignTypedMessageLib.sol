@@ -56,7 +56,7 @@ contract SignTypedMessageLib is SafeStorage {
      * @param  message Raw bytes to approve, typically a 32-byte digest
      */
     function signMessage(bytes calldata message) external {
-        if (address(this) == deployedAt) revert OnlyDelegateCall();
+        require(address(this) != deployedAt, OnlyDelegateCall());
         bytes32 safeMessageHash = keccak256(safeMessagePreimage(message));
 
         signedMessages[safeMessageHash] = 1;
@@ -80,7 +80,7 @@ contract SignTypedMessageLib is SafeStorage {
      * @param  message Raw message bytes before EIP-191 prefixing
      */
     function personalSign(bytes calldata message) external {
-        if (address(this) == deployedAt) revert OnlyDelegateCall();
+        require(address(this) != deployedAt, OnlyDelegateCall());
         bytes memory wrapped = abi.encodePacked(
             "\x19Ethereum Signed Message:\n",
             uintToString(message.length),
@@ -117,7 +117,7 @@ contract SignTypedMessageLib is SafeStorage {
         bytes calldata message,
         TypeNodeFlat[] calldata types
     ) public {
-        if (address(this) == deployedAt) revert OnlyDelegateCall();
+        require(address(this) != deployedAt, OnlyDelegateCall());
         bytes32 safeMessageHash = keccak256(
             safeTypedMessagePreimage(domain, message, types)
         );
@@ -176,7 +176,7 @@ contract SignTypedMessageLib is SafeStorage {
      */
     fallback() external {
         // selector and three head words
-        if (msg.data.length < 0x64) revert InvalidCalldata();
+        require(msg.data.length >= 0x64, InvalidCalldata());
 
         bytes calldata domain;
         bytes calldata message;
@@ -218,16 +218,17 @@ contract SignTypedMessageLib is SafeStorage {
         }
 
         // selector, pointer, length word
-        if (pointer > msg.data.length - 0x24) revert InvalidCalldata();
+        require(pointer <= msg.data.length - 0x24, InvalidCalldata());
         offset = pointer + 0x24;
 
         assembly {
             length := calldataload(add(pointer, 0x04))
         }
 
-        if (length > (msg.data.length - offset) / itemSize) {
-            revert InvalidCalldata();
-        }
+        require(
+            length <= (msg.data.length - offset) / itemSize,
+            InvalidCalldata()
+        );
     }
 }
 

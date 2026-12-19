@@ -165,7 +165,7 @@ contract Evaluator is IEvaluator {
         address conditionPointer
     ) private view returns (bytes memory condition) {
         uint256 size = conditionPointer.code.length;
-        if (size == 0) revert PointerWithoutCode();
+        require(size != 0, PointerWithoutCode());
 
         assembly {
             size := sub(size, 1)

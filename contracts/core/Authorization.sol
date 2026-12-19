@@ -45,9 +45,7 @@ abstract contract Authorization is RolesStorage {
         try
             ITransactionUnwrapper(adapter).unwrap(to, value, data, operation)
         returns (Unwrapped[] memory unwrapped) {
-            if (unwrapped.length == 0) {
-                revert MalformedMultiEntrypoint();
-            }
+            require(unwrapped.length != 0, MalformedMultiEntrypoint());
             for (uint256 i; i < unwrapped.length; ++i) {
                 Unwrapped memory entry = unwrapped[i];
                 consumptions = _authorizeCall(
@@ -69,9 +67,10 @@ abstract contract Authorization is RolesStorage {
         bytes calldata data,
         Consumption[] memory consumptions
     ) private view returns (Consumption[] memory) {
-        if (data.length != 0 && data.length < 4) {
-            revert FunctionSignatureTooShort();
-        }
+        require(
+            data.length == 0 || data.length >= 4,
+            FunctionSignatureTooShort()
+        );
 
         /**
          * Step 1. Permission resolution
@@ -109,9 +108,10 @@ abstract contract Authorization is RolesStorage {
          */
         {
             address evaluator_ = evaluator;
-            if (evaluator_.code.length == 0) {
-                revert EvaluatorNotAContract(evaluator_);
-            }
+            require(
+                evaluator_.code.length != 0,
+                EvaluatorNotAContract(evaluator_)
+            );
 
             uint8 status;
             (status, consumptions) = IEvaluator(evaluator_).evaluate(

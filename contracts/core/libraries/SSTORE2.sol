@@ -43,12 +43,11 @@ library SSTORE2 {
 
         // The factory returns address(0) if CREATE2 fails, e.g. when
         // the runtime code exceeds the EIP-170 size limit.
-        if (
-            ISingletonFactory(SINGLETON_FACTORY).deploy(bytecode, bytes32(0)) !=
-            pointer
-        ) {
-            revert ICoreError.SSTORE2WriteFailed();
-        }
+        require(
+            ISingletonFactory(SINGLETON_FACTORY).deploy(bytecode, bytes32(0)) ==
+                pointer,
+            ICoreError.SSTORE2WriteFailed()
+        );
     }
 
     /**

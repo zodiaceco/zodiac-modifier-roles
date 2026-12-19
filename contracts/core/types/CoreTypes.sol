@@ -25,10 +25,10 @@ pragma solidity >=0.8.28 <0.9.0;
  * @custom:member globalFunctions Fallback permissions by selector.
  */
 struct Role {
-    mapping(address => Membership) members;
-    mapping(address => mapping(bytes4 => uint256)) functions;
-    mapping(address => uint256) targets;
-    mapping(bytes4 => uint256) globalFunctions;
+    mapping(address module => Membership) members;
+    mapping(address target => mapping(bytes4 selector => uint256 permission)) functions;
+    mapping(address target => uint256 permission) targets;
+    mapping(bytes4 selector => uint256 permission) globalFunctions;
 }
 
 /**
