@@ -57,23 +57,6 @@ library OperandLib {
         }
     }
 
-    function pair(Operand self) internal pure returns (Operand a, Operand b) {
-        assembly {
-            a := self
-            b := add(self, ENTRY_BYTES)
-        }
-    }
-
-    function triple(
-        Operand self
-    ) internal pure returns (Operand a, Operand b, Operand c) {
-        assembly {
-            a := self
-            b := add(a, ENTRY_BYTES)
-            c := add(b, ENTRY_BYTES)
-        }
-    }
-
     /*//////////////////////////////////////////////////////////////
                                  FIELDS
     //////////////////////////////////////////////////////////////*/

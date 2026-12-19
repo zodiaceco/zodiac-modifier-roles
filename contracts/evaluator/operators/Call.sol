@@ -5,8 +5,9 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
 
-import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
+import {Captures, Context, Interpretation, Status} from "../EvaluatorTypes.sol";
 
 /**
  * @title Call - Staticcalls a contract and exposes its return data to the child
@@ -16,7 +17,6 @@ import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
  *        calldata is ABI-encoded from a 4-byte `selector` and `arg` operands.
  *
  *        Operand layout:
- *
  *        [ target, callData ]  or  [ target, selector, arg0, arg1, ... ]
  *          └────── 2 ─────┘          └────────────── 3+ ─────────────┘
  *
@@ -26,25 +26,31 @@ import {Captures, Interpretation, Status} from "../EvaluatorTypes.sol";
  */
 library Call {
     function evaluate(
-        Operand operands,
-        uint256 operandCount,
-        Captures memory captures
-    ) internal view returns (Status, bytes32[] memory result) {
-        (bool ok, address to) = operands.asAddress(captures);
-        if (!ok) return (Status.Malformed, result);
+        Rule rule,
+        Context memory ctx,
+        function(Rule, Context memory) view returns (Status) walk
+    ) internal view returns (Status) {
+        (bool ok, address to, bytes memory data) = _encode(rule, ctx);
+        if (!ok) return Status.Malformed;
 
-        Operand input = operands.next();
-        bytes memory data;
-        if (operandCount == 2) {
-            (ok, data) = input.asBytes(captures);
-        } else {
-            (ok, data) = _encode(input, operandCount - 2, captures);
-        }
-        if (!ok) return (Status.Malformed, result);
+        (Status status, bytes32[] memory next) = _staticCall(to, data);
+        if (status != Status.Ok) return status;
+
+        Captures memory captures = ctx.captures;
+        bytes32[] memory prev = captures.returnData;
+        captures.returnData = next;
+        status = walk(rule.firstChild(), ctx);
+        captures.returnData = prev;
+        return status;
+    }
+
+    function _staticCall(
+        address to,
+        bytes memory data
+    ) private view returns (Status, bytes32[] memory result) {
         if (to.code.length == 0) return (Status.CallNotAContract, result);
 
-        bytes memory returnData;
-        (ok, returnData) = to.staticcall(data);
+        (bool ok, bytes memory returnData) = to.staticcall(data);
         if (!ok) return (Status.CallReverted, result);
 
         if (returnData.length == 0 || returnData.length % 32 != 0) {
@@ -60,20 +66,34 @@ library Call {
     }
 
     /**
-     * @dev Encodes a four-byte selector followed by one or more arguments.
+     * @dev Resolves the target address and prepares the calldata.
+     *      With two operands, reads the second as complete calldata.
+     *      Otherwise, encodes a four-byte selector and its arguments.
      *
-     *      Returns `ok = false` if any operand fails to resolve or the
+     *      Returns `false` if any operand fails to resolve or the
      *      selector is not exactly four bytes.
      */
     function _encode(
-        Operand operand,
-        uint256 argCount,
-        Captures memory captures
-    ) private pure returns (bool ok, bytes memory data) {
+        Rule rule,
+        Context memory ctx
+    ) private pure returns (bool ok, address to, bytes memory data) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+        Captures memory captures = ctx.captures;
+
+        (ok, to) = operands.asAddress(captures);
+        if (!ok) return (false, to, data);
+
+        Operand operand = operands.next();
+        if (operandCount == 2) {
+            (ok, data) = operand.asBytes(captures);
+            return (ok, to, data);
+        }
+
         bytes4 selector;
         (ok, selector) = operand.asBytes4(captures);
-        if (!ok) return (false, data);
+        if (!ok) return (false, to, data);
 
+        uint256 argCount = operandCount - 2;
         bytes32[] memory head = new bytes32[](argCount);
         bytes memory tail;
 
@@ -81,13 +101,13 @@ library Call {
             operand = operand.next();
             if (operand.interpretation() != Interpretation.Raw) {
                 (ok, head[i]) = operand.asWord(captures);
-                if (!ok) return (false, data);
+                if (!ok) return (false, to, data);
                 continue;
             }
 
             bytes memory raw;
             (ok, raw) = operand.asBytes(captures);
-            if (!ok) return (false, data);
+            if (!ok) return (false, to, data);
 
             head[i] = bytes32(argCount * 32 + tail.length);
             tail = bytes.concat(
@@ -97,6 +117,6 @@ library Call {
                 new bytes((32 - (raw.length % 32)) % 32) // padding
             );
         }
-        data = abi.encodePacked(selector, head, tail);
+        return (true, to, abi.encodePacked(selector, head, tail));
     }
 }

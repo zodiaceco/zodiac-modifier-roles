@@ -789,9 +789,10 @@ describe("Integrity", () => {
       });
     });
 
-    it("Equal / GreaterThan / LessThan: arity, matching Interpretation, operand kinds", async () => {
+    it("comparisons: arity, matching Interpretation, operand kinds", async () => {
       for (const op of [
         Operator.Equal,
+        Operator.NotEqual,
         Operator.GreaterThan,
         Operator.LessThan,
       ]) {
@@ -876,11 +877,13 @@ describe("Integrity", () => {
         });
       }
 
-      // Equal with Raw allows Tuple and un-sliced Array
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Equal, [opCapture(3), opCapture(4)])],
-      });
+      // Raw equality and inequality allow Tuple and un-sliced Array
+      for (const op of [Operator.Equal, Operator.NotEqual]) {
+        await expectPackOk({
+          shape: allKindsShape,
+          rule: [ruleNode(0, op, [opCapture(3), opCapture(4)])],
+        });
+      }
     });
 
     it("Bitmask: 3 byte operands, 0 children", async () => {
@@ -1376,7 +1379,7 @@ describe("Integrity", () => {
             ],
           });
         }
-        // Raw only under Equal
+        // Raw only under Equal and NotEqual
         await expectRuleError({
           shape: allKindsShape,
           rule: [

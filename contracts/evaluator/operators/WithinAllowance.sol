@@ -8,6 +8,7 @@ import {IRolesCore} from "../interfaces/IRolesCore.sol";
 
 import {Units} from "../Units.sol";
 import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
 
 import {Captures, Consumption, Context, Status} from "../EvaluatorTypes.sol";
 
@@ -33,10 +34,10 @@ import {Captures, Consumption, Context, Status} from "../EvaluatorTypes.sol";
  */
 library WithinAllowance {
     function evaluate(
-        Operand operands,
-        uint256 operandCount,
+        Rule rule,
         Context memory ctx
-    ) internal view returns (Status status) {
+    ) internal view returns (Status) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
 
         (bool ok, bytes32 allowanceKey) = operands.asWord(captures);
@@ -46,6 +47,7 @@ library WithinAllowance {
         (ok, amount) = operands.atIndex(1).asUint(captures);
         if (!ok) return Status.Malformed;
 
+        Status status;
         uint256 denominator;
         (status, amount, denominator) = Units.align(
             amount,
@@ -75,43 +77,59 @@ library WithinAllowance {
         }
 
         // Read only: a tracked entry is shared with the incoming list
-        Consumption memory entry;
+        uint128 balance;
+        uint128 consumed;
         if (index < length) {
-            entry = consumptions[index];
+            Consumption memory entry = consumptions[index];
+            balance = entry.balance;
+            consumed = entry.consumed;
         } else {
-            (entry.balance, ) = IRolesCore(ctx.core).allowance(allowanceKey);
+            (balance, ) = IRolesCore(ctx.core).allowance(allowanceKey);
         }
 
-        if (amount > entry.balance - entry.consumed) {
+        if (amount > balance - consumed) {
             return Status.AllowanceExceeded;
         }
 
-        Consumption[] memory next = _shallowCopy(consumptions);
-        if (index == length) {
-            // New key: grow into the spare slot
-            assembly {
-                mstore(next, add(length, 1))
-            }
+        // The check above bounds both amount and the sum by the uint128 balance.
+        unchecked {
+            consumed += uint128(amount);
         }
-        next[index] = Consumption(
-            allowanceKey,
-            entry.balance,
-            entry.consumed + uint128(amount)
+
+        ctx.consumptions = _shallowCopyWith(
+            consumptions,
+            index,
+            Consumption(allowanceKey, balance, consumed)
         );
-        ctx.consumptions = next;
         return Status.Ok;
     }
 
-    /// @dev Shallow copy with one spare slot past the length, so the caller
-    ///      can append by bumping the length.
-    function _shallowCopy(
-        Consumption[] memory list
+    /// @dev Returns a shallow copy with `entry` replacing the element at
+    ///      `index`, or appended when `index == list.length`.
+    ///      The caller must ensure `index <= list.length`.
+    function _shallowCopyWith(
+        Consumption[] memory list,
+        uint256 index,
+        Consumption memory entry
     ) private pure returns (Consumption[] memory copy) {
         assembly {
-            let size := mul(add(mload(list), 1), 0x20)
+            let length := mload(list)
+            // One longer when appending
+            let newLength := add(length, eq(index, length))
+
+            // Start the copy at the free pointer and store its length
             copy := mload(0x40)
-            mstore(0x40, add(copy, add(size, 0x20)))
-            mcopy(copy, list, size)
+            mstore(copy, newLength)
+
+            // Copy the existing entry pointers
+            let data := add(copy, 0x20)
+            mcopy(data, add(list, 0x20), shl(5, length))
+
+            // Replace or append the entry pointer at `index`
+            mstore(add(data, shl(5, index)), entry)
+
+            // Advance the free pointer past the copy
+            mstore(0x40, add(data, shl(5, newLength)))
         }
     }
 

@@ -6,8 +6,9 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Units} from "../Units.sol";
 import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
 
-import {Captures, Status} from "../EvaluatorTypes.sol";
+import {Captures, Context, Status} from "../EvaluatorTypes.sol";
 
 /**
  * @title WithinRatio - Checks whether the relative amount divided by the
@@ -31,10 +32,12 @@ library WithinRatio {
     uint256 private constant BPS = 10_000;
 
     function evaluate(
-        Operand operands,
-        uint256 operandCount,
-        Captures memory captures
+        Rule rule,
+        Context memory ctx
     ) internal view returns (Status status) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+        Captures memory captures = ctx.captures;
+
         (bool ok, uint256 referenceAmount) = operands.asUint(captures);
         if (!ok) return Status.Malformed;
 

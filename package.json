@@ -25,24 +25,24 @@
   "scripts": {
     "build": "bun scripts/compile.ts",
     "clean": "rm -rf build",
-    "test": "bun scripts/compile.ts && bun test --parallel",
-    "check:types": "bun scripts/compile.ts && tsc --noEmit",
+    "test": "bun run build && bun test --parallel",
+    "check:types": "bun run build && bun check",
     "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
     "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
     "prepack": "bun run build",
-    "fmt": "prettier --write .",
-    "fmt:check": "prettier --check ."
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check"
   },
   "dependencies": {
     "@zodiaceco/core-contracts": "file:../core-contracts"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "prettier": "3.10.3",
     "prettier-plugin-solidity": "2.5.0",
     "solc": "0.8.39",
-    "typescript": "7.0.2",
-    "viem": "^2.58.13"
+    "typescript": "7.1.2",
+    "viem": "^2.58.14"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }

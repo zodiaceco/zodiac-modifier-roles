@@ -48,16 +48,16 @@ byte operand with `Raw`.
 
 ## 4. Operators (`Rule`)
 
-| Operator                           | Operands               | Children |
-| ---------------------------------- | ---------------------- | -------- |
-| `And`, `Or`                        | none                   | `1+`     |
-| `Some`, `Every`                    | `1+`                   | `1`      |
-| `Slice`                            | `2` or `3`             | `1`      |
-| `Equal`, `GreaterThan`, `LessThan` | `2`                    | none     |
-| `Bitmask`                          | `3`                    | none     |
-| `WithinRatio`                      | `4`, `6`, `8`, or `10` | none     |
-| `WithinAllowance`                  | `2`, `4`, or `6`       | none     |
-| `Call`                             | `2+`                   | `1`      |
+| Operator                                       | Operands               | Children |
+| ---------------------------------------------- | ---------------------- | -------- |
+| `And`, `Or`                                    | none                   | `1+`     |
+| `Some`, `Every`                                | `1+`                   | `1`      |
+| `Slice`                                        | `2` or `3`             | `1`      |
+| `Equal`, `NotEqual`, `GreaterThan`, `LessThan` | `2`                    | none     |
+| `Bitmask`                                      | `3`                    | none     |
+| `WithinRatio`                                  | `4`, `6`, `8`, or `10` | none     |
+| `WithinAllowance`                              | `2`, `4`, or `6`       | none     |
+| `Call`                                         | `2+`                   | `1`      |
 
 - **`Some`, `Every`:** each operand is a `Calldata` operand (`Raw`) of an `Array` shape.
 - **`Slice` (`[target, start]` or `[target, start, end]`):**
@@ -65,11 +65,11 @@ byte operand with `Raw`.
   - `start` and `end` are word operands with `Uint` or `Int`. Only `Int`
     bounds may be negative (counting back from the length); a `Uint` bound
     with the top bit set fails evaluation as `Malformed`.
-- **`Equal`, `GreaterThan`, `LessThan` (`[left, right]`):**
+- **`Equal`, `NotEqual`, `GreaterThan`, `LessThan` (`[left, right]`):**
   - `left` and `right` have the same `Interpretation`.
   - `GreaterThan` and `LessThan` use `Uint` or `Int`.
-  - With `Raw` (`Equal`), both are byte operands; with `Uint` or `Int`, both
-    are word operands.
+  - With `Raw` (`Equal` or `NotEqual`), both are byte operands. With `Uint`
+    or `Int`, both are word operands.
 - **`Bitmask` (`[value, mask, expected]`):** all 3 are byte operands.
 - **`WithinRatio` (`[ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams]`):**
   - `ref`, `rel`, `minRatio`, `maxRatio`, and optional `refDecimals`,

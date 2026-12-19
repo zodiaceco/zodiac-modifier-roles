@@ -20,12 +20,11 @@ import {
 } from "../EvaluatorTypes.sol";
 
 /**
- * @title Unpacker - Builds the `Context` used by `Engine` from a packed condition.
+ * @title Unpacker - Builds the evaluation context from a packed condition.
  *
  * @dev   Reads the packed condition in place, resolving section pointers
  *        in `O(1)`. Allocates the zeroed `Location` table for `AbiScanner`.
- *        `Engine` traverses the condition through these pointers without
- *        further allocations.
+ *        `Evaluator` uses these pointers to walk the rule tree in place.
  *
  *        Assumes a well-formed condition produced by `Integrity` and `Packer`.
  */

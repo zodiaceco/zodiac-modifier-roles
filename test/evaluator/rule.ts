@@ -8,6 +8,7 @@ import type { Capture } from "./shape.ts";
 export enum Operator {
   // Leaves Pure
   Equal = 0,
+  NotEqual,
   GreaterThan,
   LessThan,
   Bitmask,
@@ -232,16 +233,26 @@ export const or = (...children: Rule[]): Rule => ({
  * Compares two operands with matching `Interpretation`: `Raw` for exact bytes,
  * `Uint` for unsigned integers, or `Int` for signed integers.
  */
-export const eq = (left: OperandInput, right: OperandInput): Rule => {
+const equality = (
+  operator: Operator.Equal | Operator.NotEqual,
+  left: OperandInput,
+  right: OperandInput,
+): Rule => {
   const a = toEqualOperand(left, explicitInterpretation(right));
   const b = toEqualOperand(right, explicitInterpretation(left));
   if (a.interpretation !== b.interpretation) {
     throw new Error(
-      "eq requires matching Interpretation on both operands; wrap with uint() or int()",
+      "eq/neq require matching Interpretation on both operands; wrap with uint() or int()",
     );
   }
-  return { operator: Operator.Equal, operands: [a, b] };
+  return { operator, operands: [a, b] };
 };
+
+export const eq = (left: OperandInput, right: OperandInput): Rule =>
+  equality(Operator.Equal, left, right);
+
+export const neq = (left: OperandInput, right: OperandInput): Rule =>
+  equality(Operator.NotEqual, left, right);
 
 const order = (
   operator: Operator.GreaterThan | Operator.LessThan,

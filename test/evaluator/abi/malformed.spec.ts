@@ -18,7 +18,7 @@ import {
 } from "../shape.ts";
 
 const connection = await network.create();
-const { storeCondition, evaluate } = await setup(connection);
+const { storeCondition, evaluate, evaluateResult } = await setup(connection);
 
 /**
  * Whether `data` fits `shape`: its root is made to capture the whole calldata,
@@ -39,6 +39,17 @@ const zeros = (count: number): Hex => `0x${"00".repeat(count)}`;
 describe("AbiScanner - malformed calldata", () => {
   after(async () => {
     await connection.close();
+  });
+
+  it("returns no consumptions on a failed scan even if the rule would pass", async () => {
+    const permission = await storeCondition({
+      shape: calldata(tuple(word())),
+      rule: eq(1n, 1n),
+    });
+    const result = await evaluateResult(permission, "0xaabbccdd", {
+      consumptions: [{ allowanceKey: w32(1), balance: 10n, consumed: 2n }],
+    });
+    assert.deepEqual(result, { status: Status.Malformed, consumptions: [] });
   });
 
   describe("Containment", () => {

@@ -6,18 +6,18 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {Location} from "../pointers/Location.sol";
 import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
 
-import {Captures, Status} from "../EvaluatorTypes.sol";
+import {Captures, Context, Status} from "../EvaluatorTypes.sol";
 
 /**
- * @title Slice - Computes a shape's active range for the child rule.
+ * @title Slice - Narrows a shape's active range for the child rule.
  *
- * @dev   Returns the target location and its sliced value without modifying
- *        the capture. Engine applies the slice for the duration of the child.
- *
- *        Operand layout:
+ * @dev   Operand layout:
  *        [ shape, start ]  or  [ shape, start, end ]
  *          └──── 2 ───┘          └────── 3 ──────┘
+ *
+ *        Restores the previous range whether the child passes or fails.
  *
  *        Start is inclusive. End is exclusive and defaults to the current
  *        length.
@@ -30,35 +30,54 @@ import {Captures, Status} from "../EvaluatorTypes.sol";
  */
 library Slice {
     function evaluate(
-        Operand operands,
-        uint256 operandCount,
-        Captures memory captures
-    ) internal pure returns (Status, Location location, bytes32 next) {
+        Rule rule,
+        Context memory ctx,
+        function(Rule, Context memory) view returns (Status) walk
+    ) internal view returns (Status) {
+        // compute next location value
+        (bool ok, Location location, bytes32 next) = _resolve(rule, ctx);
+        if (!ok) return Status.Malformed;
+
+        // push next, pop prev
+        bytes32 prev = location.mload();
+        location.mstore(next);
+        Status status = walk(rule.firstChild(), ctx);
+        location.mstore(prev);
+        return status;
+    }
+
+    function _resolve(
+        Rule rule,
+        Context memory ctx
+    ) private pure returns (bool, Location location, bytes32) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
+        Captures memory captures = ctx.captures;
+
         location = captures.locations.atIndex(operands.indexOrOffset());
 
         (bool found, uint256 length) = location.asLength();
-        if (!found) return (Status.Malformed, location, 0);
+        if (!found) return (false, location, 0);
 
         // Start
         (bool ok, int256 start) = operands.atIndex(1).asInt(captures);
-        if (!ok) return (Status.Malformed, location, 0);
+        if (!ok) return (false, location, 0);
         if (start < 0) start += int256(length);
 
         // End (optional)
         int256 end = int256(length);
         if (operandCount == 3) {
             (ok, end) = operands.atIndex(2).asInt(captures);
-            if (!ok) return (Status.Malformed, location, 0);
+            if (!ok) return (false, location, 0);
             if (end < 0) end += int256(length);
         }
 
         // Bounds
         if (start < 0 || start > end || end > int256(length)) {
-            return (Status.Malformed, location, 0);
+            return (false, location, 0);
         }
 
         return (
-            Status.Ok,
+            true,
             location,
             location.packSlice(uint256(start), uint256(end))
         );

@@ -305,6 +305,32 @@ describe("Operator - WithinAllowance", () => {
       );
     });
 
+    it("accumulates up to uint128 max and rejects a spend that would wrap", async () => {
+      const key = nextKey();
+      const cfg = await oneWord(key);
+      const incoming = {
+        allowanceKey: key,
+        balance: maxUint128,
+        consumed: maxUint128 - 1n,
+      };
+
+      const exact = await evaluateResult(cfg, call(FN_ONE, [1n]), {
+        consumptions: [incoming],
+      });
+      assert.deepEqual(exact, {
+        status: Status.Ok,
+        consumptions: [{ ...incoming, consumed: maxUint128 }],
+      });
+
+      const over = await evaluateResult(cfg, call(FN_ONE, [2n]), {
+        consumptions: [incoming],
+      });
+      assert.deepEqual(over, {
+        status: Status.AllowanceExceeded,
+        consumptions: [],
+      });
+    });
+
     it("leaves unrelated entries untouched and in order", async () => {
       const beforeKey = nextKey();
       const targetKey = nextKey();

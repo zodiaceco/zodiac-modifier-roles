@@ -26,8 +26,17 @@ import {
 } from "../utils.ts";
 import { createSetup } from "../setup.ts";
 import { Status } from "../evaluator/helpers.ts";
-import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
-import { eq, uint, withinAllowance } from "../evaluator/rule.ts";
+import { buffer, calldata, capture, tuple, word } from "../evaluator/shape.ts";
+import {
+  and,
+  eq,
+  neq,
+  or,
+  slice,
+  to,
+  uint,
+  withinAllowance,
+} from "../evaluator/rule.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
@@ -1486,6 +1495,90 @@ describe("Authorization", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("condition evaluation & check ordering", () => {
+    it("allows a target except for two selectors", async () => {
+      const { roles, targetA, targetAddressA, roleKey, exec } =
+        await loadFixture(setup);
+      const data = capture();
+      const condition = await packCondition({
+        shape: buffer({ as: data }),
+        rule: or(
+          eq(data, "0x"),
+          slice(data, 0, 4, and(neq(data, DO_NOTHING), neq(data, ONE_PARAM))),
+        ),
+      });
+      await roles.write.allowTarget([
+        roleKey,
+        targetAddressA,
+        condition,
+        ExecutionOptions.None,
+      ]);
+
+      for (const blocked of [
+        DO_NOTHING,
+        encodeFunctionData({
+          abi,
+          functionName: "oneParamStatic",
+          args: [42n],
+        }),
+      ]) {
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(targetAddressA, blocked),
+          roles,
+          "ConditionViolation",
+          [Status.OrViolation],
+        );
+      }
+
+      await viem.assertions.emitWithArgs(
+        exec(
+          targetAddressA,
+          encodeFunctionData({
+            abi,
+            functionName: "otherParamStatic",
+            args: [42n],
+          }),
+        ),
+        targetA,
+        "Invoked",
+        [toFunctionSelector("otherParamStatic(uint256)")],
+      );
+      await viem.assertions.emitWithArgs(
+        exec(targetAddressA, "0x"),
+        targetA,
+        "Invoked",
+        ["0x00000000"],
+      );
+    });
+
+    it("allows a function globally except on two targets", async () => {
+      const { roles, targetAddressA, targetAddressB, roleKey, exec } =
+        await loadFixture(setup);
+      const targetC = await viem.deployContract("TestContract");
+      const condition = await packCondition({
+        shape: buffer(),
+        rule: and(
+          neq(uint(to), uint(targetAddressA)),
+          neq(uint(to), uint(targetAddressB)),
+        ),
+      });
+      await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, condition]);
+
+      for (const blocked of [targetAddressA, targetAddressB]) {
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          exec(blocked, DO_NOTHING),
+          roles,
+          "ConditionViolation",
+          [Status.Equal],
+        );
+      }
+      await viem.assertions.emitWithArgs(
+        exec(targetC.address, DO_NOTHING),
+        targetC,
+        "Invoked",
+        [DO_NOTHING],
+      );
+    });
+
     it("evaluates target-level condition regardless of which function is called", async () => {
       const { roles, targetA, targetAddressA, roleKey, exec } =
         await loadFixture(setup);
