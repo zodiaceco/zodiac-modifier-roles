@@ -4,15 +4,33 @@
 // Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
+// Evaluator interface
 import {Consumption, IEvaluator} from "../interfaces/IEvaluator.sol";
 
-import {Engine} from "./Engine.sol";
+// Validation and serialization
+import {AbiScanner} from "./AbiScanner.sol";
 import {Integrity} from "./Integrity.sol";
-import {Rule} from "./pointers/Rule.sol";
 import {Packer} from "./serialize/Packer.sol";
 import {Unpacker} from "./serialize/Unpacker.sol";
 
-import {Context, PointerWithoutCode, Status} from "./EvaluatorTypes.sol";
+// Operators
+import {Bitmask} from "./operators/Bitmask.sol";
+import {Call} from "./operators/Call.sol";
+import {Comparison} from "./operators/Comparison.sol";
+import {Iteration} from "./operators/Iteration.sol";
+import {Logical} from "./operators/Logical.sol";
+import {Slice} from "./operators/Slice.sol";
+import {WithinAllowance} from "./operators/WithinAllowance.sol";
+import {WithinRatio} from "./operators/WithinRatio.sol";
+
+// Types and errors
+import {Rule} from "./pointers/Rule.sol";
+import {
+    Context,
+    Operator,
+    PointerWithoutCode,
+    Status
+} from "./EvaluatorTypes.sol";
 import {Condition} from "./ExternalTypes.sol";
 
 /**
@@ -49,7 +67,7 @@ contract Evaluator is IEvaluator {
 
         // An empty condition allows the call without consuming allowances.
         if (condition.length == 0) {
-            return (0, consumptions);
+            return (uint8(Status.Ok), consumptions);
         }
 
         (Rule rules, Context memory ctx) = Unpacker.unpack(
@@ -59,15 +77,16 @@ contract Evaluator is IEvaluator {
             value,
             consumptions
         );
-        (Status status, Consumption[] memory next) = Engine.evaluate(
-            data,
-            rules,
-            ctx
+
+        Status status =
+            AbiScanner.scan(data, ctx.shapes, ctx.captures.locations)
+                ? _walk(rules, ctx)
+                : Status.Malformed;
+
+        return (
+            uint8(status),
+            status == Status.Ok ? ctx.consumptions : new Consumption[](0)
         );
-        if (status != Status.Ok) {
-            return (uint8(status), new Consumption[](0));
-        }
-        return (0, next);
     }
 
     /**
@@ -87,7 +106,55 @@ contract Evaluator is IEvaluator {
     }
 
     /**
-     * @dev Reads the packed condition from the runtime code at `conditionPointer`.
+     * @dev Dispatches a rule to its operator after a successful ABI scan.
+     *      Container operators call `_walk` recursively for their children.
+     *      On failure, `ctx.consumptions` remains unchanged.
+     */
+    function _walk(
+        Rule rule,
+        Context memory ctx
+    ) private view returns (Status) {
+        Operator operator = rule.operator();
+
+        // Equal, NotEqual, GreaterThan, LessThan: the most common, checked first
+        if (operator <= Operator.LessThan) {
+            return Comparison.evaluate(rule, ctx);
+        }
+
+        if (operator == Operator.And || operator == Operator.Or) {
+            return Logical.evaluate(rule, ctx, _walk);
+        }
+
+        if (operator == Operator.Some || operator == Operator.Every) {
+            return Iteration.evaluate(rule, ctx, _walk);
+        }
+
+        if (operator == Operator.Slice) {
+            return Slice.evaluate(rule, ctx, _walk);
+        }
+
+        if (operator == Operator.Call) {
+            return Call.evaluate(rule, ctx, _walk);
+        }
+
+        if (operator == Operator.Bitmask) {
+            return Bitmask.evaluate(rule, ctx);
+        }
+
+        if (operator == Operator.WithinRatio) {
+            return WithinRatio.evaluate(rule, ctx);
+        }
+
+        if (operator == Operator.WithinAllowance) {
+            return WithinAllowance.evaluate(rule, ctx);
+        }
+
+        // Unreachable: every operator is handled above
+        return Status.Malformed;
+    }
+
+    /**
+     * @dev Reads the packed condition from the code at `conditionPointer`.
      *
      *      Skips the leading `0x00` (STOP) that Core prepends to prevent
      *      execution of the stored bytes.

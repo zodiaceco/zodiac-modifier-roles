@@ -8,6 +8,7 @@ import {IRolesCore} from "../interfaces/IRolesCore.sol";
 
 import {Units} from "../Units.sol";
 import {Operand} from "../pointers/Operand.sol";
+import {Rule} from "../pointers/Rule.sol";
 
 import {Captures, Consumption, Context, Status} from "../EvaluatorTypes.sol";
 
@@ -33,10 +34,10 @@ import {Captures, Consumption, Context, Status} from "../EvaluatorTypes.sol";
  */
 library WithinAllowance {
     function evaluate(
-        Operand operands,
-        uint256 operandCount,
+        Rule rule,
         Context memory ctx
-    ) internal view returns (Status status) {
+    ) internal view returns (Status) {
+        (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
 
         (bool ok, bytes32 allowanceKey) = operands.asWord(captures);
@@ -46,6 +47,7 @@ library WithinAllowance {
         (ok, amount) = operands.atIndex(1).asUint(captures);
         if (!ok) return Status.Malformed;
 
+        Status status;
         uint256 denominator;
         (status, amount, denominator) = Units.align(
             amount,

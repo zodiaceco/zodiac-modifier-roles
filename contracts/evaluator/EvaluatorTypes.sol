@@ -87,7 +87,7 @@ enum Interpretation {
     Int
 }
 
-/// @dev Evaluation state prepared by `Unpacker` and threaded through `Engine`.
+/// @dev Evaluation state prepared by `Unpacker` and shared by the operators.
 struct Context {
     address core;
     Shape shapes;
