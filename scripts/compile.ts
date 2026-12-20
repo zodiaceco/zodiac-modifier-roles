@@ -32,7 +32,7 @@ const SOLC_VERSION = "0.8.39";
 
 const settings = {
   evmVersion: "cancun",
-  optimizer: { enabled: true, runs: 10 },
+  optimizer: { enabled: true, runs: 1000 },
   outputSelection: {
     "*": {
       "*": [

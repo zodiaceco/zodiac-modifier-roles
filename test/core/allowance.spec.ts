@@ -47,13 +47,13 @@ type FnName = keyof typeof selectors;
  * This file verifies:
  * - Accrual (`AllowanceLib.accrue`): how refills accumulate over elapsed
  *   periods, read through `allowance`.
- * - Settlement (`_settle`): what an execution writes back to storage, read
+ * - Settlement: what a successful execution writes back to storage, read
  *   raw through `allowanceRaw` (balance and accrual point written, refill
  *   configuration untouched), and the `ConsumeAllowance` events.
  *
  * Configuring allowances (`setAllowance`, `updateAllowance`) is tested in
- * `setup.spec.ts`; threading consumption through the Evaluator, in
- * `authorization.spec.ts` and `operators/`.
+ * `configuration.spec.ts`. Tests in `authorization.spec.ts` and `operators/`
+ * cover how the evaluator tracks consumption.
  */
 describe("AllowanceTracking", () => {
   after(async () => {
@@ -547,9 +547,11 @@ describe("AllowanceTracking", () => {
       });
     });
 
-    it("settles each allowance once, with the batch's total consumption of it", async () => {
+    it("charges each allowance its batch total and consumes one role use", async () => {
       const {
         roles,
+        member,
+        ROLE_KEY,
         testContractAddress,
         ALLOWANCE_KEY,
         allowWithin,
@@ -558,6 +560,13 @@ describe("AllowanceTracking", () => {
       } = await loadFixture(setupBatch);
       const OTHER_KEY = keccak256(toBytes("OTHER_ALLOWANCE"));
 
+      await roles.write.grantRole([
+        ROLE_KEY,
+        member.account.address,
+        0n,
+        0n,
+        2n,
+      ]);
       await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n]);
       await roles.write.setAllowance([OTHER_KEY, 500n, 0n, 0n, 0n, 0n]);
       await allowWithin("oneParamStatic", [ALLOWANCE_KEY]);
@@ -597,6 +606,11 @@ describe("AllowanceTracking", () => {
       ]);
       assert.equal((await stored(ALLOWANCE_KEY)).balance, 920n);
       assert.equal((await stored(OTHER_KEY)).balance, 480n);
+      const [, , , usesLeft] = await roles.read.membership([
+        ROLE_KEY,
+        member.account.address,
+      ]);
+      assert.equal(usesLeft, 1n);
     });
 
     it("does not emit ConsumeAllowance without a WithinAllowance condition", async () => {

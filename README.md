@@ -87,6 +87,11 @@ and the compiler data for deployment and verification (`build/build-info.json`).
 
 #### Mastercopies
 
+Deploy the Roles mastercopy without constructor arguments. Direct calls to
+`setUp` on the mastercopy revert. Create each Roles instance through
+`ModuleProxyFactory` with `setUp(abi.encode(owner, avatar, target, evaluator))`
+as the initializer so the proxy is configured in the deployment transaction.
+
 Copy `.env.sample` to `.env` and fill in your keys, then:
 
 ```bash

@@ -9,8 +9,6 @@ import { join } from "node:path";
 import { zeroHash, type Address, type Hex } from "viem";
 import { predictSingletonAddress } from "@zodiaceco/core-contracts";
 
-const AddressOne = "0x0000000000000000000000000000000000000001";
-
 type ConstructorArgs = { types: string[]; values: string[] };
 
 export type MastercopyDeployment = {
@@ -51,10 +49,8 @@ export function readBuildInfo(): BuildInfo {
 export function buildMastercopyDeployments(
   buildInfo = readBuildInfo(),
 ): MastercopyDeployment[] {
-  const deployment = (
-    contract: string,
-    constructorArgs: ConstructorArgs = { types: [], values: [] },
-  ): MastercopyDeployment => {
+  const deployment = (contract: string): MastercopyDeployment => {
+    const constructorArgs: ConstructorArgs = { types: [], values: [] };
     const compiled = buildInfo.contracts[contract];
     if (!compiled) throw new Error(`${contract} is not in the build`);
     const { bytecode } = compiled;
@@ -75,10 +71,7 @@ export function buildMastercopyDeployments(
     deployment(
       "contracts/periphery/signing/SignTypedMessageLib.sol:SignTypedMessageLib",
     ),
-    deployment("contracts/Roles.sol:Roles", {
-      types: ["address", "address", "address", "address"],
-      values: [AddressOne, AddressOne, AddressOne, AddressOne],
-    }),
+    deployment("contracts/Roles.sol:Roles"),
   ];
 }
 

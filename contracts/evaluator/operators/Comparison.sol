@@ -55,7 +55,7 @@ library Comparison {
             (bool yOk, bytes memory y) = right.asBytes(captures);
             if (!xOk || !yOk) return Status.Malformed;
 
-            return _equality(operator, keccak256(x) == keccak256(y));
+            return _status(operator, keccak256(x) == keccak256(y));
         }
 
         (bool aOk, bytes32 a) = left.asWord(captures);
@@ -63,7 +63,7 @@ library Comparison {
         if (!aOk || !bOk) return Status.Malformed;
 
         if (operator == Operator.Equal || operator == Operator.NotEqual) {
-            return _equality(operator, a == b);
+            return _status(operator, a == b);
         }
 
         bool signed = i == Interpretation.Int;
@@ -79,7 +79,7 @@ library Comparison {
                 : Status.NotLessThan;
     }
 
-    function _equality(
+    function _status(
         Operator operator,
         bool isEqual
     ) private pure returns (Status) {

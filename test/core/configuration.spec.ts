@@ -42,7 +42,7 @@ const abi = parseAbi([
 ]);
 
 /**
- * Setup tests
+ * Configuration tests
  *
  * Scope: Configuration API.
  *
@@ -55,7 +55,7 @@ const abi = parseAbi([
  * It ensures that configuration changes are correctly applied to storage and that relevant events are emitted.
  */
 
-describe("Setup", () => {
+describe("Configuration", () => {
   after(async () => {
     await connection.close();
   });
@@ -2241,7 +2241,7 @@ describe("Setup", () => {
       const selector1 = toFunctionSelector("doNothing()");
       const selector2 = toFunctionSelector("doEvenLess()");
 
-      // Setup: member has ROLE_KEY, grant them both roles
+      // Grant both roles to the same module.
       await roles.write.grantRole([
         ROLE_KEY,
         member.account.address,

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
-import { encodeAbiParameters, getAddress, zeroHash } from "viem";
+import {
+  encodeAbiParameters,
+  getAddress,
+  parseAbiParameters,
+  zeroAddress,
+  zeroHash,
+} from "viem";
 import {
   deployFactories,
   deployProxy,
@@ -14,15 +20,13 @@ const { viem, networkHelpers, provider } = connection;
 const { loadFixture } = networkHelpers;
 const { deployEvaluator } = createSetup(connection);
 
-const AddressOne = "0x0000000000000000000000000000000000000001";
-
 /**
  * Factory tests
  *
  * Scope: Module Deployment & Initialization.
  *
  * This file verifies the deployment process via the ModuleProxyFactory:
- * - Master Copy Safety: Ensuring the master copy is initialized and cannot be taken over.
+ * - Master Copy Safety: Ensuring the master copy rejects direct initialization.
  * - Proxy Deployment: Verifying that new module proxies are correctly deployed and initialized with the specified parameters.
  */
 
@@ -35,32 +39,28 @@ describe("Module works with factory", () => {
     const evaluator = await deployEvaluator();
     const evaluatorAddress = evaluator.address;
 
-    const masterCopy = await viem.deployContract("Roles", [
-      AddressOne,
-      AddressOne,
-      AddressOne,
-      AddressOne,
-    ]);
+    const masterCopy = await viem.deployContract("Roles");
     return { masterCopy, evaluatorAddress, eip1193Provider: provider };
   }
 
-  it("should throw because master copy is already initialized", async () => {
-    const { masterCopy } = await loadFixture(setup);
-    const encodedParams = encodeAbiParameters(
+  it("rejects direct initialization of the master copy", async () => {
+    const { masterCopy, evaluatorAddress } = await loadFixture(setup);
+    const [owner, avatar, target] = await viem.getWalletClients();
+    const params = encodeAbiParameters(
+      parseAbiParameters("address, address, address, address"),
       [
-        { type: "address" },
-        { type: "address" },
-        { type: "address" },
-        { type: "address" },
+        owner.account.address,
+        avatar.account.address,
+        target.account.address,
+        evaluatorAddress,
       ],
-      [AddressOne, AddressOne, AddressOne, AddressOne],
     );
-
     await viem.assertions.revertWithCustomError(
-      masterCopy.write.setUp([encodedParams]),
+      masterCopy.write.setUp([params]),
       masterCopy,
       "AlreadyInitialized",
     );
+    assert.equal(await masterCopy.read.owner(), zeroAddress);
   });
 
   it("should deploy new roles module proxy", async () => {
@@ -88,6 +88,8 @@ describe("Module works with factory", () => {
       getAddress(deployProxyAddress),
     );
 
+    assert.equal(await proxy.read.owner(), getAddress(owner.account.address));
+    assert.equal(await proxy.read.target(), getAddress(target.account.address));
     assert.equal(
       getAddress(await proxy.read.avatar()),
       getAddress(avatar.account.address),
@@ -95,6 +97,31 @@ describe("Module works with factory", () => {
     assert.equal(
       getAddress(await proxy.read.evaluator()),
       getAddress(evaluatorAddress),
+    );
+
+    const [event] = await proxy.getEvents.RolesModSetup({}, { fromBlock: 0n });
+    const client = await viem.getPublicClient();
+    const { to: factory } = await client.getTransaction({
+      hash: event.transactionHash,
+    });
+    await viem.assertions.emitWithArgs(
+      event.transactionHash,
+      proxy,
+      "RolesModSetup",
+      [
+        factory,
+        owner.account.address,
+        avatar.account.address,
+        target.account.address,
+        evaluatorAddress,
+        await proxy.read.VERSION(),
+      ],
+    );
+    await viem.assertions.notEmit(event.transactionHash, proxy, "SetEvaluator");
+    await viem.assertions.revertWithCustomError(
+      proxy.write.setUp(["0x"]),
+      proxy,
+      "AlreadyInitialized",
     );
   });
 });

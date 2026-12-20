@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
+  encodeAbiParameters,
   encodeFunctionData,
   getAbiItem,
   getAddress,
@@ -121,72 +122,32 @@ describe("Core / Evaluator split", () => {
   }
 
   describe("evaluator configuration & hot-swapping", () => {
-    it("sets the initial evaluator during deployment and emits RolesModSetup without SetEvaluator", async () => {
-      const { owner, avatarAddress, evaluatorAddress } =
-        await loadFixture(setup);
-
-      const { contract: roles, deploymentTransaction } =
-        await viem.sendDeploymentTransaction("Roles", [
-          owner.account.address,
-          avatarAddress,
-          avatarAddress,
-          evaluatorAddress,
-        ]);
-
-      assert.equal(
-        getAddress(await roles.read.evaluator()),
-        getAddress(evaluatorAddress),
-      );
-      await viem.assertions.emitWithArgs(
-        deploymentTransaction.hash,
-        roles,
-        "RolesModSetup",
-        [
-          owner.account.address,
-          owner.account.address,
-          avatarAddress,
-          avatarAddress,
-          evaluatorAddress,
-          await roles.read.VERSION(),
-        ],
-      );
-      await viem.assertions.notEmit(
-        deploymentTransaction.hash,
-        roles,
-        "SetEvaluator",
-      );
-    });
-
-    it("reverts ZeroAddressNotAllowed if initial evaluator is address(0)", async () => {
-      const { roles, owner, avatarAddress } = await loadFixture(setup);
-
-      await viem.assertions.revertWithCustomError(
-        deployRolesMod(
-          owner.account.address,
-          avatarAddress,
-          avatarAddress,
-          zeroAddress,
-        ) as Promise<any>,
-        roles,
-        "ZeroAddressNotAllowed",
-      );
-    });
-
-    it("reverts ZeroAddressNotAllowed if avatar or target is address(0)", async () => {
+    it("rejects a zero owner, avatar, target or evaluator during setup", async () => {
       const { roles, owner, avatarAddress, evaluatorAddress } =
         await loadFixture(setup);
+      const ownerAddress = owner.account.address;
 
-      for (const [avatar, target] of [
-        [zeroAddress, avatarAddress],
-        [avatarAddress, zeroAddress],
+      for (const [initialOwner, avatar, target, evaluator] of [
+        [zeroAddress, avatarAddress, avatarAddress, evaluatorAddress],
+        [ownerAddress, zeroAddress, avatarAddress, evaluatorAddress],
+        [ownerAddress, avatarAddress, zeroAddress, evaluatorAddress],
+        [ownerAddress, avatarAddress, avatarAddress, zeroAddress],
       ] as const) {
+        const params = encodeAbiParameters(
+          [
+            { type: "address" },
+            { type: "address" },
+            { type: "address" },
+            { type: "address" },
+          ],
+          [initialOwner, avatar, target, evaluator],
+        );
+        // Simulate fresh proxy storage to observe the underlying setup error.
+        // The factory wraps all setup reverts in FailedInitialization.
         await viem.assertions.revertWithCustomError(
-          deployRolesMod(
-            owner.account.address,
-            avatar,
-            target,
-            evaluatorAddress,
-          ) as Promise<any>,
+          roles.simulate.setUp([params], {
+            stateOverride: [{ address: roles.address, state: [] }],
+          }),
           roles,
           "ZeroAddressNotAllowed",
         );

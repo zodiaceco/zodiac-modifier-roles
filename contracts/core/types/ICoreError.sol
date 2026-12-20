@@ -19,9 +19,6 @@ interface ICoreError {
     /// The signed transaction's deadline has passed
     error SignatureExpired();
 
-    /// Reentrant call detected
-    error Reentrancy();
-
     /*//////////////////////////////////////////////////////////////
                           AUTHORIZATION ERRORS
     //////////////////////////////////////////////////////////////*/
@@ -63,7 +60,7 @@ interface ICoreError {
     error EvaluatorNotAContract(address evaluator);
 
     /*//////////////////////////////////////////////////////////////
-                              SETUP ERRORS
+                           CONFIGURATION ERRORS
     //////////////////////////////////////////////////////////////*/
 
     /// address(0) is not allowed

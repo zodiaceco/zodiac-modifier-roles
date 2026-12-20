@@ -1,6 +1,9 @@
 import { toFunctionSelector } from "viem";
 import type { Address, Hex } from "viem";
-import { deployFactories } from "@zodiaceco/core-contracts/tooling";
+import {
+  deployFactories,
+  deployProxy,
+} from "@zodiaceco/core-contracts/tooling";
 
 import { Evaluator } from "../build/contracts.ts";
 import type { RolesContract } from "./utils.ts";
@@ -36,7 +39,17 @@ export function createSetup({ viem, provider }: Connection) {
     await deployFactories({ provider });
 
     const evaluator = evaluatorAddress ?? (await deployEvaluator()).address;
-    return viem.deployContract("Roles", [owner, avatar, target, evaluator]);
+    const mastercopy = await viem.deployContract("Roles");
+    const { address } = await deployProxy({
+      mastercopy: mastercopy.address,
+      setupArgs: {
+        types: ["address", "address", "address", "address"],
+        values: [owner, avatar, target, evaluator],
+      },
+      saltNonce: 0n,
+      provider,
+    });
+    return viem.getContractAt("Roles", address);
   }
 
   /** MultiSend and its unwrapper, registered on `roles` (as its owner). */

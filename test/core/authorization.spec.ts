@@ -56,8 +56,8 @@ const ONE_PARAM = toFunctionSelector("oneParamStatic(uint256)");
 /**
  * Authorization tests
  *
- * Scope: `_authorize` and `_authorizeCall` in `core/Authorization.sol`, and the
- * permission setters in `core/Setup.sol`.
+ * Scope: Permission checks in `core/Authorization.sol` and permission setters
+ * in `core/Configuration.sol`. Membership checks are covered in `membership.spec.ts`.
  *
  * Structured to mirror the contract's evaluation pipeline:
  * 1. Calldata length & selector boundaries (`FunctionSignatureTooShort`, empty calldata)
@@ -2356,7 +2356,7 @@ describe("Authorization", () => {
         },
       ]);
 
-      // Inner call to MultiSend is checked via _authorizeCall, not unwrapped again
+      // _authorizeCall treats the nested MultiSend as a single call.
       await viem.assertions.revertWithCustomErrorWithArgs(
         exec(multisendAddress, outerBatch, { operation: 1 }),
         roles,
@@ -2399,7 +2399,7 @@ describe("Authorization", () => {
         },
       ]);
 
-      // Now goes directly through _authorizeCall, where MultiSend has no permission
+      // Without an unwrapper, MultiSend itself needs permission.
       await viem.assertions.revertWithCustomErrorWithArgs(
         exec(multisendAddress, batchData, { operation: 1 }),
         roles,
