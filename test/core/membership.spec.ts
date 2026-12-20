@@ -72,7 +72,7 @@ describe("Membership", () => {
     };
   }
 
-  describe("_authenticate", () => {
+  describe("membership checks", () => {
     it("reverts when caller is not an enabled module", async () => {
       const { roles, other, testContractAddress } = await loadFixture(setup);
 

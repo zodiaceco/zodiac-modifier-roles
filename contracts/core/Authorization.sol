@@ -10,26 +10,22 @@ import "../interfaces/ITransactionUnwrapper.sol";
 import "./RolesStorage.sol";
 
 /**
- * @title Authorization - Checks each call against a single role permission.
- *
- * @dev   Runs in three steps:
- *
- *          1. Permission resolution — check per-function, then target-wide,
- *                                     then global entries
- *          2. Execution options     — check ETH sending and delegatecall
- *          3. Condition evaluation  — check the call against its condition
- *
- *        Steps 2 and 3 check only the single permission selected in step 1;
- *        rejection reverts without trying any fallback.
+ * @title Authorization - Checks membership and role permissions.
  */
 abstract contract Authorization is RolesStorage {
+    /// @dev Checks `module`'s membership in `roleKey` and authorizes the call
+    ///      (or each unwrapped inner call), returning accumulated allowance
+    ///      consumptions.
     function _authorize(
         bytes32 roleKey,
+        address module,
         address to,
         uint256 value,
         bytes calldata data,
         Operation operation
     ) internal view returns (Consumption[] memory consumptions) {
+        _requireMembership(roleKey, module);
+
         address adapter = _unwrapper(to, data);
         if (adapter == address(0)) {
             return
@@ -60,7 +56,26 @@ abstract contract Authorization is RolesStorage {
         }
     }
 
-    /// @dev Checks one call, either standalone or part of a bundle.
+    function _requireMembership(bytes32 roleKey, address module) private view {
+        // Never authorize the zero role
+        require(roleKey != 0, NoMembership());
+        Membership memory m = roles[roleKey].members[module];
+        require(m.usesLeft != 0, NoMembership());
+        require(block.timestamp >= m.start, MembershipNotYetValid());
+        require(block.timestamp <= m.end, MembershipExpired());
+    }
+
+    /**
+     * @dev Checks one call against a single role permission.
+     *
+     *        1. Permission resolution — check per-function, then target-wide,
+     *                                   then global entries
+     *        2. Execution options     — check ETH sending and delegatecall
+     *        3. Condition evaluation  — evaluate the permission's condition
+     *
+     *      Steps 2 and 3 use only the permission selected in step 1.
+     *      If either check fails, revert without trying a fallback.
+     */
     function _authorizeCall(
         bytes32 roleKey,
         Transaction memory transaction,

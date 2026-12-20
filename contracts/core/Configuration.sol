@@ -9,8 +9,8 @@ import "./RolesStorage.sol";
 import {SSTORE2} from "./libraries/SSTORE2.sol";
 
 /**
- * @title Setup - Owner configuration of roles, permissions, allowances, and
- *        unwrappers.
+ * @title Configuration - Configures role membership, permissions, allowances,
+ *        the evaluator, and transaction unwrappers.
  *
  * @dev   See `Authorization` for lookup order and `CoreTypes` for storage
  *        layouts.
@@ -31,49 +31,7 @@ import {SSTORE2} from "./libraries/SSTORE2.sol";
  *        Clearing an entry can widen access by exposing a less restrictive
  *        fallback.
  */
-abstract contract Setup is RolesStorage {
-    /*//////////////////////////////////////////////////////////////
-                            INITIALIZATION
-    //////////////////////////////////////////////////////////////*/
-
-    function setUp(
-        bytes memory initParams
-    ) public virtual override initializer {
-        (
-            address _owner,
-            address _avatar,
-            address _target,
-            address _evaluator
-        ) = abi.decode(initParams, (address, address, address, address));
-        _requireNonZeroAddress(_avatar);
-        _requireNonZeroAddress(_target);
-        _requireNonZeroAddress(_evaluator);
-        _transferOwnership(_owner);
-        avatar = _avatar;
-        target = _target;
-        evaluator = _evaluator;
-
-        setupModules();
-
-        emit RolesModSetup(
-            msg.sender,
-            _owner,
-            _avatar,
-            _target,
-            _evaluator,
-            VERSION
-        );
-    }
-
-    /// @dev   Sets the stateless condition evaluator contract.
-    /// @param evaluator_ Evaluator contract address.
-    function setEvaluator(address evaluator_) external onlyOwner {
-        _requireNonZeroAddress(evaluator_);
-        require(evaluator_.code.length != 0, EvaluatorNotAContract(evaluator_));
-        evaluator = evaluator_;
-        emit SetEvaluator(evaluator_);
-    }
-
+abstract contract Configuration is RolesStorage {
     /*//////////////////////////////////////////////////////////////
                            ROLE MEMBERSHIP
     //////////////////////////////////////////////////////////////*/
@@ -347,6 +305,15 @@ abstract contract Setup is RolesStorage {
                               ADAPTERS
     //////////////////////////////////////////////////////////////*/
 
+    /// @dev   Sets the stateless condition evaluator contract.
+    /// @param evaluator_ Evaluator contract address.
+    function setEvaluator(address evaluator_) external onlyOwner {
+        _requireNonZeroAddress(evaluator_);
+        require(evaluator_.code.length != 0, EvaluatorNotAContract(evaluator_));
+        evaluator = evaluator_;
+        emit SetEvaluator(evaluator_);
+    }
+
     function setTransactionUnwrapper(
         address to,
         bytes4 selector,
@@ -369,7 +336,7 @@ abstract contract Setup is RolesStorage {
         return (uint256(options) << 160) | uint160(conditionPointer);
     }
 
-    function _requireNonZeroAddress(address targetAddress) private pure {
+    function _requireNonZeroAddress(address targetAddress) internal pure {
         require(targetAddress != address(0), ZeroAddressNotAllowed());
     }
 }

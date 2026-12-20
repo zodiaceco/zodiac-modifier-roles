@@ -11,7 +11,7 @@ import {ExecutionOptions} from "./CoreTypes.sol";
  */
 interface ICoreEvent {
     /*//////////////////////////////////////////////////////////////
-                             SETUP EVENTS
+                           CONFIGURATION EVENTS
     //////////////////////////////////////////////////////////////*/
 
     /// Emitted when the Roles Mod is initialized

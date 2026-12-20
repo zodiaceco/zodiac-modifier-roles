@@ -7,43 +7,83 @@ pragma solidity >=0.8.28 <0.9.0;
 import {Consumption} from "../interfaces/IEvaluator.sol";
 
 import "./Authorization.sol";
+import {Settlement} from "./Settlement.sol";
 
 import {RoleTx} from "./libraries/RoleTx.sol";
 
 /**
- * @title Execution - Executes transactions under a module's default or
- *        explicitly selected role.
+ * @title Execution - Role-authorized transaction entrypoints.
+ *
+ * @dev   Every entrypoint runs the same lifecycle:
+ *          1. Authenticate caller (`moduleOnly`) or signer (`moduleOnlySigned`)
+ *             as an enabled module (shared reentrancy lock + pause check).
+ *          2. Authorize via `_authorize`; reverts on membership, permission,
+ *             unwrapper, or condition failure.
+ *          3. Forward to `target`; if `target` reverts, the revert propagates
+ *             and all state changes roll back.
+ *          4. Settle allowance and membership usage only if `target` returns
+ *             `true`; reverts with `AllowanceExceeded` if an allowance cannot
+ *             cover its consumption.
  */
-abstract contract Execution is Authorization {
+abstract contract Execution is Authorization, Settlement {
     /*//////////////////////////////////////////////////////////////
                       STANDARD EXECUTION (IAvatar)
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev    Passes a transaction to the modifier using the caller's default
-    ///         role. Returns false, without reverting, if the inner execution
-    ///         fails.
+    /// @notice Executes a transaction using `msg.sender`'s default role.
+    ///
+    /// @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
+    ///         role.
+    ///
+    ///         Returns `false` without settling if `target` returns `false`.
+    ///
     /// @param  to Destination address of module transaction
     /// @param  value Ether value of module transaction
     /// @param  data Data payload of module transaction
     /// @param  operation Operation type of module transaction
-    /// @notice Can only be called by enabled modules
+    /// @return success Whether `target` reported success
     function execTransactionFromModule(
         address to,
         uint256 value,
         bytes calldata data,
         Operation operation
-    ) public override nonReentrant moduleOnly returns (bool success) {
-        (success, ) = _exec(to, value, data, operation, _defaultRole());
+    ) public override moduleOnly returns (bool success) {
+        bytes32 roleKey = defaultRoles[msg.sender];
+        require(roleKey != 0, NoDefaultRole());
+        Consumption[] memory consumptions = _authorize(
+            roleKey,
+            msg.sender,
+            to,
+            value,
+            data,
+            operation
+        );
+        success = IAvatar(target).execTransactionFromModule(
+            to,
+            value,
+            data,
+            operation
+        );
+        if (success) {
+            _settle(roleKey, msg.sender, consumptions);
+        }
     }
 
-    /// @dev    Passes a transaction to the modifier using the caller's default
-    ///         role. Returns false and the revert data, without reverting, if
-    ///         the inner execution fails.
+    /// @notice Executes a transaction using `msg.sender`'s default role and
+    ///         returns data.
+    ///
+    /// @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
+    ///         role.
+    ///
+    ///         Returns `false` and the inner call's revert data without
+    ///         settling if `target` returns `false`.
+    ///
     /// @param  to Destination address of module transaction
     /// @param  value Ether value of module transaction
     /// @param  data Data payload of module transaction
     /// @param  operation Operation type of module transaction
-    /// @notice Can only be called by enabled modules
+    /// @return success Whether `target` reported success
+    /// @return returnData Data returned by `target` (revert data on failure)
     function execTransactionFromModuleReturnData(
         address to,
         uint256 value,
@@ -52,64 +92,82 @@ abstract contract Execution is Authorization {
     )
         public
         override
-        nonReentrant
         moduleOnly
         returns (bool success, bytes memory returnData)
     {
-        return _exec(to, value, data, operation, _defaultRole());
+        bytes32 roleKey = defaultRoles[msg.sender];
+        require(roleKey != 0, NoDefaultRole());
+        Consumption[] memory consumptions = _authorize(
+            roleKey,
+            msg.sender,
+            to,
+            value,
+            data,
+            operation
+        );
+        (success, returnData) = IAvatar(target)
+            .execTransactionFromModuleReturnData(to, value, data, operation);
+        if (success) {
+            _settle(roleKey, msg.sender, consumptions);
+        }
     }
 
     /*//////////////////////////////////////////////////////////////
                            ROLE EXECUTION
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev    Passes a transaction to the modifier assuming the specified
-    ///         role. Reverts with ModuleTransactionFailed(returnData) if the
-    ///         inner execution fails.
+    /// @notice Executes a transaction under `roleKey` for `msg.sender`.
+    ///
+    /// @dev    Reverts with `ModuleTransactionFailed` if `target` returns
+    ///         `false`.
+    ///
     /// @param  to Destination address of module transaction
     /// @param  value Ether value of module transaction
     /// @param  data Data payload of module transaction
     /// @param  operation Operation type of module transaction
-    /// @param  roleKey Identifier of the role to assume for this transaction
-    /// @return returnData Data returned by the inner execution
-    /// @notice Can only be called by enabled modules
+    /// @param  roleKey Role to authorize the transaction
+    /// @return returnData Data returned by `target` on success
     function execTransactionWithRole(
         address to,
         uint256 value,
         bytes calldata data,
         Operation operation,
         bytes32 roleKey
-    ) external nonReentrant moduleOnly returns (bytes memory returnData) {
-        return _execOrRevert(to, value, data, operation, roleKey);
+    ) external moduleOnly returns (bytes memory returnData) {
+        return _execOrRevert(roleKey, msg.sender, to, value, data, operation);
     }
 
-    /// @dev    Relayed variant of execTransactionWithRole, signed by an enabled
-    ///         module (EIP-712 over RoleTx, EOA or ERC-1271). Reverts with
-    ///         ModuleTransactionFailed(returnData) if the inner execution
-    ///         fails, leaving the signature unconsumed.
-    /// @param  roleTx The signed transaction
-    /// @param  signature Signature by the module over the EIP-712 digest of
-    ///         roleTx
-    /// @return returnData Data returned by the inner execution
+    /// @notice Executes a signed transaction under `tx.roleKey` for `tx.module`.
+    ///
+    /// @dev    Anyone may relay `tx` with a valid EIP-712 signature from
+    ///         `tx.module`.
+    ///
+    ///         Reverts with `SignatureExpired` after `tx.deadline`, or with
+    ///         `ModuleTransactionFailed` if `target` returns `false`.
+    ///
+    ///         The signature digest is consumed only if execution and
+    ///         settlement succeed.
+    ///
+    /// @param  tx_ The signed transaction
+    /// @param  signature EIP-712 signature by `tx.module` over `tx`
+    /// @return returnData Data returned by `target` on success
     function execTransactionWithRoleSigned(
-        RoleTx calldata roleTx,
+        RoleTx calldata tx_,
         bytes calldata signature
     )
         external
-        nonReentrant
-        moduleOnlySigned(roleTx.hashStruct(), signature)
+        moduleOnlySigned(tx_.module, tx_.hashStruct(), signature)
         returns (bytes memory returnData)
     {
-        address signer = sentOrSignedByModule();
-        require(signer == roleTx.module, NotAuthorized(signer));
-        require(block.timestamp <= roleTx.deadline, SignatureExpired());
+        require(block.timestamp <= tx_.deadline, SignatureExpired());
         return
             _execOrRevert(
-                roleTx.to,
-                roleTx.value,
-                roleTx.data,
-                roleTx.operation,
-                roleTx.roleKey
+                tx_.roleKey,
+                tx_.module,
+                tx_.to,
+                tx_.value,
+                tx_.data,
+                tx_.operation
             );
     }
 
@@ -117,113 +175,28 @@ abstract contract Execution is Authorization {
                                INTERNALS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Does not revert if the inner execution fails, for IAvatar
-    ///      compatibility.
-    function _exec(
+    /// @dev Reverts with `ModuleTransactionFailed(returnData)` if `target`
+    ///      returns `false`.
+    function _execOrRevert(
+        bytes32 roleKey,
+        address module,
         address to,
         uint256 value,
         bytes calldata data,
-        Operation operation,
-        bytes32 roleKey
-    ) private returns (bool success, bytes memory returnData) {
-        address module = _authenticate(roleKey);
+        Operation operation
+    ) private returns (bytes memory returnData) {
         Consumption[] memory consumptions = _authorize(
             roleKey,
+            module,
             to,
             value,
             data,
             operation
         );
-
+        bool success;
         (success, returnData) = IAvatar(target)
             .execTransactionFromModuleReturnData(to, value, data, operation);
-
-        if (success) {
-            _settle(roleKey, module, consumptions);
-        }
-    }
-
-    /// @dev Reverts if the inner execution fails.
-    function _execOrRevert(
-        address to,
-        uint256 value,
-        bytes calldata data,
-        Operation operation,
-        bytes32 roleKey
-    ) private returns (bytes memory returnData) {
-        bool success;
-        (success, returnData) = _exec(to, value, data, operation, roleKey);
         require(success, ModuleTransactionFailed(returnData));
-    }
-
-    function _authenticate(
-        bytes32 roleKey
-    ) private view returns (address module) {
-        // Never authorize the zero role
-        require(roleKey != 0, NoMembership());
-
-        module = sentOrSignedByModule();
-        Membership memory m = roles[roleKey].members[module];
-        require(m.usesLeft != 0, NoMembership());
-        require(block.timestamp >= m.start, MembershipNotYetValid());
-        require(block.timestamp <= m.end, MembershipExpired());
-    }
-
-    /**
-     * @dev   Settles allowance consumption and membership updates after a
-     *        successful execution.
-     */
-    function _settle(
-        bytes32 roleKey,
-        address module,
-        Consumption[] memory consumptions
-    ) private {
-        uint256 count = consumptions.length;
-        for (uint256 i; i < count; ++i) {
-            Consumption memory consumption = consumptions[i];
-
-            Allowance storage allowance = allowances[consumption.allowanceKey];
-            (uint128 balance, uint64 timestamp) = allowance.accrue(
-                uint64(block.timestamp)
-            );
-            require(
-                consumption.consumed <= balance,
-                AllowanceExceeded(consumption.allowanceKey)
-            );
-            uint128 updatedBalance = balance - consumption.consumed;
-            allowance.commit(updatedBalance, timestamp);
-
-            emit ConsumeAllowance(
-                consumption.allowanceKey,
-                consumption.consumed,
-                updatedBalance
-            );
-        }
-
-        /*
-         * Re-read membership after execution, in case the call revoked,
-         * renounced or updated it.
-         *
-         * Nothing to settle if it was cleared or has unlimited uses.
-         */
-        Membership storage m = roles[roleKey].members[module];
-        uint128 usesLeft = m.usesLeft;
-        if (usesLeft == 0 || usesLeft == type(uint128).max) return;
-
-        if (usesLeft > 1) {
-            usesLeft -= 1;
-            m.usesLeft = usesLeft;
-            emit UpdateRole(roleKey, module, m.start, m.end, usesLeft);
-        } else {
-            delete roles[roleKey].members[module];
-            emit RevokeRole(roleKey, module);
-        }
-    }
-
-    function _defaultRole() private view returns (bytes32 roleKey) {
-        // Only direct IAvatar calls use a default role, so
-        // sentOrSignedByModule() would always return msg.sender here.
-        roleKey = defaultRoles[msg.sender];
-        require(roleKey != 0, NoDefaultRole());
+        _settle(roleKey, module, consumptions);
     }
 }

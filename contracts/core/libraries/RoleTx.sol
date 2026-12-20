@@ -17,8 +17,8 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
  * @custom:member data Transaction calldata.
  * @custom:member operation Transaction operation.
  * @custom:member roleKey Role under which the transaction is authorized.
- * @custom:member module Module authorizing the transaction; must match the
- *                recovered or ERC-1271 signer.
+ * @custom:member module Module authorizing the transaction; the signer
+ *                (EOA or ERC-1271) the signature is checked against.
  * @custom:member salt Distinguishes otherwise identical messages; each
  *                digest executes at most once.
  * @custom:member deadline Last timestamp at which the transaction may

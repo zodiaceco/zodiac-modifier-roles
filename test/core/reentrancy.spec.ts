@@ -28,9 +28,9 @@ const { deployRolesMod } = createSetup(connection);
  *
  * This file verifies that every execution entry point in the module is non-reentrant.
  * From inside a call executed through any of the four entry points, a call back into
- * any of the four reverts with `Reentrancy`, even though the caller is an enabled
- * member module whose call would otherwise be authorized. The guard is released
- * afterwards.
+ * any of the four reverts with `AlreadyAuthenticated`, even though the caller is an
+ * enabled member module whose call would otherwise be authorized. The guard is
+ * released afterwards.
  */
 
 describe("Reentrancy", () => {
@@ -113,7 +113,7 @@ describe("Reentrancy", () => {
         assert.equal(await checker.read.reentered(), false);
         assert.equal(
           await checker.read.reentryResult(),
-          toFunctionSelector("Reentrancy()"),
+          toFunctionSelector("AlreadyAuthenticated()"),
         );
         assert.equal(await checker.read.doNothingCalled(), false);
 
@@ -154,7 +154,7 @@ describe("Reentrancy", () => {
       );
       assert.equal(
         await checker.read.reentryResult(),
-        toFunctionSelector("Reentrancy()"),
+        toFunctionSelector("AlreadyAuthenticated()"),
       );
       assert.equal(await checker.read.doNothingCalled(), false);
       const [, , , usesLeft] = await roles.read.membership([roleKey, module]);

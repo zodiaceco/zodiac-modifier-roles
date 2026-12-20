@@ -24,7 +24,7 @@ struct Allowance {
 }
 
 /**
- * @title AllowanceLib - Accrues and commits packed `Allowance` storage slots.
+ * @title AllowanceLib - Accrues and consumes allowance balances.
  */
 library AllowanceLib {
     /// @dev Returns the accrued balance and timestamp at `blockTimestamp`.
@@ -85,19 +85,32 @@ library AllowanceLib {
             accruedBalance < maxRefill ? uint128(accruedBalance) : maxRefill;
     }
 
-    /// @dev Writes `newBalance` and `newTimestamp` to slot 0, preserving `period`.
-    function commit(
+    /**
+     * @dev Accrues up to now and deducts `amount`, writing the updated
+     *      balance and timestamp to slot 0 while preserving `period`.
+     *
+     *      Returns `false` without writing storage if `amount` exceeds the
+     *      accrued balance.
+     */
+    function consume(
         Allowance storage self,
-        uint128 newBalance,
-        uint64 newTimestamp
-    ) internal {
+        uint128 amount
+    ) internal returns (bool ok, uint128 remaining) {
+        (uint128 balance, uint64 timestamp) = accrue(
+            self,
+            uint64(block.timestamp)
+        );
+        if (amount > balance) return (false, 0);
+
+        remaining = balance - amount;
         uint256 slot0 =
-            (uint256(newTimestamp) << 192) |
-                (uint256(newBalance) << 64) |
+            (uint256(timestamp) << 192) |
+                (uint256(remaining) << 64) |
                 uint256(self.period);
 
         assembly {
             sstore(self.slot, slot0)
         }
+        return (true, remaining);
     }
 }

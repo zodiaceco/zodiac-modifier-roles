@@ -16,25 +16,11 @@ import "./types/CoreTypes.sol";
  * @title RolesStorage - Defines shared storage for Zodiac Roles Mod
  */
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
-    string public constant VERSION = "3.0.0";
-
     mapping(bytes32 roleKey => Role) internal roles;
     mapping(bytes32 allowanceKey => Allowance) internal allowances;
     mapping(bytes32 unwrapperKey => address adapter) public unwrappers;
     mapping(address module => bytes32 roleKey) public defaultRoles;
     address public evaluator;
-
-    // uint256 to avoid packing with other slots
-    uint256 private transient _reentrancyGuard;
-
-    modifier nonReentrant() {
-        if (_reentrancyGuard != 0) {
-            revert Reentrancy();
-        }
-        _reentrancyGuard = 1;
-        _;
-        _reentrancyGuard = 0;
-    }
 
     function _unwrapperKey(
         address to,

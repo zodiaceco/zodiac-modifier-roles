@@ -44,3 +44,15 @@ contract TestAvatar {
         else (success, returnData) = to.call{value: value}(data);
     }
 }
+
+/// @dev Only the boolean selector is implemented. Requesting return data reverts.
+contract BooleanOnlyAvatar {
+    function execTransactionFromModule(
+        address,
+        uint256,
+        bytes calldata,
+        uint8
+    ) external pure returns (bool) {
+        return true;
+    }
+}
