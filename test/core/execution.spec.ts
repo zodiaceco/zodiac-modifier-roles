@@ -495,7 +495,7 @@ describe("Execution Mechanics", () => {
           account: relayer.account,
         }),
         roles,
-        "HashExecuted",
+        "HashConsumed",
         [invoker.account.address, hash],
       );
       assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);

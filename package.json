@@ -6,7 +6,7 @@
   "license": "BUSL-1.1",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gnosisguild/zodiac-modifier-roles.git"
+    "url": "https://github.com/zodiaceco/zodiac-modifier-roles.git"
   },
   "types": "./build/abis.d.ts",
   "exports": {
