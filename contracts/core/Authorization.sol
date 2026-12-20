@@ -188,6 +188,6 @@ abstract contract Authorization is RolesStorage {
         bytes calldata data
     ) private view returns (address) {
         if (data.length < 4) return address(0);
-        return unwrappers[_unwrapperKey(to, bytes4(data))];
+        return unwrappers[bytes20(to) | (bytes32(bytes4(data)) >> 160)];
     }
 }

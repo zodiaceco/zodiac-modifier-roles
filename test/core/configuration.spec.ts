@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
+  concatHex,
   encodeFunctionData,
   keccak256,
   maxUint128,
   maxUint64,
+  padHex,
   parseAbi,
   toBytes,
   toFunctionSelector,
@@ -1982,24 +1984,21 @@ describe("Configuration", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("setTransactionUnwrapper", () => {
-    it("registers unwrapper for target + selector", async () => {
+    it("stores the unwrapper under the right-padded target and selector", async () => {
       const { roles, testContractAddress } = await loadFixture(setup);
-
       const unwrapper = await viem.deployContract("MultiSendUnwrapper");
-      const unwrapperAddress = unwrapper.address;
-
       const selector = toFunctionSelector("doNothing()");
+      const key = padHex(concatHex([testContractAddress, selector]), {
+        dir: "right",
+        size: 32,
+      });
 
-      await viem.assertions.emitWithArgs(
-        roles.write.setTransactionUnwrapper([
-          testContractAddress,
-          selector,
-          unwrapperAddress,
-        ]),
-        roles,
-        "SetUnwrapAdapter",
-        [testContractAddress, selector, unwrapperAddress],
-      );
+      await roles.write.setTransactionUnwrapper([
+        testContractAddress,
+        selector,
+        unwrapper.address,
+      ]);
+      assert.equal(await roles.read.unwrappers([key]), unwrapper.address);
     });
 
     it("emits SetUnwrapAdapter event", async () => {
@@ -2022,7 +2021,7 @@ describe("Configuration", () => {
       );
     });
 
-    it("can update existing unwrapper", async () => {
+    it("can update an existing unwrapper", async () => {
       const { roles, testContractAddress } = await loadFixture(setup);
 
       const unwrapper1 = await viem.deployContract("MultiSendUnwrapper");
@@ -2050,7 +2049,7 @@ describe("Configuration", () => {
       );
     });
 
-    it("can remove unwrapper by setting to zero address", async () => {
+    it("can remove an unwrapper by setting it to the zero address", async () => {
       const { roles, testContractAddress } = await loadFixture(setup);
 
       const unwrapper = await viem.deployContract("MultiSendUnwrapper");

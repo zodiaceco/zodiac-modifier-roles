@@ -314,12 +314,13 @@ abstract contract Configuration is RolesStorage {
         emit SetEvaluator(evaluator_);
     }
 
+    /// @dev Sets the unwrap adapter for a target and selector. Pass address(0) to remove it.
     function setTransactionUnwrapper(
         address to,
         bytes4 selector,
         address adapter
     ) external onlyOwner {
-        unwrappers[_unwrapperKey(to, selector)] = adapter;
+        unwrappers[bytes20(to) | (bytes32(selector) >> 160)] = adapter;
         emit SetUnwrapAdapter(to, selector, adapter);
     }
 

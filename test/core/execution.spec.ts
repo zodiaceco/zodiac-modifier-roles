@@ -496,7 +496,7 @@ describe("Execution Mechanics", () => {
         }),
         roles,
         "HashExecuted",
-        [hash],
+        [invoker.account.address, hash],
       );
       assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
     });
@@ -896,7 +896,7 @@ describe("Execution Mechanics", () => {
           roles.write.invalidate([hash], { account: invoker.account }),
           roles,
           "HashInvalidated",
-          [hash],
+          [invoker.account.address, hash],
         );
         assert.equal(
           await roles.read.consumed([invoker.account.address, hash]),
@@ -921,7 +921,12 @@ describe("Execution Mechanics", () => {
         const signature = await invoker.signTypedData(typedData);
 
         // anyone may call it (the relayer is not a module), for itself only
-        await roles.write.invalidate([hash], { account: relayer.account });
+        await viem.assertions.emitWithArgs(
+          roles.write.invalidate([hash], { account: relayer.account }),
+          roles,
+          "HashInvalidated",
+          [relayer.account.address, hash],
+        );
         assert.equal(
           await roles.read.consumed([relayer.account.address, hash]),
           true,

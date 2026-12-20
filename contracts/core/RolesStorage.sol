@@ -13,19 +13,13 @@ import "./types/ICoreEvent.sol";
 import "./types/CoreTypes.sol";
 
 /**
- * @title RolesStorage - Defines shared storage for Zodiac Roles Mod
+ * @title RolesStorage - Shared storage layout for the Zodiac Roles Modifier.
  */
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     mapping(bytes32 roleKey => Role) internal roles;
     mapping(bytes32 allowanceKey => Allowance) internal allowances;
+    /// Key is the target address followed by the selector and eight zero bytes.
     mapping(bytes32 unwrapperKey => address adapter) public unwrappers;
     mapping(address module => bytes32 roleKey) public defaultRoles;
     address public evaluator;
-
-    function _unwrapperKey(
-        address to,
-        bytes4 selector
-    ) internal pure returns (bytes32) {
-        return bytes32(bytes20(to)) | (bytes32(selector) >> 160);
-    }
 }
