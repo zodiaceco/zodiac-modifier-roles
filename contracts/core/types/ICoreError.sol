@@ -16,9 +16,6 @@ interface ICoreError {
     /// failed. Carries the data it reverted with.
     error ModuleTransactionFailed(bytes returnData);
 
-    /// The signed transaction's deadline has passed
-    error SignatureExpired();
-
     /*//////////////////////////////////////////////////////////////
                           AUTHORIZATION ERRORS
     //////////////////////////////////////////////////////////////*/

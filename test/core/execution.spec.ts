@@ -16,7 +16,7 @@ import {
   toHex,
   zeroHash,
 } from "viem";
-import type { Address, Hex } from "viem";
+import type { Hex } from "viem";
 
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
@@ -438,22 +438,9 @@ describe("Execution Mechanics", () => {
       "0x",
       ExecutionOptions.None,
     ]);
-    return { ...fixture, relayer, stranger, OTHER_ROLE };
-  }
-  type Fixture = Awaited<ReturnType<typeof signedSetup>>;
 
-  /** A RoleTx spending 100 of the allowance, as `overrides` change it,
-   *  signed by `signer`. */
-  async function signedTx(
-    fixture: Fixture,
-    overrides: Partial<RoleTx> = {},
-    signer: Fixture["invoker"] = fixture.invoker,
-  ) {
-    const { roles, testContractAddress, ROLE_KEY } = fixture;
-    const domain = {
-      chainId: await signer.getChainId(),
-      verifyingContract: roles.address,
-    };
+    // A call spending 100 of the invoker's allowance.
+    const { roles, invoker, testContractAddress, ROLE_KEY } = fixture;
     const roleTx: RoleTx = {
       to: testContractAddress,
       value: 0n,
@@ -464,34 +451,30 @@ describe("Execution Mechanics", () => {
       }),
       operation: 0,
       roleKey: ROLE_KEY,
-      module: signer.account.address,
+      module: invoker.account.address,
       salt: toHex(randomBytes(32)),
       deadline: NO_DEADLINE,
-      ...overrides,
     };
-    return {
-      roleTx,
-      hash: hashTypedData({
-        domain,
-        types: ROLE_TX_TYPES,
-        primaryType: "RoleTx",
-        message: roleTx,
-      }),
-      signature: await signer.signTypedData({
-        account: signer.account,
-        domain,
-        types: ROLE_TX_TYPES,
-        primaryType: "RoleTx",
-        message: roleTx,
-      }),
-    };
+    const typedData = {
+      domain: {
+        chainId: await invoker.getChainId(),
+        verifyingContract: roles.address,
+      },
+      types: ROLE_TX_TYPES,
+      primaryType: "RoleTx",
+      message: roleTx,
+    } as const;
+
+    return { ...fixture, relayer, stranger, OTHER_ROLE, roleTx, typedData };
   }
+  type Fixture = Awaited<ReturnType<typeof signedSetup>>;
 
   describe("execTransactionWithRoleSigned", () => {
     it("executes, returns returnData, and persists consumption when signed by an enabled module", async () => {
-      const fixture = await loadFixture(signedSetup);
-      const { roles, relayer, ALLOWANCE_KEY } = fixture;
-      const { roleTx, hash, signature } = await signedTx(fixture);
+      const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
+        await loadFixture(signedSetup);
+      const hash = hashTypedData(typedData);
+      const signature = await invoker.signTypedData(typedData);
 
       const { result: returnData } =
         await roles.simulate.execTransactionWithRoleSigned(
@@ -521,7 +504,11 @@ describe("Execution Mechanics", () => {
     it("reverts NotAuthorized when signer is not an enabled module", async () => {
       const fixture = await loadFixture(signedSetup);
       const { roles, relayer } = fixture;
-      const { roleTx, signature } = await signedTx(fixture, {}, relayer);
+      const roleTx = { ...fixture.roleTx, module: relayer.account.address };
+      const signature = await relayer.signTypedData({
+        ...fixture.typedData,
+        message: roleTx,
+      });
 
       await viem.assertions.revertWithCustomError(
         roles.write.execTransactionWithRoleSigned([roleTx, signature], {
@@ -533,9 +520,10 @@ describe("Execution Mechanics", () => {
     });
 
     it("reverts HashAlreadyConsumed when the same signature is replayed", async () => {
-      const fixture = await loadFixture(signedSetup);
-      const { roles, relayer } = fixture;
-      const { roleTx, hash, signature } = await signedTx(fixture);
+      const { roles, invoker, relayer, roleTx, typedData } =
+        await loadFixture(signedSetup);
+      const hash = hashTypedData(typedData);
+      const signature = await invoker.signTypedData(typedData);
 
       await roles.write.execTransactionWithRoleSigned([roleTx, signature], {
         account: relayer.account,
@@ -551,36 +539,40 @@ describe("Execution Mechanics", () => {
     });
 
     describe("binds the signature to every field and the instance", () => {
-      // the signature is not the named module's over the changed message:
-      // NotAuthorized, before any membership or permission is looked at
-      const TAMPERED: Record<string, (f: Fixture) => Partial<RoleTx>> = {
-        to: (f) => ({ to: f.avatarAddress }),
-        value: () => ({ value: 1n }),
-        data: () => ({
-          data: encodeFunctionData({
-            abi,
-            functionName: "fnThatMaybeReverts",
-            args: [1n, false],
-          }),
-        }),
-        operation: () => ({ operation: 1 }),
-        roleKey: (f) => ({ roleKey: f.OTHER_ROLE }),
-        module: (f) => ({ module: f.stranger.account.address }),
-        salt: () => ({ salt: toHex(randomBytes(32)) }),
-        deadline: () => ({ deadline: NO_DEADLINE - 1n }),
-      };
-
-      for (const [field, tamper] of Object.entries(TAMPERED))
+      for (const { name: field } of ROLE_TX_TYPES.RoleTx) {
         it(`rejects a changed ${field}, then executes what was signed`, async () => {
-          const fixture = await loadFixture(signedSetup);
-          const { roles, invoker, relayer } = fixture;
-          const { roleTx, hash, signature } = await signedTx(fixture);
+          const {
+            roles,
+            invoker,
+            relayer,
+            roleTx,
+            typedData,
+            avatarAddress,
+            OTHER_ROLE,
+            stranger,
+          } = await loadFixture(signedSetup);
+          const hash = hashTypedData(typedData);
+          const signature = await invoker.signTypedData(typedData);
+          const changes: RoleTx = {
+            to: avatarAddress,
+            value: 1n,
+            data: encodeFunctionData({
+              abi,
+              functionName: "fnThatMaybeReverts",
+              args: [1n, false],
+            }),
+            operation: 1,
+            roleKey: OTHER_ROLE,
+            module: stranger.account.address,
+            salt: toHex(randomBytes(32)),
+            deadline: NO_DEADLINE - 1n,
+          };
+          const changed = { ...roleTx, [field]: changes[field] };
 
           await viem.assertions.revertWithCustomError(
-            roles.write.execTransactionWithRoleSigned(
-              [{ ...roleTx, ...tamper(fixture) }, signature],
-              { account: relayer.account },
-            ),
+            roles.write.execTransactionWithRoleSigned([changed, signature], {
+              account: relayer.account,
+            }),
             roles,
             "NotAuthorized",
           );
@@ -593,6 +585,7 @@ describe("Execution Mechanics", () => {
             true,
           );
         });
+      }
 
       it("rejects a signature for another Roles instance (verifyingContract)", async () => {
         const fixture = await loadFixture(signedSetup);
@@ -623,7 +616,8 @@ describe("Execution Mechanics", () => {
           "0x",
           ExecutionOptions.None,
         ]);
-        const { roleTx, signature } = await signedTx(fixture);
+        const { roleTx, typedData } = fixture;
+        const signature = await invoker.signTypedData(typedData);
 
         await viem.assertions.revertWithCustomError(
           other.write.execTransactionWithRoleSigned([roleTx, signature], {
@@ -647,83 +641,86 @@ describe("Execution Mechanics", () => {
         await roles.write.grantRole([ROLE_KEY, walletA.address, 0n, 0n, 0n]);
         await roles.write.grantRole([ROLE_KEY, walletB.address, 0n, 0n, 0n]);
 
-        // The signer is the module the message names, never the relayer's
-        // choice: naming another module is a different message.
-        const rejectedAs = (
-          { roleTx, signature }: { roleTx: RoleTx; signature: Hex },
-          module: Address,
-        ) =>
-          viem.assertions.revertWithCustomErrorWithArgs(
-            roles.write.execTransactionWithRoleSigned(
-              [{ ...roleTx, module }, signature],
-              { account: relayer.account },
-            ),
+        const { roleTx, typedData } = fixture;
+        const sender = { account: relayer.account };
+        const eoaSignature = await invoker.signTypedData(typedData);
+        const walletTx = { ...roleTx, module: walletA.address };
+        const walletData = { ...typedData, message: walletTx };
+        const walletSignature = await invoker.signTypedData(walletData);
+        const walletHash = hashTypedData(walletData);
+
+        // Only the named module may use each signature, even with the same owner.
+        for (const [tx, signature] of [
+          [walletTx, eoaSignature],
+          [roleTx, walletSignature],
+          [{ ...roleTx, module: walletB.address }, walletSignature],
+          [walletTx, concatHex([walletA.address, walletSignature])],
+        ] as const) {
+          await viem.assertions.revertWithCustomErrorWithArgs(
+            roles.write.execTransactionWithRoleSigned([tx, signature], sender),
             roles,
             "NotAuthorized",
-            [module],
+            [tx.module],
           );
+        }
 
-        // 1. Signed for the EOA: executes as EOA, cannot be replayed via walletA
-        const forEoa = await signedTx(fixture);
-        await rejectedAs(forEoa, walletA.address);
         await roles.write.execTransactionWithRoleSigned(
-          [forEoa.roleTx, forEoa.signature],
-          { account: relayer.account },
+          [roleTx, eoaSignature],
+          sender,
         );
-        await rejectedAs(forEoa, walletA.address);
-
-        // 2. Signed for walletA: cannot be executed as EOA or walletB, executes once as walletA
-        const forWalletA = await signedTx(fixture, {
-          module: walletA.address,
-        });
-        await rejectedAs(forWalletA, invoker.account.address);
-        await rejectedAs(forWalletA, walletB.address);
-        // the signature goes to walletA as is: a signer prefix is not stripped
         await viem.assertions.revertWithCustomErrorWithArgs(
           roles.write.execTransactionWithRoleSigned(
-            [
-              forWalletA.roleTx,
-              concatHex([walletA.address, forWalletA.signature]),
-            ],
-            { account: relayer.account },
+            [walletTx, eoaSignature],
+            sender,
           ),
           roles,
           "NotAuthorized",
           [walletA.address],
         );
         await roles.write.execTransactionWithRoleSigned(
-          [forWalletA.roleTx, forWalletA.signature],
-          { account: relayer.account },
+          [walletTx, walletSignature],
+          sender,
         );
         await viem.assertions.revertWithCustomErrorWithArgs(
           roles.write.execTransactionWithRoleSigned(
-            [forWalletA.roleTx, forWalletA.signature],
-            { account: relayer.account },
+            [walletTx, walletSignature],
+            sender,
           ),
           roles,
           "HashAlreadyConsumed",
-          [forWalletA.hash],
+          [walletHash],
         );
         assert.equal(
-          await roles.read.consumed([walletA.address, forWalletA.hash]),
+          await roles.read.consumed([walletA.address, walletHash]),
           true,
         );
 
-        // 3. Invalidating from EOA blocks both EOA and walletA
-        const cancelled = await signedTx(fixture);
-        await roles.write.invalidate([cancelled.hash], {
+        // Invalidating a fresh EOA signature also leaves no way to use it via wallet A.
+        const cancelledTx = { ...roleTx, salt: toHex(randomBytes(32)) };
+        const cancelledData = { ...typedData, message: cancelledTx };
+        const cancelledHash = hashTypedData(cancelledData);
+        const cancelledSignature = await invoker.signTypedData(cancelledData);
+        await roles.write.invalidate([cancelledHash], {
           account: invoker.account,
         });
         await viem.assertions.revertWithCustomErrorWithArgs(
           roles.write.execTransactionWithRoleSigned(
-            [cancelled.roleTx, cancelled.signature],
-            { account: relayer.account },
+            [cancelledTx, cancelledSignature],
+            sender,
           ),
           roles,
           "HashAlreadyConsumed",
-          [cancelled.hash],
+          [cancelledHash],
         );
-        await rejectedAs(cancelled, walletA.address);
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          roles.write.execTransactionWithRoleSigned(
+            [{ ...cancelledTx, module: walletA.address }, cancelledSignature],
+            sender,
+          ),
+          roles,
+          "NotAuthorized",
+          [walletA.address],
+        );
 
         // Only the two valid executions consumed 100 each
         assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 800n);
@@ -752,7 +749,10 @@ describe("Execution Mechanics", () => {
           "0x" as Hex,
         ],
       ] as const) {
-        const { roleTx, hash, signature } = await signedTx(fixture, { data });
+        const roleTx = { ...fixture.roleTx, data };
+        const typedData = { ...fixture.typedData, message: roleTx };
+        const hash = hashTypedData(typedData);
+        const signature = await invoker.signTypedData(typedData);
 
         await viem.assertions.revertWithCustomErrorWithArgs(
           roles.write.execTransactionWithRoleSigned([roleTx, signature], {
@@ -775,37 +775,44 @@ describe("Execution Mechanics", () => {
         const fixture = await loadFixture(signedSetup);
         const { roles, invoker, relayer } = fixture;
         const deadline = BigInt(await time.latest()) + 100n;
-        const onTime = await signedTx(fixture, { deadline });
-        const late = await signedTx(fixture, { deadline });
+        const onTime = { ...fixture.roleTx, deadline };
+        const late = { ...onTime, salt: toHex(randomBytes(32)) };
+        const onTimeSignature = await invoker.signTypedData({
+          ...fixture.typedData,
+          message: onTime,
+        });
+        const lateData = { ...fixture.typedData, message: late };
+        const lateSignature = await invoker.signTypedData(lateData);
 
         await time.setNextBlockTimestamp(deadline);
         await roles.write.execTransactionWithRoleSigned(
-          [onTime.roleTx, onTime.signature],
+          [onTime, onTimeSignature],
           { account: relayer.account },
         );
 
         await time.setNextBlockTimestamp(deadline + 1n);
         await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned(
-            [late.roleTx, late.signature],
-            { account: relayer.account },
-          ),
+          roles.write.execTransactionWithRoleSigned([late, lateSignature], {
+            account: relayer.account,
+          }),
           roles,
           "SignatureExpired",
         );
         assert.equal(
-          await roles.read.consumed([invoker.account.address, late.hash]),
+          await roles.read.consumed([
+            invoker.account.address,
+            hashTypedData(lateData),
+          ]),
           false,
         );
       });
 
-      it("treats deadline 0 as always expired", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, relayer } = fixture;
-        const { roleTx, signature } = await signedTx(fixture, { deadline: 0n });
+      it("checks expiry before verifying the signature", async () => {
+        const { roles, relayer, roleTx } = await loadFixture(signedSetup);
+        const expired = { ...roleTx, deadline: 0n };
 
         await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([roleTx, signature], {
+          roles.write.execTransactionWithRoleSigned([expired, "0x"], {
             account: relayer.account,
           }),
           roles,
@@ -813,66 +820,77 @@ describe("Execution Mechanics", () => {
         );
       });
 
-      // Check expiry after authentication and replay checks, before membership.
-      const EXPIRED_CASES: {
-        label: string;
-        error: "NotAuthorized" | "HashAlreadyConsumed" | "SignatureExpired";
-        arrange: (f: Fixture) => Promise<{
-          signer: Fixture["invoker"];
-          beforeSending?: (hash: Hex) => Promise<Hex>;
-        }>;
-      }[] = [
-        {
-          label: "signed by a non-module",
-          error: "NotAuthorized",
-          arrange: async ({ relayer }) => ({ signer: relayer }),
-        },
-        {
-          label: "whose digest was invalidated",
-          error: "HashAlreadyConsumed",
-          arrange: async ({ roles, invoker }) => ({
-            signer: invoker,
-            beforeSending: (hash) =>
-              roles.write.invalidate([hash], { account: invoker.account }),
-          }),
-        },
-        {
-          label: "signed by an enabled module without a membership",
-          error: "SignatureExpired",
-          arrange: async ({ roles, stranger }) => {
-            await roles.write.enableModule([stranger.account.address]);
-            return { signer: stranger };
-          },
-        },
-      ];
-
-      for (const { label, error, arrange } of EXPIRED_CASES)
-        it(`reverts ${error} on an expired signature ${label}`, async () => {
-          const fixture = await loadFixture(signedSetup);
-          const { roles, relayer } = fixture;
-          const { signer, beforeSending } = await arrange(fixture);
-          const { roleTx, hash, signature } = await signedTx(
-            fixture,
-            { deadline: 0n },
-            signer,
-          );
-          await beforeSending?.(hash);
-
-          await viem.assertions.revertWithCustomError(
-            roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-              account: relayer.account,
-            }),
-            roles,
-            error,
-          );
+      it("checks expiry before checking whether the module is enabled", async () => {
+        const { roles, relayer, roleTx, typedData } =
+          await loadFixture(signedSetup);
+        const expired = {
+          ...roleTx,
+          module: relayer.account.address,
+          deadline: 0n,
+        };
+        const signature = await relayer.signTypedData({
+          ...typedData,
+          message: expired,
         });
+
+        await viem.assertions.revertWithCustomError(
+          roles.write.execTransactionWithRoleSigned([expired, signature], {
+            account: relayer.account,
+          }),
+          roles,
+          "SignatureExpired",
+        );
+      });
+
+      it("checks expiry before invalidation", async () => {
+        const { roles, invoker, relayer, roleTx, typedData } =
+          await loadFixture(signedSetup);
+        const expired = { ...roleTx, deadline: 0n };
+        const expiredData = { ...typedData, message: expired };
+        const signature = await invoker.signTypedData(expiredData);
+        await roles.write.invalidate([hashTypedData(expiredData)], {
+          account: invoker.account,
+        });
+
+        await viem.assertions.revertWithCustomError(
+          roles.write.execTransactionWithRoleSigned([expired, signature], {
+            account: relayer.account,
+          }),
+          roles,
+          "SignatureExpired",
+        );
+      });
+
+      it("checks expiry before role membership", async () => {
+        const { roles, stranger, relayer, roleTx, typedData } =
+          await loadFixture(signedSetup);
+        await roles.write.enableModule([stranger.account.address]);
+        const expired = {
+          ...roleTx,
+          module: stranger.account.address,
+          deadline: 0n,
+        };
+        const signature = await stranger.signTypedData({
+          ...typedData,
+          message: expired,
+        });
+
+        await viem.assertions.revertWithCustomError(
+          roles.write.execTransactionWithRoleSigned([expired, signature], {
+            account: relayer.account,
+          }),
+          roles,
+          "SignatureExpired",
+        );
+      });
     });
 
     describe("invalidate", () => {
       it("an invalidated digest cannot be executed, and nothing runs", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, invoker, relayer, ALLOWANCE_KEY } = fixture;
-        const { roleTx, hash, signature } = await signedTx(fixture);
+        const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
+          await loadFixture(signedSetup);
+        const hash = hashTypedData(typedData);
+        const signature = await invoker.signTypedData(typedData);
 
         await viem.assertions.emitWithArgs(
           roles.write.invalidate([hash], { account: invoker.account }),
@@ -897,9 +915,10 @@ describe("Execution Mechanics", () => {
       });
 
       it("is keyed by the caller: invalidating another signer's digest does nothing", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, invoker, relayer, ALLOWANCE_KEY } = fixture;
-        const { roleTx, hash, signature } = await signedTx(fixture);
+        const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
+          await loadFixture(signedSetup);
+        const hash = hashTypedData(typedData);
+        const signature = await invoker.signTypedData(typedData);
 
         // anyone may call it (the relayer is not a module), for itself only
         await roles.write.invalidate([hash], { account: relayer.account });
@@ -928,8 +947,18 @@ describe("Execution Mechanics", () => {
         await roles.write.setAllowance([ALLOWANCE_KEY, 50n, 0n, 0n, 0n, 0n], {
           account: owner.account,
         });
-        const cancelled = await signedTx(fixture);
-        const kept = await signedTx(fixture);
+        const cancelledTx = { ...fixture.roleTx, salt: toHex(randomBytes(32)) };
+        const cancelledData = { ...fixture.typedData, message: cancelledTx };
+        const cancelled = {
+          roleTx: cancelledTx,
+          hash: hashTypedData(cancelledData),
+          signature: await invoker.signTypedData(cancelledData),
+        };
+        const kept = {
+          roleTx: fixture.roleTx,
+          hash: hashTypedData(fixture.typedData),
+          signature: await invoker.signTypedData(fixture.typedData),
+        };
 
         // refused (over the allowance): the digests stay unconsumed
         for (const { roleTx, hash, signature } of [cancelled, kept]) {

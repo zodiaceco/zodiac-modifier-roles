@@ -156,10 +156,9 @@ abstract contract Execution is Authorization, Settlement {
         bytes calldata signature
     )
         external
-        moduleOnlySigned(tx_.module, tx_.hashStruct(), signature)
+        moduleOnlySigned(tx_.module, tx_.hashStruct(), tx_.deadline, signature)
         returns (bytes memory returnData)
     {
-        require(block.timestamp <= tx_.deadline, SignatureExpired());
         return
             _execOrRevert(
                 tx_.roleKey,
