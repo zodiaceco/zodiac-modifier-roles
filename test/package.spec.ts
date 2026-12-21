@@ -35,7 +35,7 @@ describe("roles-core package", () => {
     assert.notEqual(capture(), capture());
   });
 
-  it("throws for unimplemented evaluator operations", () => {
+  it("exposes the evaluator stubs", () => {
     const data = capture();
     const condition: Condition = {
       shape: { encoding: Encoding.Buffer, as: data },
@@ -55,11 +55,8 @@ describe("roles-core package", () => {
         ],
       },
     };
+    assert.doesNotThrow(() => checkIntegrity(condition));
     assert.throws(() => pack(condition), /pack is not implemented/);
     assert.throws(() => unpack("0x"), /unpack is not implemented/);
-    assert.throws(
-      () => checkIntegrity(condition),
-      /checkIntegrity is not implemented/,
-    );
   });
 });

@@ -358,7 +358,7 @@ shapeByteLengths(C, r, s) ≜ [0, 32]                                           
   - `Comparison.evaluate` — `GreaterThan`/`LessThan` disallow `Raw` (which takes the equality path).
   - `Iteration.evaluate` / `Slice._resolve` — `Some`, `Every`, and `Slice` slot `0` use `indexOrOffset` directly as a shape index without checking `source`.
   - `OperandLib.asBytes4` / `Call._encode` — `Call/encoded` selector slot `1` requires `Calldata` or `Literal`.
-- **Notes:** Slots that ignore `interpretation` (`bytes`, `bytes4`, `location`) canonically fix `Raw`; word-converting readers (`word`, `uint`, `int`, `address`) admit `{Raw, Uint, Int}`.
+- **Notes:** In format version 1, `T-SRC` covers all 21 `Source` × `Interpretation` pairs. The domain check therefore always holds for valid enum values. It makes the domain of subsequent `T-SRC` lookups explicit. Slots that ignore `interpretation` (`bytes`, `bytes4`, `location`) canonically fix `Raw`. Word-converting readers (`word`, `uint`, `int`, `address`) admit `{Raw, Uint, Int}`.
 
 #### `O-05` — Literal byte length compatible with `Interpretation` and slot reader
 

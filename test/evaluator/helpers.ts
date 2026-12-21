@@ -31,7 +31,7 @@ export type Consumption = {
 //////////////////////////////////////////////////////////////*/
 
 /** Breadth-first, each node with the index of its parent. */
-function flatten<T extends { children?: T[] }>(root: T) {
+export function flatten<T extends { children?: T[] }>(root: T) {
   const result: { node: T; parent: number }[] = [{ node: root, parent: 0 }];
   for (let i = 0; i < result.length; i++) {
     for (const child of result[i].node.children ?? []) {
