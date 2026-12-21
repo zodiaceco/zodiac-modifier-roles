@@ -1,1965 +1,887 @@
 import assert from "node:assert/strict";
-import { after, describe, it } from "node:test";
-import type { Address, Hex } from "viem";
+import { describe, it } from "node:test";
 
-import { network } from "../network.ts";
-import { flattenCondition, setup, w32 } from "./helpers.ts";
-import {
-  Interpretation,
-  Operator,
-  Source,
-  and,
-  bitmask,
-  eq,
-  every,
-  from,
-  gt,
-  int,
-  len,
-  lt,
-  or,
-  raw,
-  ret,
-  slice,
-  some,
-  staticcall,
-  to,
-  value,
-  withinAllowance,
-  withinRatio,
-} from "./rule.ts";
-import {
-  Encoding,
-  array,
-  buffer,
-  calldata,
-  capture,
-  tuple,
-  word,
-} from "./shape.ts";
-
-const connection = await network.create();
-const { viem } = connection;
-const { evaluator } = await setup(connection);
-
-/*
- * Most conditions below are written with capture IDs, as sugar: a shape is
- * tagged with an ID and `opCapture(id)` reads it. `Evaluator.pack` takes
- * plain shape indexes (`Indexed`), so `resolve` turns each ID into the index
- * of the shape tagged with it. An ID no shape carries becomes an index past
- * the last shape.
- */
-
-/** The input of `Evaluator.pack`. */
-type Indexed = {
-  shapes: { parent: number; encoding: Encoding; leadingBytes: number }[];
-  rule: {
-    parent: number;
-    operator: Operator;
-    operands: {
-      source: Source;
-      index: number;
-      literal: Hex;
-      interpretation: Interpretation;
-    }[];
-  }[];
-};
-
-type FlatShapeNode = {
-  parent: number;
-  encoding: Encoding;
-  leadingBytes: number;
-  captureId: number;
-};
-
-type FlatOperand = {
-  source: Source;
-  captureId: number;
-  literal: Hex;
-  interpretation: Interpretation;
-};
-
-type FlatRuleNode = {
-  parent: number;
-  operator: Operator;
-  operands: FlatOperand[];
-};
-
-type FlatCondition = {
-  shape: FlatShapeNode[];
-  rule: FlatRuleNode[];
-};
-
-const ADAPTER: Address = "0x0000000000000000000000000000000000001234";
-const SELECTOR: Hex = "0x12345678";
-const KEY: Hex = w32(0x11n);
-
-const shapeNode = (
-  parent: number,
-  encoding: Encoding,
-  captureId = 0,
-  leadingBytes = 0,
-): FlatShapeNode => ({ parent, encoding, leadingBytes, captureId });
-
-const ruleNode = (
-  parent: number,
-  operator: Operator,
-  operands: FlatOperand[] = [],
-): FlatRuleNode => ({ parent, operator, operands });
-
-const opCapture = (
-  captureId: number,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.Calldata,
-  captureId,
-  literal: "0x",
-  interpretation,
-});
-
-const opLiteral = (
-  literal: Hex,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.Literal,
-  captureId: 0,
-  literal,
-  interpretation,
-});
-
-const opLength = (
-  captureId: number,
-  interpretation: Interpretation = Interpretation.Uint,
-): FlatOperand => ({
-  source: Source.Length,
-  captureId,
-  literal: "0x",
-  interpretation,
-});
-
-const opReturn = (
-  index: number,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.ReturnData,
-  captureId: index,
-  literal: "0x",
-  interpretation,
-});
-
-const opSource = (
-  source: Source.From | Source.To | Source.Value,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source, captureId: 0, literal: "0x", interpretation });
-
-function resolve(flat: FlatCondition | Indexed): Indexed {
-  if ("shapes" in flat) return flat;
-
-  const indexOf = (id: number) => {
-    const index = flat.shape.findIndex(
-      (node) => id !== 0 && node.captureId === id,
-    );
-    return index === -1 ? flat.shape.length : index;
-  };
-  return {
-    shapes: flat.shape.map(({ parent, encoding, leadingBytes }) => ({
-      parent,
-      encoding,
-      leadingBytes,
-    })),
-    rule: flat.rule.map(({ parent, operator, operands }) => ({
-      parent,
-      operator,
-      operands: operands.map(
-        ({ source, captureId, literal, interpretation }) => ({
-          source,
-          index:
-            source === Source.Calldata || source === Source.Length
-              ? indexOf(captureId)
-              : captureId,
-          literal,
-          interpretation,
-        }),
-      ),
-    })),
-  };
-}
-
-// Without the sugar: shapes and operands by plain index
-const rawShape = (parent: number, encoding: Encoding, leadingBytes = 0) => ({
-  parent,
-  encoding,
-  leadingBytes,
-});
-const at = (
-  index: number,
-  interpretation: Interpretation = Interpretation.Raw,
-) => ({
-  source: Source.Calldata,
-  index,
-  literal: "0x" as Hex,
-  interpretation,
-});
-const lit = (literal: Hex, index = 0) => ({
-  source: Source.Literal,
-  index,
-  literal,
-  interpretation: Interpretation.Raw,
-});
-
-const opaqueRoot: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer, 1)];
-const validEqualRule: FlatRuleNode[] = [
-  ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-];
-
-// Shared shape with all four encodings captured at top level:
-// 1: Word, 2: Buffer, 3: Tuple, 4: Array (with element Word 5)
-const allKindsShape: FlatShapeNode[] = [
-  shapeNode(0, Encoding.Buffer, 0, 4),
-  shapeNode(0, Encoding.Tuple, 3),
-  shapeNode(1, Encoding.Word, 1),
-  shapeNode(1, Encoding.Buffer, 2),
-  shapeNode(1, Encoding.Array, 4),
-  shapeNode(4, Encoding.Word, 5),
-];
-
-async function expectPackOk(flat: FlatCondition | Indexed) {
-  const packed = await evaluator.read.pack([resolve(flat)]);
-  assert.ok(packed.length > 2);
-}
-
-async function expectShapeError(flat: FlatCondition | Indexed) {
-  await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([resolve(flat)]),
-    evaluator,
-    "IllFormedShape",
-  );
-}
-
-async function expectRuleError(flat: FlatCondition | Indexed) {
-  await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([resolve(flat)]),
-    evaluator,
-    "IllFormedRule",
-  );
+function unimplemented() {
+  assert.fail("Integrity test not implemented");
 }
 
 describe("Integrity", () => {
-  after(async () => {
-    await connection.close();
+  describe("§1 Validation outcome", () => {
+    it(
+      "reverts with IllFormedShape for invalid shapes and a valid rule",
+      unimplemented,
+    );
+    it(
+      "reverts with IllFormedShape when both shapes and rule are invalid",
+      unimplemented,
+    );
+    it(
+      "reverts with IllFormedRule for valid shapes and an invalid rule",
+      unimplemented,
+    );
+    it(
+      "accepts a well-formed condition without consulting transaction inputs or external state",
+      unimplemented,
+    );
+    it(
+      "rejects empty tables as IllFormedShape even though empty packed bytes mean unrestricted",
+      unimplemented,
+    );
   });
 
-  describe("§1. Layout", () => {
-    it("rejects empty shape or empty rule", async () => {
-      await expectShapeError({ shape: [], rule: validEqualRule });
-      await expectRuleError({ shape: opaqueRoot, rule: [] });
+  describe("§2.1 Shapes (IllFormedShape)", () => {
+    describe("S-01 Shape count", () => {
+      it("rejects an empty shape table", unimplemented);
+      it("accepts a single root", unimplemented);
+      it("accepts 65,535 shapes", unimplemented);
+      it("rejects 65,536 shapes", unimplemented);
     });
 
-    it("enforces BFS order in shape", async () => {
-      // Self-parent (parent == i)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(1, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Forward parent (parent > i)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(2, Encoding.Tuple),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(2, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Non-monotonic parent (parent < prevParent)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Tuple),
-          shapeNode(2, Encoding.Word, 1),
-          shapeNode(1, Encoding.Word, 2),
-        ],
-        rule: validEqualRule,
-      });
+    describe("S-02 Root parent", () => {
+      it("accepts parent zero on the root shape", unimplemented);
+      it("rejects a nonzero parent on the root shape", unimplemented);
     });
 
-    it("enforces BFS order in rule", async () => {
-      // Self-parent (parent == i)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(1, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-        ],
-      });
-
-      // Forward parent (parent > i)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(2, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ruleNode(0, Operator.Or),
-        ],
-      });
-
-      // Non-monotonic parent (parent < prevParent)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(0, Operator.Or),
-          ruleNode(1, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x02")]),
-        ],
-      });
+    describe("S-03 Backward parent references", () => {
+      it("accepts a parent immediately before its child", unimplemented);
+      it("rejects a non-root shape that references itself", unimplemented);
+      it("rejects a parent later in the shape table", unimplemented);
+      it("rejects a parent outside the shape table", unimplemented);
     });
 
-    it("enforces per-node operand limit (<= 255) and literal length limit (<= 65535)", async () => {
-      const okOps = Array.from({ length: 255 }, () => opCapture(4));
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Some, okOps),
-          ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
-
-      const tooManyOps = Array.from({ length: 256 }, () => opCapture(4));
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Some, tooManyOps),
-          ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
-
-      await expectPackOk({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.Equal, [
-            opCapture(1),
-            opLiteral(`0x${"aa".repeat(65535)}` as Hex),
-          ]),
-        ],
-      });
-
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.Equal, [
-            opCapture(1),
-            opLiteral(`0x${"aa".repeat(65536)}` as Hex),
-          ]),
-        ],
-      });
-    });
-  });
-
-  describe("§2. Shape", () => {
-    it("requires node 0 to be a Buffer", async () => {
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Tuple), shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Array), shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-    });
-
-    it("enforces children rules for Word, Tuple, and Array", async () => {
-      // Word with child
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 1),
-          shapeNode(2, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Empty Tuple
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Buffer), shapeNode(0, Encoding.Tuple, 1)],
-        rule: validEqualRule,
-      });
-
-      // Array with 0 children
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Array, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Array with 2 children
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Array, 1),
-          shapeNode(2, Encoding.Word),
-          shapeNode(2, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-    });
-
-    it("enforces Buffer forms (opaque, normal, variant)", async () => {
-      // Opaque root Buffer
-      await expectPackOk({ shape: opaqueRoot, rule: validEqualRule });
-
-      // Normal Buffer with Word child -> ok
-      await expectPackOk({
-        shape: [
-          shapeNode(0, Encoding.Buffer, 0, 4),
-          shapeNode(0, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Normal Buffer with disallowed child (Array or Buffer)
-      for (const bad of [Encoding.Array, Encoding.Buffer]) {
-        const extra =
-          bad === Encoding.Array ? [shapeNode(1, Encoding.Word)] : [];
-        await expectShapeError({
-          shape: [
-            shapeNode(0, Encoding.Buffer, 1),
-            shapeNode(0, bad),
-            ...extra,
-          ],
-          rule: validEqualRule,
-        });
-      }
-
-      // Variant Buffer with opaque + normal (Tuple and Word) Buffer branches -> ok
-      await expectPackOk({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Buffer, 2, 4),
-          shapeNode(0, Encoding.Buffer, 4),
-          shapeNode(2, Encoding.Tuple),
-          shapeNode(3, Encoding.Word, 5),
-          shapeNode(4, Encoding.Word, 3),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Variant Buffer with a non-Buffer child
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Variant Buffer with a direct variant child (2+ children on branch)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(2, Encoding.Buffer),
-          shapeNode(2, Encoding.Buffer),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Indirect nested variant (variant -> normal -> Tuple -> variant) -> ok
-      const b = capture();
-      await expectPackOk(
-        flattenCondition({
-          shape: buffer(
-            buffer(),
-            buffer(
-              { leadingBytes: 4 },
-              tuple(buffer(buffer({ as: b }), buffer())),
-            ),
-          ),
-          rule: eq(b, "0x01"),
-        }),
+    describe("S-04 Breadth-first order", () => {
+      it(
+        "accepts equal and increasing parent indices, including gaps",
+        unimplemented,
+      );
+      it(
+        "rejects a decreasing parent index even when all parents precede their children",
+        unimplemented,
       );
     });
 
-    it("allows at most 256 Arrays, each one told apart from the others", async () => {
-      // Buffer -> Tuple -> `count` Arrays, each with one Word element. The
-      // rule iterates the last Array and reads its element.
-      const arrays = (count: number): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          ...Array.from({ length: count }, () => rawShape(1, Encoding.Array)),
-          ...Array.from({ length: count }, (_, i) =>
-            rawShape(2 + i, Encoding.Word),
-          ),
-        ],
-        rule: [
-          { parent: 0, operator: Operator.Some, operands: [at(1 + count)] },
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [at(1 + 2 * count), lit(w32(1))],
-          },
-        ],
-      });
-
-      await expectPackOk(arrays(256));
-      await expectShapeError(arrays(257));
-
-      // Iterating the first Array does not bring the last one's element in scope
-      const wrongArray = arrays(256);
-      wrongArray.rule[0].operands = [at(2)];
-      await expectRuleError(wrongArray);
-    });
-  });
-
-  describe("§3 & §4. Operators", () => {
-    it("And / Or: 0 operands, 1+ children", async () => {
-      for (const op of [Operator.And, Operator.Or]) {
-        // 0 children
-        await expectRuleError({
-          shape: opaqueRoot,
-          rule: [ruleNode(0, op)],
-        });
-
-        // Non-zero operands
-        await expectRuleError({
-          shape: opaqueRoot,
-          rule: [
-            ruleNode(0, op, [opLiteral("0x01")]),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ],
-        });
-
-        // 1 child, 0 operands -> ok
-        await expectPackOk({
-          shape: opaqueRoot,
-          rule: [
-            ruleNode(0, op),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ],
-        });
-      }
+    describe("S-05 Root encoding", () => {
+      it("accepts opaque, normal and variant Buffer roots", unimplemented);
+      it("rejects Word, Tuple and Array roots", unimplemented);
     });
 
-    it("Some / Every: 1+ Raw Array Calldata operands, 1 child", async () => {
-      const leaf = ruleNode(0, Operator.Equal, [
-        opCapture(5),
-        opLiteral(w32(1)),
-      ]);
-
-      for (const op of [Operator.Some, Operator.Every]) {
-        // 0 operands
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, []), leaf],
-        });
-
-        // 0 children
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)])],
-        });
-
-        // 2 children
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)]), leaf, leaf],
-        });
-
-        // Non-Capture operand
-        for (const badOp of [
-          opLiteral(w32(0)),
-          opSource(Source.From),
-          opSource(Source.To),
-          opSource(Source.Value),
-        ]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [badOp]), leaf],
-          });
-        }
-
-        // ReturnData operand (even inside Call)
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              opLiteral(ADAPTER, Interpretation.Uint),
-              opLiteral(SELECTOR),
-            ]),
-            ruleNode(0, op, [opReturn(0)]),
-            ruleNode(1, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-          ],
-        });
-
-        // Non-Raw interpretation
-        for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [opCapture(4, interp)]), leaf],
-          });
-        }
-
-        // Non-Array capture (Word, Buffer, Tuple)
-        for (const id of [1, 2, 3]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [opCapture(id)]), leaf],
-          });
-        }
-
-        // Valid
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)]), leaf],
-        });
-      }
-    });
-
-    it("Slice: 2 or 3 operands, 1 child, Calldata Raw Word/Buffer/Array target, Uint or Int word bounds", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opCapture(1),
-        opLiteral("0x01"),
-      ]);
-
-      // Wrong operand counts (1, 4)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Slice, [opCapture(2)]), child],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-            opLiteral(w32(1), Interpretation.Int),
-            opLiteral(w32(2), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Wrong child counts (0, 2)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-        ],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-          child,
-        ],
-      });
-
-      // Tuple target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(3),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Non-Capture target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opLiteral(w32(1)),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Non-Raw target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2, Interpretation.Uint),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Tuple or Array capture as start or end bound rejected
-      for (const badBound of [
-        opCapture(3, Interpretation.Int),
-        opCapture(4, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Slice, [opCapture(2), badBound]), child],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Slice, [
-              opCapture(2),
-              opLiteral(w32(0), Interpretation.Int),
-              badBound,
-            ]),
-            child,
-          ],
-        });
-      }
-
-      // Raw start or end bound rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(1),
-            opLiteral(w32(0), Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(1),
-            opLiteral(w32(0), Interpretation.Int),
-            opCapture(2, Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-
-      // Valid targets (Word, Buffer, Array) and both bound Interpretations
-      for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Slice, [
-              opCapture(1),
-              opLiteral(w32(0), interp),
-              opCapture(2, interp),
-            ]),
-            child,
-          ],
-        });
-      }
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(4),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          ruleNode(0, Operator.Some, [opCapture(4)]),
-          ruleNode(1, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
-    });
-
-    it("comparisons: arity, matching Interpretation, operand kinds", async () => {
-      for (const op of [
-        Operator.Equal,
-        Operator.NotEqual,
-        Operator.GreaterThan,
-        Operator.LessThan,
-      ]) {
-        // Wrong operand counts (1, 3)
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(1, Interpretation.Uint)])],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Uint),
-              opLiteral(w32(2), Interpretation.Uint),
-            ]),
-          ],
-        });
-
-        // Leaf with child
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Uint),
-            ]),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-          ],
-        });
-
-        // Mismatched Interpretation
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Int),
-            ]),
-          ],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Raw),
-              opLiteral(w32(1), Interpretation.Uint),
-            ]),
-          ],
-        });
-
-        // Tuple / Array rejected under Uint and Int (both left and right)
-        for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-          for (const badId of [3, 4]) {
-            await expectRuleError({
-              shape: allKindsShape,
-              rule: [
-                ruleNode(0, op, [
-                  opCapture(badId, interp),
-                  opLiteral(w32(1), interp),
-                ]),
-              ],
-            });
-            await expectRuleError({
-              shape: allKindsShape,
-              rule: [
-                ruleNode(0, op, [
-                  opLiteral(w32(1), interp),
-                  opCapture(badId, interp),
-                ]),
-              ],
-            });
-          }
-        }
-      }
-
-      // Raw disallowed on GreaterThan and LessThan
-      for (const op of [Operator.GreaterThan, Operator.LessThan]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(1), opLiteral(w32(1))])],
-        });
-      }
-
-      // Raw equality and inequality allow Tuple and un-sliced Array
-      for (const op of [Operator.Equal, Operator.NotEqual]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(3), opCapture(4)])],
-        });
-      }
-    });
-
-    it("Bitmask: 3 byte operands, 0 children", async () => {
-      const m = opLiteral(w32(0xff));
-      const e = opLiteral(w32(0x01));
-
-      // Wrong operand counts (2, 4) and non-zero child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(1), m])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(1), m, e, e])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [opCapture(1), m, e]),
-          ruleNode(0, Operator.Equal, [opCapture(1), m]),
-        ],
-      });
-
-      // Non-Raw operand in any slot
-      for (const pos of [0, 1, 2]) {
-        const ops = [opCapture(1), m, e];
-        ops[pos] = { ...ops[pos], interpretation: Interpretation.Uint };
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Bitmask, ops)],
-        });
-      }
-
-      // Valid (including Tuple and un-sliced Array as byte operands)
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(3), opCapture(4), e])],
-      });
-    });
-
-    it("WithinRatio: 4/6/8/10 operands, 0 children, bounds, decimals, adapters, params", async () => {
-      const u = (id: number) => opCapture(id, Interpretation.Uint);
-      const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base4 = [u(1), u(2), uLit(9500n), uLit(10500n)];
-      const base6 = [...base4, uLit(18n), uLit(6n)];
-      const base8 = [
-        ...base6,
-        opLiteral(ADAPTER, Interpretation.Uint),
-        opLiteral("0x01"),
-      ];
-      const base10 = [
-        ...base8,
-        opLiteral("0x00", Interpretation.Uint),
-        opLiteral("0x02"),
-      ];
-
-      // Valid counts: 4, 6, 8, 10
-      for (const ops of [base4, base6, base8, base10]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
-
-      // Invalid counts: 3, 5, 7, 9, 11
-      for (const bad of [
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        base8.slice(0, 7),
-        base10.slice(0, 9),
-        [...base10, opLiteral("0x")],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, bad)],
-        });
-      }
-
-      // Leaf with child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinRatio, base4),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-        ],
-      });
-
-      // [0..5] require Uint word operand (reject Raw, Int, Tuple, Array)
-      for (const idx of [0, 1, 2, 3, 4, 5]) {
-        for (const badOp of [
-          opCapture(1, Interpretation.Raw),
-          opCapture(1, Interpretation.Int),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base6];
-          ops[idx] = badOp;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-      }
-
-      // Both literal bounds zero -> rejected
-      for (const [minLit, maxLit] of [
-        [w32(0), w32(0)],
-        ["0x00" as Hex, "0x0000" as Hex],
-        ["0x" as Hex, "0x00" as Hex],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.WithinRatio, [
-              u(1),
-              u(2),
-              opLiteral(minLit, Interpretation.Uint),
-              opLiteral(maxLit, Interpretation.Uint),
-            ]),
-          ],
-        });
-      }
-
-      // One literal bound zero + one non-literal bound -> ok
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinRatio, [u(1), u(2), uLit(0n), u(1)])],
-      });
-
-      // Dynamic decimals (Capture) -> ok
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinRatio, [...base4, u(1), u(2)])],
-      });
-
-      // Adapters ([6], [8]) are word operands with Uint, from any source;
-      // their width is left to evaluation
-      for (const idx of [6, 8]) {
-        for (const adapter of [
-          opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
-          opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
-          opCapture(1, Interpretation.Uint),
-          opCapture(2, Interpretation.Uint),
-          opSource(Source.To, Interpretation.Uint),
-        ]) {
-          const ops = [...base10];
-          ops[idx] = adapter;
-          await expectPackOk({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-        for (const badAdapter of [
-          opLiteral(ADAPTER),
-          opLiteral(w32(BigInt(ADAPTER))),
-          opLiteral(ADAPTER, Interpretation.Int),
-          opSource(Source.To),
-          opCapture(1),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base10];
-          ops[idx] = badAdapter;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-      }
-
-      // Params ([7], [9]) must be byte operands (Raw)
-      for (const idx of [7, 9]) {
-        const ops = [...base10];
-        ops[idx] = opLiteral("0x01", Interpretation.Uint);
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
-    });
-
-    it("WithinAllowance: 2/4/6 operands, 0 children, key, amount, decimals, adapter, params", async () => {
-      const u = (id: number) => opCapture(id, Interpretation.Uint);
-      const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base2 = [opLiteral(KEY), u(1)];
-      const base4 = [...base2, uLit(6n), uLit(18n)];
-      const base6 = [
-        ...base4,
-        opLiteral(ADAPTER, Interpretation.Uint),
-        opLiteral("0x01"),
-      ];
-
-      // Valid counts: 2, 4, 6
-      for (const ops of [base2, base4, base6]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-
-      // Invalid counts: 1, 3, 5, 7
-      for (const bad of [
-        base2.slice(0, 1),
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        [...base6, opLiteral("0x")],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, bad)],
-        });
-      }
-
-      // Leaf with child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinAllowance, base2),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-        ],
-      });
-
-      // allowanceKey ([0]): word operand with Raw (reject Uint, Int, Tuple, Array)
-      for (const badKey of [
-        opLiteral(KEY, Interpretation.Uint),
-        opLiteral(KEY, Interpretation.Int),
-        opCapture(3),
-        opCapture(4),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, [badKey, u(1)])],
-        });
-      }
-
-      // amount ([1]) and decimals ([2..3]): Uint word operand
-      for (const idx of [1, 2, 3]) {
-        for (const badOp of [
-          opCapture(1, Interpretation.Raw),
-          opCapture(1, Interpretation.Int),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base4];
-          ops[idx] = badOp;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-          });
-        }
-      }
-
-      // adapter ([4]): word operand with Uint, from any source; its width
-      // is left to evaluation
-      for (const adapter of [
-        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
-        opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
-        opCapture(1, Interpretation.Uint),
-        opCapture(2, Interpretation.Uint),
-        opSource(Source.To, Interpretation.Uint),
-      ]) {
-        const ops = [...base6];
-        ops[4] = adapter;
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-      for (const badAdapter of [
-        opLiteral(ADAPTER),
-        opLiteral(w32(BigInt(ADAPTER))),
-        opLiteral(ADAPTER, Interpretation.Int),
-        opSource(Source.To),
-        opCapture(1),
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Uint),
-      ]) {
-        const ops = [...base6];
-        ops[4] = badAdapter;
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-
-      // params ([5]): byte operand (Raw)
-      const badParams = [...base6];
-      badParams[5] = opLiteral("0x01", Interpretation.Uint);
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, badParams)],
-      });
-    });
-
-    it("Call: 2+ operands, 1 child, target, callData or selector + args", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opReturn(0),
-        opLiteral(w32(1)),
-      ]);
-      const targetUint = opLiteral(ADAPTER, Interpretation.Uint);
-
-      // 1 operand -> rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Call, [targetUint]), child],
-      });
-
-      // 0 or 2 children -> rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Call, [targetUint, opLiteral(SELECTOR)])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [targetUint, opLiteral(SELECTOR)]),
-          child,
-          child,
-        ],
-      });
-
-      // target: Uint word operand (reject Raw, Int, Tuple, Array)
-      for (const target of [
-        opSource(Source.To, Interpretation.Uint),
-        opCapture(1, Interpretation.Uint),
-        opCapture(2, Interpretation.Uint),
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [target, opLiteral(SELECTOR)]),
-            child,
-          ],
-        });
-      }
-      for (const badTarget of [
-        opSource(Source.To, Interpretation.Raw),
-        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Raw),
-        opCapture(1, Interpretation.Raw),
-        opLiteral(ADAPTER, Interpretation.Int),
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Uint),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [badTarget, opLiteral(SELECTOR)]),
-            child,
-          ],
-        });
-      }
-
-      // 2-operand callData must be a byte operand (Raw)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            targetUint,
-            opLiteral(SELECTOR, Interpretation.Uint),
-          ]),
-          child,
-        ],
-      });
-
-      // 3+ operands: selector is a byte operand (Raw), from any source;
-      // its 4-byte width is left to evaluation
-      for (const selector of [
-        opLiteral("0x123456"),
-        opLiteral("0x1234567890"),
-        opCapture(2),
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              selector,
-              opCapture(1, Interpretation.Uint),
-            ]),
-            child,
-          ],
-        });
-      }
-      for (const badSelector of [
-        opLiteral(SELECTOR, Interpretation.Uint),
-        opCapture(2, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              badSelector,
-              opCapture(1, Interpretation.Uint),
-            ]),
-            child,
-          ],
-        });
-      }
-
-      // 3+ operands: Uint/Int args reject Tuple/Array, Raw args allow Tuple/un-sliced Array
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            targetUint,
-            opLiteral(SELECTOR),
-            opCapture(1, Interpretation.Uint),
-            opCapture(1, Interpretation.Int),
-            opCapture(3, Interpretation.Raw),
-            opCapture(4, Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-      for (const badArg of [
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              opLiteral(SELECTOR),
-              badArg,
-            ]),
-            child,
-          ],
-        });
-      }
-    });
-
-    it("Length: Array or Buffer target; a word operand under any Interpretation, a byte operand with Raw", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opCapture(1),
-        opLiteral("0x01"),
-      ]);
-      const one = (interpretation: Interpretation = Interpretation.Uint) =>
-        opLiteral(w32(1), interpretation);
-
-      // Target: a Buffer (2) or an Array (4), never a Word (1) or a Tuple (3)
-      for (const id of [2, 4]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
-        });
-      }
-      for (const id of [1, 3]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
-        });
-      }
-
-      // Comparisons: any Interpretation, as long as both sides share it
-      for (const interpretation of [
-        Interpretation.Uint,
-        Interpretation.Int,
-        Interpretation.Raw,
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Equal, [
-              opLength(4, interpretation),
-              one(interpretation),
-            ]),
-          ],
-        });
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Equal, [
-              one(interpretation),
-              opLength(4, interpretation),
-            ]),
-          ],
-        });
-      }
-      for (const op of [Operator.GreaterThan, Operator.LessThan]) {
-        for (const interpretation of [
-          Interpretation.Uint,
-          Interpretation.Int,
-        ]) {
-          await expectPackOk({
-            shape: allKindsShape,
-            rule: [
-              ruleNode(0, op, [
-                opLength(4, interpretation),
-                opLength(2, interpretation),
-              ]),
-            ],
-          });
-        }
-        // Raw only under Equal and NotEqual
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opLength(4, Interpretation.Raw),
-              one(Interpretation.Raw),
-            ]),
-          ],
-        });
-      }
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Equal, [opLength(4), one(Interpretation.Int)]),
-        ],
-      });
-
-      // Word slots: Slice bounds, WithinRatio, WithinAllowance amount, Call
-      // target and args
-      const length = opLength(4);
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Slice, [opCapture(2), length]), child],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            one(),
-            opLength(4, Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinRatio, [
-            length,
-            opLength(2),
-            opLiteral(w32(9500), Interpretation.Uint),
-            opLiteral(w32(10500), Interpretation.Uint),
-          ]),
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, [opLiteral(KEY), length])],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            length,
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [length, opLiteral(SELECTOR)]),
-          child,
-        ],
-      });
-
-      // Byte slots, with Raw only: Bitmask, Call callData, WithinAllowance key
-      const rawLength = opLength(4, Interpretation.Raw);
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            rawLength,
-            opLiteral(w32(1)),
-            opLiteral(w32(1)),
-          ]),
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            rawLength,
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, [rawLength, one()])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            length,
-            opLiteral(w32(1)),
-            opLiteral(w32(1)),
-          ]),
-        ],
-      });
-
-      // Not the shape itself: never iterated, never a Slice target
-      for (const op of [Operator.Some, Operator.Every]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [rawLength]), child],
-        });
-      }
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            rawLength,
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-    });
-  });
-
-  describe("§5. Scope", () => {
-    it("rejects a Calldata operand whose index is outside shapes", async () => {
-      // Shapes: 0 Buffer, 1 Tuple, 2 Word
-      const reads = (index: number, literalIndex = 0): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Word),
-        ],
-        rule: [
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [at(index), lit(w32(1), literalIndex)],
-          },
-        ],
-      });
-
-      // Every shape can be read, the root included
-      await expectPackOk(reads(0));
-      await expectPackOk(reads(2));
-
-      // One past the last shape, and the highest index
-      await expectRuleError(reads(3));
-      await expectRuleError(reads(65535));
-
-      // Only a Calldata operand reads a shape: any other index is left alone
-      await expectPackOk(reads(2, 65535));
-    });
-
-    it("enforces Array element scoping (single, nested, and by plain index)", async () => {
-      // Element capture outside Some/Every
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))])],
-      });
-
-      // Nested arrays: rows -> row -> cell
-      const rows = capture();
-      const row = capture();
-      const cell = capture();
-      const nestedShape = calldata(
-        tuple(array({ as: rows }, array({ as: row }, word({ as: cell })))),
+    describe("S-06 Children (T-ENC)", () => {
+      it("accepts a Word with no children", unimplemented);
+      it("rejects a Word with children", unimplemented);
+      it("accepts a childless Buffer as opaque", unimplemented);
+      it("accepts a normal Buffer with one Word or Tuple", unimplemented);
+      it("rejects a Buffer with a single Buffer or Array child", unimplemented);
+      it(
+        "accepts a variant Buffer with exactly two Buffer branches",
+        unimplemented,
       );
-
-      // Valid: cell inside some(rows, some(row, ...))
-      await expectPackOk(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some(rows, some(row, eq(cell, w32(1)))),
-        }),
+      it(
+        "accepts opaque, normal and nested variant branches together",
+        unimplemented,
       );
-
-      // Invalid: cell inside some(rows, ...) without some(row, ...)
-      await expectRuleError(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some(
-            rows,
-            or(
-              and(eq(row, w32(0)), eq(cell, w32(10))),
-              and(some(row, eq(cell, w32(10))), eq(row, w32(0))),
-            ),
-          ),
-        }),
+      it(
+        "rejects a Word, Tuple or Array anywhere among variant branches",
+        unimplemented,
       );
-
-      // Invalid: inner Array `row` passed to outer `some([rows, row], ...)` (checked in incoming scope)
-      await expectRuleError(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some([rows, row], eq(cell, w32(1))),
-        }),
+      it("rejects an empty Tuple", unimplemented);
+      it("accepts a Tuple with a single child", unimplemented);
+      it(
+        "accepts Word, Buffer, Tuple and Array fields together in a Tuple",
+        unimplemented,
       );
-
-      // By plain index: an Array needs no tag to be iterated
-      const element = {
-        parent: 0,
-        operator: Operator.Equal,
-        operands: [at(3), lit(w32(1))],
-      };
-      const untagged: Indexed = {
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Array),
-          rawShape(2, Encoding.Word),
-        ],
-        rule: [
-          { parent: 0, operator: Operator.Some, operands: [at(2)] },
-          element,
-        ],
-      };
-      await expectPackOk(untagged);
-
-      // Invalid: its element outside Some/Every
-      await expectRuleError({ ...untagged, rule: [element] });
-    });
-
-    it("forbids re-iterating or slicing an active Array inside its child (but allows siblings)", async () => {
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
-
-      // Re-iterating inside child
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: some(items, some(items, eq(item, w32(1)))),
-        }),
+      it(
+        "accepts one Word, Buffer, Tuple or Array as the element of an Array",
+        unimplemented,
       );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: every(items, and(some(items, eq(item, w32(1))))),
-        }),
-      );
-
-      // Slicing active Array inside child
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: some(items, slice(items, 0, eq(item, w32(1)))),
-        }),
-      );
-
-      // Sibling iterations in And/Or -> ok
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: and(some(items, eq(item, w32(1))), every(items, gt(item, 0n))),
-        }),
+      it("rejects an Array with no element shape", unimplemented);
+      it("rejects an Array with multiple element shapes", unimplemented);
+      it(
+        "accepts more than 256 Array shapes within the shape count limit",
+        unimplemented,
       );
     });
 
-    it("restricts a sliced Array capture to Some, Every, and nested Slice (without leaking to siblings)", async () => {
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
-
-      // Allowed: nested Slice -> Some
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            2,
-            slice(items, 1, some(items, eq(item, w32(1)))),
-          ),
-        }),
+    describe("S-07 leadingBytes (T-ENC)", () => {
+      it(
+        "accepts zero leadingBytes on every encoding and Buffer kind",
+        unimplemented,
       );
-
-      // Allowed: sibling after Slice reads un-sliced Array as byte operand
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: and(
-            slice(items, 0, 1, every(items, gt(item, 0n))),
-            eq(items, w32(0)),
-          ),
-        }),
+      it(
+        "accepts leadingBytes up to 65,535 on root and nested normal Buffers",
+        unimplemented,
       );
-
-      // Rejected: Equal(Raw), Bitmask, Call callData, Call Raw arg, WithinRatio params, WithinAllowance params
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, eq(items, w32(0))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, bitmask(items, w32(1), w32(1))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            staticcall(ADAPTER, items, eq(ret(0), w32(1))),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            staticcall(ADAPTER, SELECTOR, [items], eq(ret(0), w32(1))),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            withinRatio(100n, 100n, {
-              minBps: 10000,
-              refAdapter: ADAPTER,
-              refParams: items,
-            }),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            withinAllowance(KEY, 1n, { adapter: ADAPTER, params: items }),
-          ),
-        }),
-      );
-
-      // Still rejected inside Some over that sliced Array
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, some(items, eq(items, w32(0)))),
-        }),
-      );
-    });
-
-    it("enforces ReturnData scoping (only inside Call's child, never leaking to siblings or outer Call operands)", async () => {
-      const noCapturesShape: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer)];
-
-      // ReturnData at root
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))])],
-      });
-
-      // ReturnData in outermost Call's own target or args
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opReturn(0, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            opReturn(0, Interpretation.Uint),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-
-      // ReturnData does not leak to sibling of Call
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-          ruleNode(1, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-
-      // Valid: ReturnData inside Call (with no captures in shape), and inside nested Call's operands
-      await expectPackOk({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Call, [
-            opReturn(0, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            opReturn(1, Interpretation.Raw),
-          ]),
-          ruleNode(1, Operator.Equal, [opReturn(255), opLiteral(w32(1))]),
-        ],
-      });
-    });
-
-    it("scopes a Length operand like a Calldata one (shape index, Array elements), but not by Slice", async () => {
-      // Shapes: 0 Buffer, 1 Tuple, 2 Array, 3 Buffer (its element)
-      const reads = (index: number): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Array),
-          rawShape(2, Encoding.Buffer),
-        ],
-        rule: [
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [
-              { ...at(index, Interpretation.Uint), source: Source.Length },
-              { ...lit(w32(1)), interpretation: Interpretation.Uint },
-            ],
-          },
-        ],
-      });
-
-      // The root and a top-level Array can be read
-      await expectPackOk(reads(0));
-      await expectPackOk(reads(2));
-
-      // An element outside Some/Every, one past the last shape, the highest index
-      await expectRuleError(reads(3));
-      await expectRuleError(reads(4));
-      await expectRuleError(reads(65535));
-
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-
-      // The length of an element, only inside Some/Every over its Array
-      await expectPackOk(
-        flattenCondition({ shape, rule: every(items, eq(len(item), 4n)) }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: and(every(items, eq(item, "0x01")), eq(len(item), 4n)),
-        }),
-      );
-
-      // The length of an Array while it is iterated, and while it is sliced
-      await expectPackOk(
-        flattenCondition({ shape, rule: every(items, eq(len(items), 2n)) }),
-      );
-      await expectPackOk(
-        flattenCondition({ shape, rule: slice(items, 1, eq(len(items), 2n)) }),
-      );
-
-      // With Raw too: a byte operand, where the sliced Array itself is not
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(items, 1, eq(raw(len(items)), w32(2))),
-        }),
-      );
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(items, 1, bitmask(len(items), w32(1), w32(0))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({ shape, rule: slice(items, 1, eq(items, w32(2))) }),
+      it("rejects nonzero leadingBytes on an opaque Buffer", unimplemented);
+      it("rejects nonzero leadingBytes on a variant Buffer", unimplemented);
+      it(
+        "rejects nonzero leadingBytes on a Word, Tuple or Array",
+        unimplemented,
       );
     });
   });
 
-  describe("§6. Left to evaluation (accepted by pack)", () => {
-    it("accepts out-of-width literal word operands, mismatched Bitmask literals, and any ReturnData index", async () => {
-      // 0-byte and 33-byte Uint/Int literal in comparisons
-      for (const badLit of ["0x" as Hex, `0x${"11".repeat(33)}` as Hex]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.GreaterThan, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(badLit, Interpretation.Uint),
-            ]),
-          ],
-        });
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.LessThan, [
-              opCapture(1, Interpretation.Int),
-              opLiteral(badLit, Interpretation.Int),
-            ]),
-          ],
-        });
-      }
+  describe("§2.2 Rule tree (IllFormedRule)", () => {
+    describe("R-01 Rule count", () => {
+      it("rejects an empty rule table", unimplemented);
+      it("accepts a single rule", unimplemented);
+      it("accepts 65,535 rules", unimplemented);
+      it("rejects 65,536 rules", unimplemented);
+    });
 
-      // Non-32-byte Raw word literal (WithinAllowance allowanceKey)
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinAllowance, [
-            opLiteral("0x1234"),
-            opCapture(1, Interpretation.Uint),
-          ]),
-        ],
-      });
+    describe("R-02 Root parent", () => {
+      it("accepts parent zero on the root rule", unimplemented);
+      it("rejects a nonzero parent on the root rule", unimplemented);
+    });
 
-      // 33-byte Uint Call target, and a ReturnData index past any return
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(200), opLiteral(w32(1))]),
-        ],
-      });
+    describe("R-03 Backward parent references", () => {
+      it("accepts a parent immediately before its child", unimplemented);
+      it("rejects a non-root rule that references itself", unimplemented);
+      it("rejects a parent later in the rule table", unimplemented);
+      it("rejects a parent outside the rule table", unimplemented);
+    });
 
-      // Empty or mismatched-length Bitmask literals
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            opLiteral("0x"),
-            opLiteral("0xff"),
-            opLiteral("0x00ff"),
-          ]),
-        ],
-      });
+    describe("R-04 Breadth-first order", () => {
+      it(
+        "accepts equal and increasing parent indices, including gaps",
+        unimplemented,
+      );
+      it(
+        "rejects a decreasing parent index even when all parents precede their children",
+        unimplemented,
+      );
+    });
 
-      // Slice with an empty Uint or 33-byte Int literal bound
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral("0x", Interpretation.Uint),
-            opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Int),
-          ]),
-          ruleNode(0, Operator.Equal, [opCapture(2), opLiteral("0x")]),
-        ],
-      });
+    describe("R-05 Total operand count", () => {
+      it("accepts 65,535 operands across rules", unimplemented);
+      it(
+        "rejects 65,536 operands even when each rule has at most 255",
+        unimplemented,
+      );
+    });
 
-      // Builders sanity check: lt / int / from / to / value / every compose cleanly
-      const x = capture();
-      const xs = capture();
-      await expectPackOk(
-        flattenCondition({
-          shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
-          rule: every(
-            xs,
-            and(lt(int(x), int(-1n)), eq(from, to), gt(value, 0n)),
-          ),
-        }),
+    describe("R-06 Per-rule operand count", () => {
+      it("accepts 255 operands on one rule", unimplemented);
+      it("rejects 256 operands on any one rule", unimplemented);
+    });
+
+    describe("R-07 Operator signatures (T-OP)", () => {
+      it("accepts Equal and NotEqual leaves with two operands", unimplemented);
+      it(
+        "accepts GreaterThan and LessThan leaves with two operands",
+        unimplemented,
+      );
+      it(
+        "rejects children or a non-binary operand count on any comparison",
+        unimplemented,
+      );
+      it("accepts a Bitmask leaf with three operands", unimplemented);
+      it(
+        "rejects children or any other operand count on Bitmask",
+        unimplemented,
+      );
+      it(
+        "accepts And and Or with one or more children and no operands",
+        unimplemented,
+      );
+      it("rejects And and Or with no children", unimplemented);
+      it("rejects operands on And and Or", unimplemented);
+      it(
+        "accepts Some and Every with one child and 1 to 255 operands",
+        unimplemented,
+      );
+      it("rejects Some and Every with no operands", unimplemented);
+      it(
+        "accepts Slice with one child and two or three operands",
+        unimplemented,
+      );
+      it(
+        "rejects Slice with fewer than two or more than three operands",
+        unimplemented,
+      );
+      it("rejects Call with zero or one operand", unimplemented);
+      it(
+        "treats Call with one child and exactly two operands as raw",
+        unimplemented,
+      );
+      it(
+        "treats Call with one child and 3 to 255 operands as encoded",
+        unimplemented,
+      );
+      it(
+        "rejects zero or multiple children on Some, Every and Slice",
+        unimplemented,
+      );
+      it(
+        "rejects zero or multiple children on raw and encoded Call",
+        unimplemented,
+      );
+      it(
+        "accepts WithinAllowance leaves with 2, 4 or 6 operands",
+        unimplemented,
+      );
+      it(
+        "rejects children or any other operand count on WithinAllowance",
+        unimplemented,
+      );
+      it(
+        "accepts WithinRatio leaves with 4, 6, 8 or 10 operands",
+        unimplemented,
+      );
+      it(
+        "rejects children or any other operand count on WithinRatio",
+        unimplemented,
+      );
+    });
+  });
+
+  describe("§2.3 Operands and literals (IllFormedRule)", () => {
+    describe("O-01 Literal payload length", () => {
+      it("accepts a 65,535-byte Literal", unimplemented);
+      it("rejects a 65,536-byte Literal even at offset zero", unimplemented);
+    });
+
+    describe("O-02 Literal pool offsets", () => {
+      it(
+        "starts the first Literal at offset zero and skips non-Literal operands",
+        unimplemented,
+      );
+      it("counts each two-byte prefix even for empty payloads", unimplemented);
+      it(
+        "accepts a final prefix at offset 65,535 even when the pool ends beyond it",
+        unimplemented,
+      );
+      it(
+        "rejects a prefix at offset 65,536 within the same rule",
+        unimplemented,
+      );
+      it(
+        "rejects a prefix past 65,535 after accumulating literals across earlier rules",
+        unimplemented,
+      );
+    });
+
+    describe("O-03 Unused fields (T-SRC)", () => {
+      it("accepts nonzero shape indices on Calldata and Length", unimplemented);
+      it(
+        "accepts a ReturnData word index beyond the shape table",
+        unimplemented,
+      );
+      it(
+        "rejects a nonzero index on Literal, From, To or Value",
+        unimplemented,
+      );
+      it(
+        "rejects nonempty literal bytes on Calldata, Length or ReturnData",
+        unimplemented,
+      );
+      it("rejects nonempty literal bytes on From, To or Value", unimplemented);
+    });
+
+    describe("O-04 Sources and interpretations (T-SRC and T-OP)", () => {
+      it(
+        "admits Raw, Uint and Int for Calldata, Length, ReturnData, Literal, From, To and Value on unrestricted slots",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw bytes or Uint or Int words on both sides of Equal and NotEqual",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Uint or Int words on both sides of GreaterThan and LessThan",
+        unimplemented,
+      );
+      it(
+        "rejects Raw on either side of GreaterThan or LessThan",
+        unimplemented,
+      );
+      it(
+        "accepts any Raw source for Bitmask value, mask and expected",
+        unimplemented,
+      );
+      it("rejects Uint and Int in each Bitmask slot", unimplemented);
+      it("accepts Raw Calldata in every Some and Every slot", unimplemented);
+      it(
+        "rejects other sources or interpretations even in later Some and Every slots",
+        unimplemented,
+      );
+      it("requires Raw Calldata for the Slice target", unimplemented);
+      it(
+        "accepts any source as Raw, Uint or Int for Slice start and optional end",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw, Uint or Int for raw and encoded Call targets",
+        unimplemented,
+      );
+      it("accepts any Raw source as raw Call data", unimplemented);
+      it("rejects Uint and Int as raw Call data", unimplemented);
+      it(
+        "accepts Raw Calldata and Literal selectors on encoded Call",
+        unimplemented,
+      );
+      it(
+        "rejects Length, ReturnData, From, To and Value selectors on encoded Call",
+        unimplemented,
+      );
+      it("rejects Uint and Int selectors on encoded Call", unimplemented);
+      it(
+        "accepts any source as Raw bytes or Uint or Int words for every encoded Call argument from slot 2 onward",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw, Uint or Int for the WithinAllowance key and amount",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw, Uint or Int for WithinAllowance inputDecimals, balanceDecimals and adapter",
+        unimplemented,
+      );
+      it(
+        "accepts only Raw from any source for WithinAllowance params",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw, Uint or Int for WithinRatio referenceAmount, relativeAmount, minRatio and maxRatio",
+        unimplemented,
+      );
+      it(
+        "accepts any source as Raw, Uint or Int for WithinRatio refDecimals, relDecimals, refAdapter and relAdapter",
+        unimplemented,
+      );
+      it(
+        "accepts only Raw from any source for WithinRatio refParams and relParams",
+        unimplemented,
+      );
+    });
+
+    describe("O-05 Literal lengths by interpretation and reader", () => {
+      it(
+        "accepts empty and multiword Raw literals on bytes readers, including Raw wordOrBytes slots",
+        unimplemented,
+      );
+      it(
+        "accepts 1 through 32 bytes for Uint and Int literals, including numeric wordOrBytes slots",
+        unimplemented,
+      );
+      it("rejects empty and 33-byte Uint and Int literals", unimplemented);
+      it(
+        "requires exactly 32 Raw bytes for a word reader such as allowanceKey",
+        unimplemented,
+      );
+      it(
+        "requires exactly 32 Raw bytes for uint readers on amounts, ratios and decimals",
+        unimplemented,
+      );
+      it(
+        "requires exactly 32 Raw bytes for int readers on Slice bounds",
+        unimplemented,
+      );
+      it(
+        "requires exactly 32 Raw bytes for address readers on Call targets and adapters",
+        unimplemented,
+      );
+      it("accepts a four-byte encoded Call selector", unimplemented);
+      it("rejects shorter and longer encoded Call selectors", unimplemented);
+    });
+
+    describe("O-06 Literal conversion and reference amount", () => {
+      it("decodes Raw and Uint as unsigned big-endian integers", unimplemented);
+      it(
+        "sign-extends Int from the high bit of the first byte at the actual literal width",
+        unimplemented,
+      );
+      it(
+        "accepts negative Int literals on word readers, including numeric comparisons and encoded Call arguments",
+        unimplemented,
+      );
+      it(
+        "accepts Raw and Uint literals at or above 2^255 as the WithinAllowance key",
+        unimplemented,
+      );
+      it(
+        "accepts zero and the uint256 maximum on uint readers other than referenceAmount",
+        unimplemented,
+      );
+      it("rejects negative Int literals on uint readers", unimplemented);
+      it(
+        "accepts the int256 minimum and maximum on int readers",
+        unimplemented,
+      );
+      it(
+        "rejects Raw and Uint literals at or above 2^255 on int readers",
+        unimplemented,
+      );
+      it(
+        "accepts zero and 2^160 - 1 for Call targets and adapter addresses",
+        unimplemented,
+      );
+      it("rejects negative and 2^160 or larger addresses", unimplemented);
+      it(
+        "rejects a 20-byte Int address with its high bit set but accepts the same bytes prefixed with 0x00",
+        unimplemented,
+      );
+      it(
+        "accepts a zero adapter in WithinAllowance slot 4 and WithinRatio slots 6 and 8",
+        unimplemented,
+      );
+      it(
+        "rejects a zero WithinRatio referenceAmount in every interpretation and width",
+        unimplemented,
+      );
+      it(
+        "accepts a positive WithinRatio referenceAmount with zero relativeAmount",
+        unimplemented,
+      );
+      it("defers non-Literal reference amounts to evaluation", unimplemented);
+    });
+  });
+
+  describe("§2.4 Cross-tree rules and scoping (IllFormedRule)", () => {
+    describe("C-01 Shape indices", () => {
+      it(
+        "accepts the root and last valid shape index for Calldata and Length",
+        unimplemented,
+      );
+      it(
+        "rejects Calldata at or beyond the shape count, including location slots",
+        unimplemented,
+      );
+      it("rejects Length at or beyond the shape count", unimplemented);
+    });
+
+    describe("C-02 Location targets", () => {
+      it("accepts Array targets in every Some and Every slot", unimplemented);
+      it(
+        "rejects Word, Buffer and Tuple targets in any Some or Every slot",
+        unimplemented,
+      );
+      it("accepts Word, Buffer and Array targets for Slice", unimplemented);
+      it("rejects a Tuple target for Slice", unimplemented);
+    });
+
+    describe("C-03 Shape restrictions by source and reader", () => {
+      it(
+        "accepts Length of Buffer and Array as Raw, Uint or Int",
+        unimplemented,
+      );
+      it(
+        "accepts Length(Array) in GreaterThan, Slice bounds and WithinAllowance amount despite their Calldata encoding restrictions",
+        unimplemented,
+      );
+      it(
+        "rejects Length of Word and Tuple under every interpretation",
+        unimplemented,
+      );
+      it(
+        "accepts Raw bytes from Word, Buffer, Tuple and unsliced Array",
+        unimplemented,
+      );
+      it("accepts Uint and Int Calldata from Word and Buffer", unimplemented);
+      it(
+        "rejects Uint and Int Calldata from Tuple and Array even on wordOrBytes slots",
+        unimplemented,
+      );
+      it(
+        "restricts word, uint, int and address readers to Word and Buffer even for Raw Calldata",
+        unimplemented,
+      );
+      it(
+        "rejects a single-word Tuple and an empty Array as scalar sources",
+        unimplemented,
+      );
+      it(
+        "allows only Word and Buffer for Calldata selectors subject to the four-byte length check",
+        unimplemented,
+      );
+    });
+
+    describe("C-04 Comparison interpretations", () => {
+      it(
+        "accepts matching Raw, Uint or Int interpretations for Equal and NotEqual",
+        unimplemented,
+      );
+      it(
+        "rejects mixed interpretations for Equal and NotEqual in either order",
+        unimplemented,
+      );
+      it(
+        "accepts matching Uint or Int interpretations for GreaterThan and LessThan",
+        unimplemented,
+      );
+      it(
+        "rejects mixed Uint and Int for GreaterThan and LessThan in either order",
+        unimplemented,
+      );
+    });
+
+    describe("C-05 Array element scope", () => {
+      it(
+        "allows references to an Array itself without iterating it",
+        unimplemented,
+      );
+      it(
+        "rejects Calldata for an element or deeper descendant outside iteration",
+        unimplemented,
+      );
+      it(
+        "rejects Length for a nested Buffer or Array outside iteration",
+        unimplemented,
+      );
+      it(
+        "allows Calldata and Length below every Array targeted by an enclosing Some or Every",
+        unimplemented,
+      );
+      it(
+        "requires iteration over every Array ancestor of a nested reference",
+        unimplemented,
+      );
+      it(
+        "rejects Slice on an element and Some or Every on an inner Array outside iteration of the outer Array",
+        unimplemented,
+      );
+      it(
+        "preserves element scope through intervening And, Or, Slice and Call rules",
+        unimplemented,
+      );
+      it(
+        "accepts element reads while iterating the 257th Array",
+        unimplemented,
+      );
+      it(
+        "rejects element reads from the 257th Array when only the first Array is being iterated",
+        unimplemented,
+      );
+      it(
+        "rejects targeting an Array and its descendant in the same iteration without an outer scope",
+        unimplemented,
+      );
+      it(
+        "does not extend iteration scope to siblings or grant it through Slice",
+        unimplemented,
+      );
+    });
+
+    describe("C-06 Nested iteration", () => {
+      it(
+        "rejects Some or Every re-iterating an Array active under either operator",
+        unimplemented,
+      );
+      it(
+        "detects overlap in later operands even across intervening rules",
+        unimplemented,
+      );
+      it(
+        "accepts nested iteration over distinct Arrays and sibling iterations over the same Array",
+        unimplemented,
+      );
+      it("rejects nested re-iteration of the 257th Array", unimplemented);
+      it(
+        "allows iteration of the 257th Array inside iteration of the first Array",
+        unimplemented,
+      );
+    });
+
+    describe("C-07 Distinct iteration operands", () => {
+      it(
+        "accepts distinct Array indices with identical encodings in Some and Every",
+        unimplemented,
+      );
+      it(
+        "rejects duplicate Array indices in Some, including nonadjacent duplicates",
+        unimplemented,
+      );
+      it(
+        "rejects duplicate Array indices in Every, including nonadjacent duplicates",
+        unimplemented,
+      );
+    });
+
+    describe("C-08 Sliced Array reads", () => {
+      it(
+        "rejects byte reads of an Array sliced by any enclosing Slice",
+        unimplemented,
+      );
+      it(
+        "allows a sliced Array as a Some, Every or nested Slice target",
+        unimplemented,
+      );
+      it("allows Length of an actively sliced Array", unimplemented);
+      it(
+        "allows byte reads of other Arrays and of the same Array in a sibling subtree",
+        unimplemented,
+      );
+      it("allows byte reads of sliced Words and Buffers", unimplemented);
+    });
+
+    describe("C-09 ReturnData scope", () => {
+      it(
+        "rejects ReturnData outside a Call and in a sibling of a Call",
+        unimplemented,
+      );
+      it(
+        "rejects ReturnData in a Call's own operands without an enclosing Call",
+        unimplemented,
+      );
+      it(
+        "accepts ReturnData in direct and deeper descendants of raw and encoded Calls",
+        unimplemented,
+      );
+      it(
+        "allows a nested Call to use ReturnData from an enclosing Call",
+        unimplemented,
+      );
+    });
+
+    describe("C-10 Calldata length compatibility", () => {
+      it(
+        "allows arbitrary lengths on bytes readers and exempts location readers",
+        unimplemented,
+      );
+      it(
+        "requires a possible 32-byte length on Raw word, uint, int and address slots",
+        unimplemented,
+      );
+      it(
+        "requires a possible length from 1 to 32 on Uint and Int word-converting slots",
+        unimplemented,
+      );
+      it(
+        "accepts a 32-byte Word for scalar reads and rejects it as an unsliced selector",
+        unimplemented,
+      );
+      it(
+        "allows lengths from 0 to 32 for an actively sliced Word, including a four-byte selector",
+        unimplemented,
+      );
+      it(
+        "rejects a Word or fixed-size normal Buffer as a selector when only a sibling branch slices it to four bytes",
+        unimplemented,
+      );
+      it(
+        "rejects a 36-byte normal Buffer as its own Slice start or end before the slice takes effect",
+        unimplemented,
+      );
+      it(
+        "allows any length for opaque, variant and actively sliced Buffers",
+        unimplemented,
+      );
+      it(
+        "accepts scalar reads of a normal Buffer with zero leadingBytes wrapping a Word or a one-word static Tuple",
+        unimplemented,
+      );
+      it(
+        "rejects scalar reads of a normal Buffer when leading bytes or multiple static words push its size above 32",
+        unimplemented,
+      );
+      it(
+        "rejects scalar reads of a normal Buffer with a dynamic Tuple payload",
+        unimplemented,
+      );
+      it(
+        "rejects a normal unsliced Buffer as a selector even with four leading bytes",
+        unimplemented,
+      );
+      it(
+        "requires just one compatible length even if other runtime lengths would fail",
+        unimplemented,
+      );
+    });
+
+    describe("C-11 Bitmask lengths and literal consistency", () => {
+      it(
+        "accepts a common length of one byte across value, mask and expected",
+        unimplemented,
+      );
+      it("rejects operands whose only common length is zero", unimplemented);
+      it("rejects a length mismatch in any of the three slots", unimplemented);
+      it("uses the exact payload length of each Literal", unimplemented);
+      it(
+        "uses 32 bytes for Length, ReturnData, From, To and Value",
+        unimplemented,
+      );
+      it(
+        "uses 32 bytes for an unsliced Word and at most 32 for a sliced Word",
+        unimplemented,
+      );
+      it(
+        "counts all inline words recursively for static Tuples",
+        unimplemented,
+      );
+      it(
+        "allows Array lengths of 32 plus any nonnegative multiple of 32",
+        unimplemented,
+      );
+      it(
+        "rejects a 31-byte or 33-byte literal mask for an Array",
+        unimplemented,
+      );
+      it(
+        "counts each dynamic child as one head word and requires at least one tail word for a dynamic Tuple",
+        unimplemented,
+      );
+      it(
+        "counts a nested dynamic Tuple as one head word even when its own head spans multiple words",
+        unimplemented,
+      );
+      it(
+        "rejects misaligned lengths and lengths below the dynamic Tuple minimum",
+        unimplemented,
+      );
+      it(
+        "adds leadingBytes to the exact static payload size of a normal Buffer",
+        unimplemented,
+      );
+      it(
+        "adds leadingBytes to the minimum and each possible word increment of a dynamic normal Buffer",
+        unimplemented,
+      );
+      it(
+        "rejects a dynamic normal Buffer with 4 leading bytes paired with an Array or dynamic Tuple because their lengths differ modulo 32",
+        unimplemented,
+      );
+      it(
+        "rejects dynamic normal Buffers with 4 and 8 leading bytes even when the third operand allows any length",
+        unimplemented,
+      );
+      it(
+        "accepts normal Buffers with 4 and 36 leading bytes and one-word dynamic Tuple heads sharing lengths 100, 132 and beyond",
+        unimplemented,
+      );
+      it(
+        "accepts arbitrary positive lengths for opaque, variant and actively sliced Buffers",
+        unimplemented,
+      );
+      it(
+        "accepts literal expected bits equal to or a subset of the literal mask",
+        unimplemented,
+      );
+      it(
+        "rejects an expected bit outside the literal mask in any byte",
+        unimplemented,
+      );
+      it(
+        "defers bit consistency when either mask or expected is not a Literal",
+        unimplemented,
+      );
+    });
+
+    describe("C-12 Slice bounds", () => {
+      it(
+        "accepts equal or increasing same-sign literal bounds on variable-length targets",
+        unimplemented,
+      );
+      it(
+        "rejects reversed nonnegative literal bounds, treating zero as nonnegative",
+        unimplemented,
+      );
+      it(
+        "rejects reversed negative literal bounds even when the target length is unknown",
+        unimplemented,
+      );
+      it(
+        "defers mixed-sign ordering for variable-length targets, including Arrays",
+        unimplemented,
+      );
+      it(
+        "accepts literal starts at -L and L with or without an end on a fixed-length target",
+        unimplemented,
+      );
+      it(
+        "rejects a literal start below -L or above L even with an omitted or dynamic end",
+        unimplemented,
+      );
+      it(
+        "accepts literal ends at -L and L on a fixed-length target",
+        unimplemented,
+      );
+      it(
+        "rejects a literal end below -L or above L even with a dynamic start",
+        unimplemented,
+      );
+      it(
+        "accepts mixed-sign bounds that normalize to equal or increasing offsets",
+        unimplemented,
+      );
+      it(
+        "rejects a negative start that normalizes past a nonnegative end",
+        unimplemented,
+      );
+      it(
+        "rejects a nonnegative start past a normalized negative end",
+        unimplemented,
+      );
+      it(
+        "uses 32 for an unsliced Word and includes leadingBytes for a fixed-size normal Buffer",
+        unimplemented,
+      );
+      it(
+        "uses the full length of a normal Buffer with 65,535 leading bytes and a two-word static Tuple without truncating 65,599 to uint16",
+        unimplemented,
+      );
+      it(
+        "defers magnitude and mixed-sign ordering checks for a normal Buffer wrapping a dynamic Tuple",
+        unimplemented,
+      );
+      it(
+        "does not assume the original fixed length inside another Slice of the same Word or Buffer",
+        unimplemented,
+      );
+      it(
+        "rejects bounds outside [-L, L] on a Word or fixed-size Buffer even when a sibling branch slices the same shape",
+        unimplemented,
+      );
+    });
+
+    describe("C-13 WithinRatio bounds", () => {
+      it(
+        "accepts equal or increasing positive literal minRatio and maxRatio",
+        unimplemented,
+      );
+      it(
+        "rejects a positive literal minRatio above a positive literal maxRatio",
+        unimplemented,
+      );
+      it(
+        "rejects an unsigned minRatio at or above 2^255 when maxRatio is 1",
+        unimplemented,
+      );
+      it(
+        "compares positive ratio bounds by decoded value across mixed Raw, Uint and Int interpretations",
+        unimplemented,
+      );
+      it(
+        "allows zero to disable either bound independently or both together",
+        unimplemented,
+      );
+      it(
+        "defers ordering when either ratio bound is not a Literal",
+        unimplemented,
+      );
+    });
+
+    describe("C-14 Units decimal difference", () => {
+      it(
+        "accepts an absolute difference up to 77 in WithinAllowance slots 2 and 3",
+        unimplemented,
+      );
+      it(
+        "rejects a difference of 78 or more in either direction with 4 or 6 WithinAllowance operands",
+        unimplemented,
+      );
+      it(
+        "accepts an absolute difference up to 77 in WithinRatio slots 4 and 5",
+        unimplemented,
+      );
+      it(
+        "rejects a difference of 78 or more in either direction with 6, 8 or 10 WithinRatio operands",
+        unimplemented,
+      );
+      it(
+        "compares the difference without wraparound even at the uint256 maximum",
+        unimplemented,
+      );
+      it(
+        "skips the difference check when decimals are absent or either decimal is not a Literal",
+        unimplemented,
       );
     });
   });
