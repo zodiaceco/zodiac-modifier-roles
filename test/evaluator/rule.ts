@@ -2,57 +2,17 @@
 import { maxInt256, minInt256, numberToHex } from "viem";
 import type { Hex } from "viem";
 
-import type { Capture } from "./shape.ts";
+import {
+  Interpretation,
+  isCapture,
+  Operator,
+  Source,
+  type Capture,
+  type Operand,
+  type Rule,
+} from "../../src/evaluator/types.ts";
 
-// Mirrors `contracts/evaluator/EvaluatorTypes.sol`
-export enum Operator {
-  // Leaves Pure
-  Equal = 0,
-  NotEqual,
-  GreaterThan,
-  LessThan,
-  Bitmask,
-  // Containers
-  And,
-  Or,
-  Some,
-  Every,
-  Slice,
-  Call,
-  // Leaves View
-  WithinRatio,
-  WithinAllowance,
-}
-
-export enum Source {
-  Calldata = 0,
-  Length,
-  ReturnData,
-  Literal,
-  // Patched to Literal on unpack
-  From,
-  To,
-  Value,
-}
-
-export enum Interpretation {
-  Raw = 0,
-  Uint,
-  Int,
-}
-
-export type Operand =
-  | {
-      source: Source.Calldata;
-      interpretation: Interpretation;
-      capture: Capture;
-    }
-  | { source: Source.Length; interpretation: Interpretation; capture: Capture }
-  | { source: Source.ReturnData; interpretation: Interpretation; index: number }
-  | { source: Source.Literal; interpretation: Interpretation; literal: Hex }
-  | { source: Source.From; interpretation: Interpretation }
-  | { source: Source.To; interpretation: Interpretation }
-  | { source: Source.Value; interpretation: Interpretation };
+export { Interpretation, Operator, Source, type Operand, type Rule };
 
 export const from: Operand = {
   source: Source.From,
@@ -82,15 +42,6 @@ export const len = (capture: Capture): Operand => ({
   interpretation: Interpretation.Uint,
   capture,
 });
-
-export type Rule = {
-  operator: Operator;
-  operands?: Operand[];
-  children?: Rule[];
-};
-
-const isCapture = (v: unknown): v is Capture =>
-  typeof v === "object" && v !== null && "__capture" in v;
 
 const isOperand = (v: unknown): v is Operand =>
   typeof v === "object" && v !== null && "source" in v;

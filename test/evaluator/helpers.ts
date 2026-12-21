@@ -11,38 +11,14 @@ import {
 import type { Abi, AbiFunction, Address, Hex } from "viem";
 
 import type { Connection } from "../network.ts";
-import { Source, type Rule } from "./rule.ts";
-import type { AbiShape, Capture } from "./shape.ts";
+import {
+  Source,
+  Status,
+  type Capture,
+  type Condition,
+} from "../../src/evaluator/types.ts";
 
-/*//////////////////////////////////////////////////////////////
-                                ENUMS
-//////////////////////////////////////////////////////////////*/
-
-// Mirror `contracts/evaluator/EvaluatorTypes.sol`
-
-export enum Status {
-  Ok = 0,
-  Malformed,
-  OrViolation,
-  NotEqual,
-  Equal,
-  NotGreaterThan,
-  NotLessThan,
-  ArrayLengthMismatch,
-  SomeViolation,
-  BitmaskViolation,
-  RatioZeroReference,
-  RatioBelowMin,
-  RatioAboveMax,
-  PricingAdapterNotAContract,
-  PricingAdapterReverted,
-  PricingAdapterInvalidResult,
-  PricingAdapterZeroPrice,
-  AllowanceExceeded,
-  CallNotAContract,
-  CallReverted,
-  CallInvalidResult,
-}
+export { Status, type Condition };
 
 export type Consumption = {
   allowanceKey: Hex;
@@ -53,8 +29,6 @@ export type Consumption = {
 /*//////////////////////////////////////////////////////////////
                                FLATTEN
 //////////////////////////////////////////////////////////////*/
-
-export type Condition = { shape: AbiShape; rule: Rule };
 
 /** Breadth-first, each node with the index of its parent. */
 function flatten<T extends { children?: T[] }>(root: T) {

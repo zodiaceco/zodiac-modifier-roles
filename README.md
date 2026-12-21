@@ -82,18 +82,23 @@ Requires [Bun](https://bun.sh) 1.5.0 and [Anvil](https://getfoundry.sh) (`foundr
 
 ```bash
 bun install
-bun run build         # Compile contracts with solc-js into artifacts/
+bun run compile       # Compile Solidity into artifacts/
+bun run build         # Compile Solidity and build the npm package in dist/
 bun run test          # Run tests in parallel, each file on its own Anvil chain
-bun run check:types   # Typecheck scripts and tests with Bun
+bun run check:types   # Typecheck package sources, scripts and tests with Bun
 bun run fmt:check     # Check formatting with Bun and Prettier's Solidity plugin
 ```
 
-Bun runs the TypeScript directly. Both `bun run test` and `bun run check:types`
-run the Solidity build first. Unchanged contracts reuse the cached build.
+Both `bun run test` and `bun run check:types` build the package first.
+Unchanged contracts reuse the cached Solidity outputs in `artifacts/`.
+These include typed contracts for tests (`contracts.ts`), public ABIs
+(`abis.js` and `abis.d.ts`) and deployment and verification data (`build-info.json`).
+The npm package ships the JavaScript and declarations in `dist/`, including
+the public ABIs, and the Solidity sources in `contracts/` excluding tests.
 
-`scripts/compile.ts` uses solc-js to generate typed contracts for the tests
-(`artifacts/contracts.ts`), the public ABIs (`artifacts/abis.js` and `artifacts/abis.d.ts`)
-and the compiler data for deployment and verification (`artifacts/build-info.json`).
+The package exports `Condition` as a pair of trees (`shape` and `rule`).
+Use `capture()` to link a shape to the operands that read it. The TypeScript
+functions `pack`, `unpack` and `checkIntegrity` currently throw when called.
 
 #### Mastercopies
 

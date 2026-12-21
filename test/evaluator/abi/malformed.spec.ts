@@ -13,7 +13,7 @@ import {
   capture,
   tuple,
   word,
-  type AbiShape,
+  type Shape,
   type Capture,
 } from "../shape.ts";
 
@@ -24,7 +24,7 @@ const { storeCondition, evaluate, evaluateResult } = await setup(connection);
  * Whether `data` fits `shape`: its root is made to capture the whole calldata,
  * which always matches once the scan succeeds.
  */
-const scan = async (shape: AbiShape, data: Hex) => {
+const scan = async (shape: Shape, data: Hex) => {
   const root = capture();
   const rule = eq(root, data);
   const permission = await storeCondition({
@@ -845,7 +845,7 @@ describe("AbiScanner - malformed calldata", () => {
   describe("Inside a variant", () => {
     const other = capture();
     /** `fn(bytes)` read as `branch`, or as raw bytes. */
-    const variant = (branch: AbiShape) =>
+    const variant = (branch: Shape) =>
       calldata(tuple(buffer(branch, buffer({ as: other }))));
 
     /**
@@ -853,7 +853,7 @@ describe("AbiScanner - malformed calldata", () => {
      * `And` with the surviving branch (Malformed), and falls through an `Or`
      * to the surviving branch (Ok).
      */
-    async function expectZeroed(branch: AbiShape, payload: Hex, dead: Rule[]) {
+    async function expectZeroed(branch: Shape, payload: Hex, dead: Rule[]) {
       const data = call("function fn(bytes)", [payload]);
       const variantShape = variant(branch);
       const live = eq(other, payload);
