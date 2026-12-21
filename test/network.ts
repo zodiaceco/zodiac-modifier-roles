@@ -25,7 +25,7 @@ import {
 import { foundry } from "viem/chains";
 import type { EIP1193Provider } from "@zodiaceco/core-contracts";
 
-import * as contracts from "../build/contracts.ts";
+import * as contracts from "../artifacts/contracts.ts";
 import { createAssertions } from "./assertions.ts";
 
 type Contracts = typeof contracts;

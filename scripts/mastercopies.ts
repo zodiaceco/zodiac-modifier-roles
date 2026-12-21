@@ -1,6 +1,6 @@
 /**
  * The contracts of a Roles release, as `scripts/compile.ts` built them into
- * `build/build-info.json`: what `deploy-mastercopy` deploys and
+ * `artifacts/build-info.json`: what `deploy-mastercopy` deploys and
  * `verify-mastercopy` verifies.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -34,13 +34,13 @@ type BuildInfo = {
 const buildInfoPath = join(
   import.meta.dirname,
   "..",
-  "build",
+  "artifacts",
   "build-info.json",
 );
 
 export function readBuildInfo(): BuildInfo {
   if (!existsSync(buildInfoPath)) {
-    throw new Error("No build/build-info.json: run `bun run build` first");
+    throw new Error("No artifacts/build-info.json: run `bun run build` first");
   }
   return JSON.parse(readFileSync(buildInfoPath, "utf8"));
 }

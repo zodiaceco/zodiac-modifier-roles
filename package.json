@@ -8,23 +8,23 @@
     "type": "git",
     "url": "https://github.com/zodiaceco/zodiac-modifier-roles.git"
   },
-  "types": "./build/abis.d.ts",
+  "types": "./artifacts/abis.d.ts",
   "exports": {
     ".": {
-      "types": "./build/abis.d.ts",
-      "import": "./build/abis.js"
+      "types": "./artifacts/abis.d.ts",
+      "import": "./artifacts/abis.js"
     },
     "./contracts/*": "./contracts/*"
   },
   "files": [
-    "build/abis.js",
-    "build/abis.d.ts",
+    "artifacts/abis.js",
+    "artifacts/abis.d.ts",
     "contracts",
     "!contracts/__test__"
   ],
   "scripts": {
     "build": "bun scripts/compile.ts",
-    "clean": "rm -rf build",
+    "clean": "rm -rf artifacts",
     "test": "bun run build && bun test --parallel",
     "check:types": "bun run build && bun check",
     "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",

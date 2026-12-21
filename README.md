@@ -82,7 +82,7 @@ Requires [Bun](https://bun.sh) 1.5.0 and [Anvil](https://getfoundry.sh) (`foundr
 
 ```bash
 bun install
-bun run build         # Compile contracts with solc-js into build/
+bun run build         # Compile contracts with solc-js into artifacts/
 bun run test          # Run tests in parallel, each file on its own Anvil chain
 bun run check:types   # Typecheck scripts and tests with Bun
 bun run fmt:check     # Check formatting with Bun and Prettier's Solidity plugin
@@ -92,8 +92,8 @@ Bun runs the TypeScript directly. Both `bun run test` and `bun run check:types`
 run the Solidity build first. Unchanged contracts reuse the cached build.
 
 `scripts/compile.ts` uses solc-js to generate typed contracts for the tests
-(`build/contracts.ts`), the public ABIs (`build/abis.js` and `build/abis.d.ts`)
-and the compiler data for deployment and verification (`build/build-info.json`).
+(`artifacts/contracts.ts`), the public ABIs (`artifacts/abis.js` and `artifacts/abis.d.ts`)
+and the compiler data for deployment and verification (`artifacts/build-info.json`).
 
 #### Mastercopies
 

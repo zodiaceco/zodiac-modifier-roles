@@ -19,7 +19,7 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
-import { IRolesCore, Roles } from "../../build/contracts.ts";
+import { IRolesCore, Roles } from "../../artifacts/contracts.ts";
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
 import { Status } from "../evaluator/helpers.ts";

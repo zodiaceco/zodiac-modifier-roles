@@ -5,7 +5,7 @@ import {
   deployProxy,
 } from "@zodiaceco/core-contracts/tooling";
 
-import { Evaluator } from "../build/contracts.ts";
+import { Evaluator } from "../artifacts/contracts.ts";
 import type { RolesContract } from "./utils.ts";
 import type { Connection } from "./network.ts";
 import { flattenCondition, type Condition } from "./evaluator/helpers.ts";
