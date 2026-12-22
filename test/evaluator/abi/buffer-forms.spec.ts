@@ -305,7 +305,7 @@ describe("AbiScanner - buffer forms", () => {
       let permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, data), Status.Ok);
 
-      rule = eq(twoBranch, payload);
+      rule = eq(twoBranch, concat(["0xaabbccdd", payload, payload]));
       permission = await storeCondition({ shape, rule });
       assert.equal(await evaluate(permission, data), Status.Malformed);
     });

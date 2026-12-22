@@ -23,17 +23,17 @@ import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeCondition, evaluate } = await setup(connection);
+const { storeCondition, storeRejectedRule, evaluate } = await setup(connection);
 
 const FN_ONE = "function fn(uint256)";
 const FN_TWO = "function fn(uint256, uint256)";
 const FN_THREE = "function fn(uint256, uint256, uint256)";
 const FN_BYTES = "function fn(bytes)";
 
-const twoWords = (options: WithinRatioOptions) => {
+const twoWords = (options: WithinRatioOptions, store = storeCondition) => {
   const ref = capture();
   const rel = capture();
-  return storeCondition({
+  return store({
     shape: calldata(tuple(word({ as: ref }), word({ as: rel }))),
     rule: withinRatio(ref, rel, options),
   });
@@ -526,14 +526,20 @@ describe("Operator - WithinRatio", () => {
     // 1 ETH ($2000) vs 2000 USDC -> 100%
     const amounts = [10n ** 18n, 2000n * 10n ** 6n] as const;
 
-    const withAdapter = (refAdapter: WithinRatioOptions["refAdapter"]) =>
-      twoWords({
-        minBps: 9900,
-        maxBps: 10100,
-        refDecimals: 18,
-        relDecimals: 6,
-        refAdapter,
-      });
+    const withAdapter = (
+      refAdapter: WithinRatioOptions["refAdapter"],
+      store = storeCondition,
+    ) =>
+      twoWords(
+        {
+          minBps: 9900,
+          maxBps: 10100,
+          refDecimals: 18,
+          relDecimals: 6,
+          refAdapter,
+        },
+        store,
+      );
 
     it("a 20-byte and a 32-byte Uint literal are the same adapter", async () => {
       const ethPrice = await priced();
@@ -579,7 +585,7 @@ describe("Operator - WithinRatio", () => {
     });
 
     it("Malformed on an empty literal adapter", async () => {
-      const cfg = await withAdapter("0x");
+      const cfg = await withAdapter("0x", storeRejectedRule);
       assert.equal(
         await evaluate(cfg, call(FN_TWO, [...amounts])),
         Status.Malformed,

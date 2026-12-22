@@ -29,7 +29,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { core, storeCondition, evaluate, evaluateResult } =
+const { core, storeCondition, storeRejectedRule, evaluate, evaluateResult } =
   await setup(connection);
 
 const FN_ONE = "function fn(uint256)";
@@ -40,9 +40,13 @@ const FN_ARRAY = "function fn(uint256[])";
 let keySeq = 1n;
 const nextKey = (): Hex => w32(keySeq++);
 
-const oneWord = (key: Hex, options: WithinAllowanceOptions = {}) => {
+const oneWord = (
+  key: Hex,
+  options: WithinAllowanceOptions = {},
+  store = storeCondition,
+) => {
   const amount = capture();
-  return storeCondition({
+  return store({
     shape: calldata(tuple(word({ as: amount }))),
     rule: withinAllowance(key, amount, options),
   });
@@ -709,7 +713,7 @@ describe("Operator - WithinAllowance", () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 1n]);
 
-      const cfg = await oneWord(key, { adapter: "0x" });
+      const cfg = await oneWord(key, { adapter: "0x" }, storeRejectedRule);
       assert.equal(await evaluate(cfg, call(FN_ONE, [500n])), Status.Malformed);
     });
   });

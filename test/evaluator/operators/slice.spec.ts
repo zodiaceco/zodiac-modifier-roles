@@ -31,7 +31,7 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeCondition, evaluate } = await setup(connection);
+const { storeCondition, storeRejectedRule, evaluate } = await setup(connection);
 
 describe("Operator - Slice", () => {
   after(async () => {
@@ -768,7 +768,7 @@ describe("Operator - Slice", () => {
       const shape = calldata(tuple(buffer({ as: buf })));
       const fn = "function fn(bytes)";
 
-      const posInverted = await storeCondition({
+      const posInverted = await storeRejectedRule({
         shape,
         rule: slice(buf, 3, 2, eq(buf, "0x")),
       });
@@ -777,7 +777,7 @@ describe("Operator - Slice", () => {
         Status.Malformed,
       );
 
-      const negInverted = await storeCondition({
+      const negInverted = await storeRejectedRule({
         shape,
         rule: slice(buf, -1, -3, eq(buf, "0x")),
       });

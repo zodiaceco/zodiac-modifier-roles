@@ -425,7 +425,7 @@ describe("Operator - Equal", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
         buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
       );
-      const rule = eq(c, "0x");
+      const rule = eq(c, w32(0));
       const permission = await storeCondition({ shape, rule });
       assert.equal(
         await evaluate(permission, concat(["0xaabbccdd", w32(7)])),

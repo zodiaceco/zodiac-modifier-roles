@@ -318,7 +318,7 @@ describe("Comparison widths & interpretations", () => {
       );
       const data = concat(["0xaabbccdd", w32(7)]);
       const rules = [
-        eq(c, "0x"),
+        eq(c, w32(0)),
         eq(uint(c), 0n),
         eq(int(c), -1n),
         gt(c, 0),
