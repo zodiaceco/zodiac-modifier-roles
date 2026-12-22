@@ -9,8 +9,8 @@ using RoleTxLib for RoleTx global;
 import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol";
 
 /**
- * @notice A transaction to execute under a role, signed by a module and
- *         relayed by anyone (EIP-712).
+ * @dev A transaction to execute under a role, signed by a module and
+ *      relayed by anyone (EIP-712).
  *
  * @custom:member to Destination of the transaction.
  * @custom:member value Ether value of the transaction.
@@ -22,7 +22,7 @@ import {Operation} from "@zodiaceco/core-contracts/contracts/core/Operation.sol"
  * @custom:member salt Distinguishes otherwise identical messages; each
  *                digest executes at most once.
  * @custom:member deadline Last timestamp at which the transaction may
- *                execute. type(uint64).max for no expiry.
+ *                execute (`type(uint64).max` = no expiry).
  */
 struct RoleTx {
     address to;
@@ -43,11 +43,8 @@ library RoleTxLib {
         "RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)"
     );
 
-    /**
-     * @dev    EIP-712 `hashStruct` of a RoleTx message. Not the final digest:
-     *         zodiac-core applies the domain separator.
-     * @return structHash The RoleTx struct hash.
-     */
+    /// @dev Returns the EIP-712 `hashStruct` of a `RoleTx`. Not the final
+    ///      digest: zodiac-core applies the domain separator.
     function hashStruct(
         RoleTx calldata self
     ) internal pure returns (bytes32 structHash) {

@@ -33,7 +33,7 @@ interface ICoreEvent {
         uint128 usesLeft
     );
 
-    /// Emitted when a role is revoked from a module
+    /// Emitted when a membership is revoked, renounced, or used up
     event RevokeRole(bytes32 roleKey, address module);
 
     /// Emitted when role membership is updated (e.g., uses consumed)
@@ -48,7 +48,7 @@ interface ICoreEvent {
     /// Emitted when the default role is set for a module
     event SetDefaultRole(bytes32 defaultRoleKey, address module);
 
-    /// Emitted when a transaction unwrap adapter is set
+    /// Emitted when a transaction unwrap adapter is set or removed
     event SetUnwrapAdapter(address to, bytes4 selector, address adapter);
 
     /// Emitted when the condition evaluator is set
@@ -107,7 +107,7 @@ interface ICoreEvent {
                            ALLOWANCE EVENTS
     //////////////////////////////////////////////////////////////*/
 
-    /// Emitted when an allowance is configured
+    /// Emitted when an allowance is set or its refill schedule is updated
     event SetAllowance(
         bytes32 allowanceKey,
         uint128 balance,

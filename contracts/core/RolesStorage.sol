@@ -18,7 +18,7 @@ import "./types/CoreTypes.sol";
 abstract contract RolesStorage is Modifier, ICoreEvent, ICoreError {
     mapping(bytes32 roleKey => Role) internal roles;
     mapping(bytes32 allowanceKey => Allowance) internal allowances;
-    /// Key is the target address followed by the selector and eight zero bytes.
+    /// @dev Keyed by the target address, the selector, and eight zero bytes.
     mapping(bytes32 unwrapperKey => address adapter) public unwrappers;
     mapping(address module => bytes32 roleKey) public defaultRoles;
     address public evaluator;

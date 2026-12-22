@@ -5,19 +5,16 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 /**
- * @notice Memberships and permissions for a single role.
+ * @dev Memberships and permissions for a single role.
  *
- * @dev    Permission layout:
+ *      Permission layout (bits)
+ *           94        2            160
+ *      ┌────────┬─────────┬──────────────────┐
+ *      │ unused │ options │ conditionPointer │
+ *      └────────┴─────────┴──────────────────┘
  *
- *            94        2            160
- *         ┌────────┬─────────┬──────────────────┐
- *         │ unused │ options │ conditionPointer │
- *         └────────┴─────────┴──────────────────┘
- *
- *         Every permission stores an `ExecutionOptions` bitmask and a non-zero
- *         SSTORE2 pointer.
- *
- *         Zero means the entry is unset and lookup continues.
+ *      Every permission stores an `ExecutionOptions` bitmask and a non-zero
+ *      SSTORE2 pointer. Zero means the entry is unset and lookup continues.
  *
  * @custom:member members Validity window and remaining uses per module.
  * @custom:member functions Per-selector permissions by target address.
@@ -32,9 +29,8 @@ struct Role {
 }
 
 /**
- * @notice Validity window and remaining uses for a module's role membership.
- *
- * @dev    Packed into a single storage slot.
+ * @dev Validity window and remaining uses for a module's role membership.
+ *      Packed into a single storage slot.
  *
  * @custom:member start First valid timestamp.
  * @custom:member end Last valid timestamp (`type(uint64).max` = no expiry).
@@ -46,6 +42,8 @@ struct Membership {
     uint128 usesLeft;
 }
 
+/// @dev Bitmask for ETH transfers and delegatecalls. `None` permits only
+///      zero-value calls.
 enum ExecutionOptions {
     None,
     Send,

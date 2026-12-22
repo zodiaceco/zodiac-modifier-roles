@@ -36,12 +36,13 @@ abstract contract Configuration is RolesStorage {
                            ROLE MEMBERSHIP
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Grants a role to a module with optional session limits.
-    /// @param roleKey Role to grant.
-    /// @param module Module to grant the role to.
-    /// @param startTimestamp First valid timestamp (0 = immediately).
-    /// @param endTimestamp Last valid timestamp (0 = never expires).
-    /// @param usesLeft Remaining uses (0 = unlimited).
+    /// @notice Grants a role to a module with optional session limits. Enables
+    ///         the module if needed.
+    /// @param  roleKey Role to grant.
+    /// @param  module Module to grant the role to.
+    /// @param  startTimestamp First valid timestamp (0 = immediately).
+    /// @param  endTimestamp Last valid timestamp (0 = never expires).
+    /// @param  usesLeft Remaining uses (0 = unlimited).
     function grantRole(
         bytes32 roleKey,
         address module,
@@ -62,25 +63,26 @@ abstract contract Configuration is RolesStorage {
         emit GrantRole(roleKey, module, startTimestamp, endTimestamp, usesLeft);
     }
 
-    /// @dev   Revokes a role from a module.
-    /// @param roleKey Role to revoke.
-    /// @param module Module to revoke the role from.
+    /// @notice Revokes a role from a module.
+    /// @param  roleKey Role to revoke.
+    /// @param  module Module to revoke the role from.
     function revokeRole(bytes32 roleKey, address module) public onlyOwner {
         delete roles[roleKey].members[module];
         emit RevokeRole(roleKey, module);
     }
 
-    /// @dev   Allows a module to renounce its own role.
-    /// @param roleKey Role to renounce.
+    /// @notice Allows a module to renounce its own role.
+    /// @param  roleKey Role to renounce.
     function renounceRole(bytes32 roleKey) external {
         delete roles[roleKey].members[msg.sender];
         emit RevokeRole(roleKey, msg.sender);
     }
 
-    /// @dev   Batch assigns roles to a module.
-    /// @param roleKeys Roles to assign.
-    /// @param module Module to assign roles to.
-    /// @param memberOf true to grant, false to revoke.
+    /// @notice Grants or revokes multiple roles for a module. Each grant
+    ///         removes any existing time and usage limits on that role.
+    /// @param  roleKeys Roles to grant or revoke.
+    /// @param  module Module whose memberships change.
+    /// @param  memberOf For each role, `true` to grant or `false` to revoke.
     function assignRoles(
         bytes32[] calldata roleKeys,
         address module,
@@ -96,9 +98,9 @@ abstract contract Configuration is RolesStorage {
         }
     }
 
-    /// @dev   Sets the default role used by `execTransactionFromModule*`.
-    /// @param roleKey Default role key.
-    /// @param module Module address.
+    /// @notice Sets the default role used by `execTransactionFromModule*`.
+    /// @param  roleKey Default role key.
+    /// @param  module Module address.
     function setDefaultRole(
         bytes32 roleKey,
         address module
@@ -111,14 +113,14 @@ abstract contract Configuration is RolesStorage {
                         FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets a per-function permission, taking precedence over
-    ///        target-wide and global entries.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target of the call.
-    /// @param selector Function selector.
-    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
-    ///        Empty bytes mean no condition check.
-    /// @param options Allowed execution options (ETH send, delegatecall).
+    /// @notice Sets a per-function permission, taking precedence over
+    ///         target-wide and global entries.
+    /// @param  roleKey Role to configure.
+    /// @param  targetAddress Target of the call.
+    /// @param  selector Function selector.
+    /// @param  condition Output of `Evaluator.pack`, stored without validation.
+    ///         Pass empty bytes to skip the condition check.
+    /// @param  options Allowed execution options (ETH send, delegatecall).
     function allowFunction(
         bytes32 roleKey,
         address targetAddress,
@@ -142,11 +144,11 @@ abstract contract Configuration is RolesStorage {
         );
     }
 
-    /// @dev   Removes the per-function entry. The target or global function
-    ///        permission may now apply.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target of the call.
-    /// @param selector Function selector.
+    /// @notice Removes the per-function entry. The target or global function
+    ///         permission may now apply.
+    /// @param  roleKey Role to configure.
+    /// @param  targetAddress Target of the call.
+    /// @param  selector Function selector.
     function clearFunction(
         bytes32 roleKey,
         address targetAddress,
@@ -163,13 +165,13 @@ abstract contract Configuration is RolesStorage {
                          TARGET PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets the default for empty calldata and functions without
-    ///        their own permission on this target.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to allow.
-    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
-    ///        Empty bytes mean no condition check.
-    /// @param options Allowed execution options (ETH send, delegatecall).
+    /// @notice Sets the default for empty calldata and functions without
+    ///         their own permission on this target.
+    /// @param  roleKey Role to configure.
+    /// @param  targetAddress Target to allow.
+    /// @param  condition Output of `Evaluator.pack`, stored without validation.
+    ///         Pass empty bytes to skip the condition check.
+    /// @param  options Allowed execution options (ETH send, delegatecall).
     function allowTarget(
         bytes32 roleKey,
         address targetAddress,
@@ -186,11 +188,11 @@ abstract contract Configuration is RolesStorage {
         emit AllowTarget(roleKey, targetAddress, condition, options);
     }
 
-    /// @dev   Removes the target default and leaves per-function entries intact.
-    ///        Other selectors may now use global permissions. Calls with
-    ///        empty calldata revert.
-    /// @param roleKey Role to configure.
-    /// @param targetAddress Target to clear.
+    /// @notice Removes the target default and leaves per-function entries
+    ///         intact. Other selectors may now use global permissions. Calls
+    ///         with empty calldata revert.
+    /// @param  roleKey Role to configure.
+    /// @param  targetAddress Target to clear.
     function clearTarget(
         bytes32 roleKey,
         address targetAddress
@@ -206,12 +208,12 @@ abstract contract Configuration is RolesStorage {
                      GLOBAL FUNCTION PERMISSIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets the global fallback for this selector.
-    ///        No ETH or delegatecall are ever allowed
-    /// @param roleKey Role to configure.
-    /// @param selector Function selector.
-    /// @param condition Packed with `Evaluator.pack`; assumes well-formed.
-    ///        Empty bytes mean no condition check.
+    /// @notice Sets the global fallback for this selector.
+    ///         The fallback permits neither ETH transfers nor delegatecalls.
+    /// @param  roleKey Role to configure.
+    /// @param  selector Function selector.
+    /// @param  condition Output of `Evaluator.pack`, stored without validation.
+    ///         Pass empty bytes to skip the condition check.
     function allowFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector,
@@ -225,9 +227,9 @@ abstract contract Configuration is RolesStorage {
         emit AllowFunctionGlobally(roleKey, selector, condition);
     }
 
-    /// @dev   Removes the global entry for a selector.
-    /// @param roleKey Role to configure.
-    /// @param selector Function selector.
+    /// @notice Removes the global entry for a selector.
+    /// @param  roleKey Role to configure.
+    /// @param  selector Function selector.
     function clearFunctionGlobally(
         bytes32 roleKey,
         bytes4 selector
@@ -240,13 +242,13 @@ abstract contract Configuration is RolesStorage {
                              ALLOWANCES
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Overwrites an allowance's balance and refill schedule.
-    /// @param key Allowance key.
-    /// @param balance Initial balance (may exceed `maxRefill`).
-    /// @param maxRefill Refill cap (0 = `type(uint128).max`).
-    /// @param refill Amount added per full period.
-    /// @param period Refill interval in seconds (0 = no refills).
-    /// @param timestamp Start of the first period (0 = now).
+    /// @notice Overwrites an allowance's balance and refill schedule.
+    /// @param  key Allowance key.
+    /// @param  balance Initial balance (may exceed `maxRefill`).
+    /// @param  maxRefill Refill cap (0 = `type(uint128).max`).
+    /// @param  refill Amount added per full period.
+    /// @param  period Refill interval in seconds (0 = no refills).
+    /// @param  timestamp Start of the first period (0 = now).
     function setAllowance(
         bytes32 key,
         uint128 balance,
@@ -268,13 +270,13 @@ abstract contract Configuration is RolesStorage {
         emit SetAllowance(key, balance, maxRefill, refill, period, timestamp);
     }
 
-    /// @dev   Updates an allowance's refill schedule going forward. Accrues
-    ///        full periods under the old terms (preserving any balance above
-    ///        the new cap).
-    /// @param key Allowance key (unset keys start at zero balance).
-    /// @param maxRefill Refill cap (0 = `type(uint128).max`).
-    /// @param refill Amount added per full period.
-    /// @param period Refill interval in seconds (0 = no refills).
+    /// @notice Updates an allowance's refill schedule going forward. Accrues
+    ///         full periods under the old terms, preserving any balance above
+    ///         the new cap.
+    /// @param  key Allowance key (unset keys start at zero balance).
+    /// @param  maxRefill Refill cap (0 = `type(uint128).max`).
+    /// @param  refill Amount added per full period.
+    /// @param  period Refill interval in seconds (0 = no refills).
     function updateAllowance(
         bytes32 key,
         uint128 maxRefill,
@@ -283,13 +285,13 @@ abstract contract Configuration is RolesStorage {
     ) external onlyOwner {
         maxRefill = maxRefill != 0 ? maxRefill : type(uint128).max;
 
-        // Settle what accrued under the old terms, then restart the clock
+        // Accrue under the old terms, then restart the clock unless the
+        // schedule starts in the future.
         (uint128 balance, uint64 timestamp) = allowances[key].accrue(
             uint64(block.timestamp)
         );
         if (timestamp < block.timestamp) timestamp = uint64(block.timestamp);
 
-        // New terms apply going forward
         allowances[key] = Allowance({
             period: period,
             balance: balance,
@@ -305,8 +307,8 @@ abstract contract Configuration is RolesStorage {
                               ADAPTERS
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev   Sets the stateless condition evaluator contract.
-    /// @param evaluator_ Evaluator contract address.
+    /// @notice Sets the stateless condition evaluator contract.
+    /// @param  evaluator_ Evaluator contract address.
     function setEvaluator(address evaluator_) external onlyOwner {
         _requireNonZeroAddress(evaluator_);
         require(evaluator_.code.length != 0, EvaluatorNotAContract(evaluator_));
@@ -314,7 +316,10 @@ abstract contract Configuration is RolesStorage {
         emit SetEvaluator(evaluator_);
     }
 
-    /// @dev Sets the unwrap adapter for a target and selector. Pass address(0) to remove it.
+    /// @notice Sets the unwrap adapter for a target and selector.
+    /// @param  to Target of the call.
+    /// @param  selector Function selector.
+    /// @param  adapter Unwrapper contract address (`address(0)` = remove).
     function setTransactionUnwrapper(
         address to,
         bytes4 selector,

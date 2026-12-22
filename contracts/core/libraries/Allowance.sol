@@ -7,7 +7,7 @@ pragma solidity >=0.8.28 <0.9.0;
 using AllowanceLib for Allowance global;
 
 /**
- * @notice A spendable balance with optional periodic refills.
+ * @dev A spendable balance with optional periodic refills.
  *
  * @custom:member period Refill interval in seconds. Zero disables refills.
  * @custom:member balance Stored balance before pending refills.

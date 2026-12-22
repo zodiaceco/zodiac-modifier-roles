@@ -107,7 +107,7 @@ library ShapeLib {
     function inlineSize(Shape self) internal pure returns (uint256 size) {
         assembly {
             let w := mload(self)
-            // IS_INLINE bit (0 or 1) * (headWords << 5)
+            // `headWords * 32` if `IS_INLINE` is set, otherwise zero
             size := mul(and(shr(252, w), 1), shl(5, and(shr(216, w), 0xffff)))
         }
     }

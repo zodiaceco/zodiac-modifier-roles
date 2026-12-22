@@ -125,8 +125,7 @@ library Packer {
                                  SHAPES
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Temporary helper for computing each shape's fields from its
-    ///      subtree before packing the shape table.
+    /// @dev Fields derived from a shape's subtree before packing it.
     struct Entry {
         uint256 childCount;
         uint256 headWords;
@@ -167,23 +166,25 @@ library Packer {
     ) private pure returns (Entry[] memory entries) {
         entries = new Entry[](shapes.length);
 
-        // Backwards, so children finish before their parent
+        // Walk backwards so each child is processed before its parent.
         for (uint256 i = shapes.length; i > 0;) {
             Entry memory entry = entries[--i];
             Encoding encoding = shapes[i].encoding;
 
-            // Word is inline, Buffer/Array are dynamic, Tuple is dynamic if any field is
+            // A `Tuple` is dynamic if any of its children are dynamic.
             if (encoding == Encoding.Buffer || encoding == Encoding.Array) {
                 entry.isDynamic = true;
             }
-            // Tuple's head is the sum of its fields' slots; every other head is 1 word
+            // Children have already contributed to the head of a `Tuple`.
+            // Every other head is one word.
             if (encoding != Encoding.Tuple) entry.headWords = 1;
 
             if (i == 0) break;
 
             Entry memory parent = entries[shapes[i].parent];
             ++parent.childCount;
-            // Inline children sit whole in their parent's head; dynamic ones take a 1-word offset
+            // Inline children occupy their full size in the parent's head.
+            // Dynamic children contribute a one-word offset.
             parent.headWords += entry.isDynamic ? 1 : entry.headWords;
             if (entry.isDynamic) parent.isDynamic = true;
             if (captured[i] || entry.hasInnerCapture) {

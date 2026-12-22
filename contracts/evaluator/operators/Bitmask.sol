@@ -36,12 +36,10 @@ library Bitmask {
             return Status.Malformed;
         }
 
-        /*
-         * Compare 32 bytes at a time. The last read starts 32 bytes before
-         * the payload ends, so any overlap has already passed the check.
-         * For payloads shorter than 32 bytes, the read extends into the
-         * length prefix. All three lengths match, so (x & x) == x.
-         */
+        // Compare 32 bytes at a time. The last read starts 32 bytes before the
+        // payload ends, so any overlap has already passed the check. For
+        // payloads shorter than 32 bytes, the read extends into the length
+        // prefix. All three lengths match, so `(x & x) == x`.
         uint256 length = v.length;
         for (uint256 end = 32; ; end += 32) {
             if (end > length) end = length;

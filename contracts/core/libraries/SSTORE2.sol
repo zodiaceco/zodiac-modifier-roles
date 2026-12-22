@@ -6,6 +6,7 @@ pragma solidity >=0.8.28 <0.9.0;
 
 import {ICoreError} from "../types/ICoreError.sol";
 
+/// @dev ERC-2470 singleton factory.
 interface ISingletonFactory {
     function deploy(
         bytes memory initCode,

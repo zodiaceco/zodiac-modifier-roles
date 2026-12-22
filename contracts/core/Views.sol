@@ -10,12 +10,12 @@ import "./RolesStorage.sol";
  * @title Views - Reports role memberships and accrued or stored allowances.
  */
 abstract contract Views is RolesStorage {
-    /// @dev    Returns a module's membership of a role.
-    /// @return active Whether the module is enabled and within the validity
-    ///         window
-    /// @return start First valid timestamp
-    /// @return end Last valid timestamp (uint64 max = no expiry)
-    /// @return usesLeft Remaining uses (uint128 max = unlimited)
+    /// @notice Returns a module's membership details for a role.
+    /// @return active Whether the module is enabled and its membership is
+    ///         currently valid.
+    /// @return start First valid timestamp.
+    /// @return end Last valid timestamp (`type(uint64).max` = no expiry).
+    /// @return usesLeft Remaining uses (`type(uint128).max` = unlimited).
     function membership(
         bytes32 roleKey,
         address module
@@ -37,16 +37,16 @@ abstract contract Views is RolesStorage {
             isModuleEnabled(module);
     }
 
-    /// @dev Returns the allowance balance accrued up to now, and the start
-    ///      of the next period to accrue.
+    /// @notice Returns the allowance balance accrued up to now, and the start
+    ///         of the next period to accrue.
     function allowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp) {
         return allowances[allowanceKey].accrue(uint64(block.timestamp));
     }
 
-    /// @dev Returns the stored values in the same order as `setAllowance`,
-    ///      without applying pending refills.
+    /// @notice Returns the stored values in the same order as `setAllowance`,
+    ///         without applying pending refills.
     function allowanceRaw(
         bytes32 allowanceKey
     )

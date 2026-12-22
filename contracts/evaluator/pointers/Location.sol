@@ -28,11 +28,13 @@ library LocationLib {
     uint256 private constant MASK_40 = (1 << 40) - 1;
     uint256 private constant START_END_MASK = ((1 << 80) - 1) << 80;
 
+    /// @dev Allocates a table of `count` unset locations.
     function allocate(uint256 count) internal pure returns (Location self) {
         assembly {
             self := mload(0x40)
             let size := shl(5, count)
             mstore(0x40, add(self, size))
+            // Copying from past the end of calldata writes zeros.
             calldatacopy(self, calldatasize(), size)
         }
     }

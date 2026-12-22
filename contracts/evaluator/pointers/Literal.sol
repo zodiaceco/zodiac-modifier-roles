@@ -19,6 +19,7 @@ using LiteralLib for Literal global;
  *        └────────┴───────┘
  */
 library LiteralLib {
+    /// @dev Copies the literal at `offset` into new memory.
     function mload(
         Literal self,
         uint256 offset

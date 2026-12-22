@@ -76,7 +76,7 @@ library WithinAllowance {
             if (consumptions[index].allowanceKey == allowanceKey) break;
         }
 
-        // Read only: a tracked entry is shared with the incoming list
+        // Read only: shallow copies share their entries
         uint128 balance;
         uint128 consumed;
         if (index < length) {

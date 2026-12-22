@@ -32,11 +32,11 @@ library AbiScanner {
     using UncheckedCalldata for bytes;
 
     /**
-     * @notice Validates `data` against the declared ABI shape and records
-     *         capture locations.
+     * @dev Validates `data` against the declared ABI shape and records
+     *      capture locations.
      *
-     * @dev    Discard `locations` on failure; failed variant branches are
-     *         cleared back to zero.
+     *      Discard `locations` on failure; failed variant branches are
+     *      cleared back to zero.
      */
     function scan(
         bytes calldata data,
@@ -46,6 +46,7 @@ library AbiScanner {
         return _buffer(data, shapes, locations);
     }
 
+    /// @dev Returns the encoded size in bytes, or zero if malformed.
     function _walkDynamic(
         bytes calldata region,
         Shape shape,
@@ -57,9 +58,7 @@ library AbiScanner {
         return _array(region, shape, location);
     }
 
-    /**
-     * @dev Parent already checked bounds; just traverse and capture.
-     */
+    /// @dev Records captures only. The parent already checked the bounds.
     function _walkInline(
         bytes calldata data,
         Shape shape,
@@ -107,7 +106,7 @@ library AbiScanner {
             uint256 leadingBytes = shape.leadingBytes();
             /**
              * Canonical ABI: the prefix must leave a nonempty payload.
-             * A Word or Tuple occupies at least 32 bytes.
+             * A `Word` or `Tuple` occupies at least 32 bytes.
              */
             if (leadingBytes >= data.length) return false;
             bytes calldata region = data.slice(leadingBytes);
@@ -120,7 +119,7 @@ library AbiScanner {
             } else if (_tuple(region, child, childLoc) != region.length) {
                 /**
                  * Canonical ABI: the tuple must consume the entire remainder.
-                 * Only a Tuple can be dynamic here under `Integrity`.
+                 * Only a `Tuple` can be dynamic here under `Integrity`.
                  */
                 return false;
             }
@@ -262,11 +261,11 @@ library AbiScanner {
     }
 
     /**
-     * @notice Maps one array element into the shared iteration slots.
+     * @dev Maps one array element into the shared iteration slots.
      *
-     * @dev    `scan` must have validated the array, and `relativeIndex` must be
-     *         within the active slice. Overwrites any slots populated by the
-     *         previous iteration.
+     *      `scan` must have validated the array, and `relativeIndex` must be
+     *      within the active slice. Overwrites any slots populated by the
+     *      previous iteration.
      */
     function scanArrayElement(
         Shape shape,
@@ -275,10 +274,8 @@ library AbiScanner {
     ) internal pure {
         if (!shape.hasInnerCapture()) return;
 
-        /**
-         * Array slices keep the full calldata region. Rules count from
-         * zero, so add the slice start to get the real element index.
-         */
+        // Array slices keep the full calldata region. Rules count from zero,
+        // so `asArray` adds the slice start to get the real element index.
         (bytes calldata data, uint256 index) = location.asArray(relativeIndex);
 
         // Skip the leading element-count word

@@ -18,12 +18,12 @@ library Units {
     uint256 private constant ONE = 10 ** PRICE_DECIMALS;
 
     /**
-     * @dev    `a` and `b` are converted in up to two steps. Both are optional;
-     *         `operandCount` selects which run (see the layout below):
-     *         1. Scale up: the amount with fewer decimals is scaled to the
-     *            other.
-     *         2. Price: each amount is multiplied by its adapter's 18-decimal
-     *            price (or `1e18` when omitted or `address(0)`).
+     * @dev    Converts `a` and `b` in up to two steps, selected by
+     *         `operandCount`:
+     *           1. Decimals: the amount with fewer decimals is scaled up to
+     *              the other.
+     *           2. Price: each amount is multiplied by its adapter's 18-decimal
+     *              price (or `1e18` when omitted or a literal `address(0)`).
      *
      *         With no operands, `a` and `b` are returned unchanged. Amounts
      *         only ever grow, so nothing is truncated. An overflow reverts.
@@ -39,7 +39,7 @@ library Units {
      * @param  b            Second amount.
      * @param  operands     First unit operand.
      * @param  operandCount Number of unit operands (`0`, `2`, `4`, or `6`).
-     * @param  captures     Values in scope, for operands read from calldata.
+     * @param  captures     Values in scope, for resolving operands.
      *
      * @return status `Ok`, `Malformed`, or a `PricingAdapter*` failure.
      * @return Aligned first amount.
@@ -54,9 +54,7 @@ library Units {
     ) internal view returns (Status status, uint256, uint256) {
         if (operandCount == 0) return (Status.Ok, a, b);
 
-        /*
-         * 1. Decimals
-         */
+        // 1. Decimals
         {
             (bool aOk, uint256 aDecimals) = operands.asUint(captures);
             (bool bOk, uint256 bDecimals) = operands.atIndex(1).asUint(
@@ -72,9 +70,7 @@ library Units {
         }
         if (operandCount == 2) return (Status.Ok, a, b);
 
-        /*
-         * 2. Price
-         */
+        // 2. Price
         uint256 price;
         (status, price) = _price(
             operands.atIndex(2),
@@ -94,9 +90,7 @@ library Units {
         return (Status.Ok, a, b * price);
     }
 
-    /**
-     * @dev Reads an 18-decimal price from a configured `IPricing` adapter.
-     */
+    /// @dev Reads an 18-decimal price from a configured `IPricing` adapter.
     function _price(
         Operand adapterOp,
         Operand paramsOp,

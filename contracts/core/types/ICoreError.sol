@@ -5,7 +5,7 @@
 pragma solidity >=0.8.28 <0.9.0;
 
 /**
- * @title ICoreError - Custom errors emitted by Roles Core
+ * @title ICoreError - Custom errors emitted by Roles Core.
  */
 interface ICoreError {
     /*//////////////////////////////////////////////////////////////
@@ -23,7 +23,7 @@ interface ICoreError {
     /// Sender has no default role set
     error NoDefaultRole();
 
-    /// Sender is not a member of the role
+    /// Module is not a member of the role
     error NoMembership();
 
     /// Membership is not yet valid (before start timestamp)
@@ -32,10 +32,10 @@ interface ICoreError {
     /// Membership has expired (after end timestamp)
     error MembershipExpired();
 
-    /// Function signature too short
+    /// Calldata is not empty but too short to hold a selector
     error FunctionSignatureTooShort();
 
-    /// Calldata unwrapping failed
+    /// Unwrapping failed or returned no transactions
     error MalformedMultiEntrypoint();
 
     /// Authorization check failed with an Evaluator-defined status

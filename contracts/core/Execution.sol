@@ -30,18 +30,20 @@ abstract contract Execution is Authorization, Settlement {
                       STANDARD EXECUTION (IAvatar)
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Executes a transaction using `msg.sender`'s default role.
-    ///
-    /// @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
-    ///         role.
-    ///
-    ///         Returns `false` without settling if `target` returns `false`.
-    ///
-    /// @param  to Destination address of module transaction
-    /// @param  value Ether value of module transaction
-    /// @param  data Data payload of module transaction
-    /// @param  operation Operation type of module transaction
-    /// @return success Whether `target` reported success
+    /**
+     * @notice Executes a transaction using `msg.sender`'s default role.
+     *
+     * @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
+     *         role.
+     *
+     *         Returns `false` without settling if `target` returns `false`.
+     *
+     * @param  to Destination address.
+     * @param  value Amount of ETH to send, in wei.
+     * @param  data Transaction calldata.
+     * @param  operation Call or delegatecall.
+     * @return success Whether `target` reported success.
+     */
     function execTransactionFromModule(
         address to,
         uint256 value,
@@ -69,21 +71,23 @@ abstract contract Execution is Authorization, Settlement {
         }
     }
 
-    /// @notice Executes a transaction using `msg.sender`'s default role and
-    ///         returns data.
-    ///
-    /// @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
-    ///         role.
-    ///
-    ///         Returns `false` and the inner call's revert data without
-    ///         settling if `target` returns `false`.
-    ///
-    /// @param  to Destination address of module transaction
-    /// @param  value Ether value of module transaction
-    /// @param  data Data payload of module transaction
-    /// @param  operation Operation type of module transaction
-    /// @return success Whether `target` reported success
-    /// @return returnData Data returned by `target` (revert data on failure)
+    /**
+     * @notice Executes a transaction using `msg.sender`'s default role and
+     *         returns data.
+     *
+     * @dev    Reverts with `NoDefaultRole` if `msg.sender` has no default
+     *         role.
+     *
+     *         Returns `false` and the inner call's revert data without
+     *         settling if `target` returns `false`.
+     *
+     * @param  to Destination address.
+     * @param  value Amount of ETH to send, in wei.
+     * @param  data Transaction calldata.
+     * @param  operation Call or delegatecall.
+     * @return success Whether `target` reported success.
+     * @return returnData Data returned by `target` (revert data on failure).
+     */
     function execTransactionFromModuleReturnData(
         address to,
         uint256 value,
@@ -116,17 +120,19 @@ abstract contract Execution is Authorization, Settlement {
                            ROLE EXECUTION
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Executes a transaction under `roleKey` for `msg.sender`.
-    ///
-    /// @dev    Reverts with `ModuleTransactionFailed` if `target` returns
-    ///         `false`.
-    ///
-    /// @param  to Destination address of module transaction
-    /// @param  value Ether value of module transaction
-    /// @param  data Data payload of module transaction
-    /// @param  operation Operation type of module transaction
-    /// @param  roleKey Role to authorize the transaction
-    /// @return returnData Data returned by `target` on success
+    /**
+     * @notice Executes a transaction under `roleKey` for `msg.sender`.
+     *
+     * @dev    Reverts with `ModuleTransactionFailed` if `target` returns
+     *         `false`.
+     *
+     * @param  to Destination address.
+     * @param  value Amount of ETH to send, in wei.
+     * @param  data Transaction calldata.
+     * @param  operation Call or delegatecall.
+     * @param  roleKey Role used to authorize the transaction.
+     * @return returnData Data returned by `target` on success.
+     */
     function execTransactionWithRole(
         address to,
         uint256 value,
@@ -137,20 +143,23 @@ abstract contract Execution is Authorization, Settlement {
         return _execOrRevert(roleKey, msg.sender, to, value, data, operation);
     }
 
-    /// @notice Executes a signed transaction under `tx.roleKey` for `tx.module`.
-    ///
-    /// @dev    Anyone may relay `tx` with a valid EIP-712 signature from
-    ///         `tx.module`.
-    ///
-    ///         Reverts with `SignatureExpired` after `tx.deadline`, or with
-    ///         `ModuleTransactionFailed` if `target` returns `false`.
-    ///
-    ///         The signature digest is consumed only if execution and
-    ///         settlement succeed.
-    ///
-    /// @param  tx_ The signed transaction
-    /// @param  signature EIP-712 signature by `tx.module` over `tx`
-    /// @return returnData Data returned by `target` on success
+    /**
+     * @notice Executes a signed transaction under `tx_.roleKey` for
+     *         `tx_.module`.
+     *
+     * @dev    Anyone may relay `tx_` with a valid EIP-712 signature from
+     *         `tx_.module`.
+     *
+     *         Reverts with `SignatureExpired` after `tx_.deadline`, or with
+     *         `ModuleTransactionFailed` if `target` returns `false`.
+     *
+     *         The signature digest is consumed only if execution and
+     *         settlement succeed.
+     *
+     * @param  tx_ Signed transaction.
+     * @param  signature EIP-712 signature by `tx_.module` over `tx_`.
+     * @return returnData Data returned by `target` on success.
+     */
     function execTransactionWithRoleSigned(
         RoleTx calldata tx_,
         bytes calldata signature

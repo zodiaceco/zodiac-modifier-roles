@@ -68,13 +68,12 @@ abstract contract Authorization is RolesStorage {
     /**
      * @dev Checks one call against a single role permission.
      *
-     *        1. Permission resolution — check per-function, then target-wide,
-     *                                   then global entries
-     *        2. Execution options     — check ETH sending and delegatecall
-     *        3. Condition evaluation  — evaluate the permission's condition
+     *        1. Permission resolution  per-function, target-wide, then global
+     *        2. Execution options      ETH sending and delegatecall
+     *        3. Condition evaluation   the permission's condition
      *
-     *      Steps 2 and 3 use only the permission selected in step 1.
-     *      If either check fails, revert without trying a fallback.
+     *      Steps 2 and 3 use only the permission selected in step 1. If either
+     *      check fails, the call reverts without trying a fallback.
      */
     function _authorizeCall(
         bytes32 roleKey,
@@ -87,9 +86,7 @@ abstract contract Authorization is RolesStorage {
             FunctionSignatureTooShort()
         );
 
-        /**
-         * Step 1. Permission resolution
-         */
+        // 1. Permission resolution
         uint256 permission = _resolvePermission(
             roles[roleKey],
             transaction.to,
@@ -99,9 +96,7 @@ abstract contract Authorization is RolesStorage {
             revert TransactionNotAllowed(transaction.to, bytes4(data));
         }
 
-        /**
-         * Step 2. Execution options
-         */
+        // 2. Execution options
         {
             uint256 options = permission >> 160;
             if (
@@ -118,9 +113,7 @@ abstract contract Authorization is RolesStorage {
             }
         }
 
-        /**
-         * Step 3. Condition evaluation
-         */
+        // 3. Condition evaluation
         {
             address evaluator_ = evaluator;
             require(

@@ -8,10 +8,10 @@ pragma solidity >=0.8.28 <0.9.0;
  * @title IRolesCore - Read-only Roles Core callbacks used by `Evaluator`.
  */
 interface IRolesCore {
-    /// @dev Returns the avatar used by the From operand.
+    /// @notice Returns the avatar used by the From operand.
     function avatar() external view returns (address);
 
-    /// @dev Returns the balance and timestamp after accruing full periods.
+    /// @notice Returns the balance and timestamp after accruing full periods.
     function allowance(
         bytes32 allowanceKey
     ) external view returns (uint128 balance, uint64 timestamp);

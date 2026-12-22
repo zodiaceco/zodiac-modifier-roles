@@ -11,8 +11,23 @@ import {Location} from "./pointers/Location.sol";
 import {Operand} from "./pointers/Operand.sol";
 import {Shape} from "./pointers/Shape.sol";
 
+/**
+ * @dev Operators in a rule tree:
+ *
+ *      operator         operands                      children
+ *      Comparisons      left, right                   none
+ *      Bitmask          value, mask, expected         none
+ *      And, Or          none                          1+ checks
+ *      Some, Every      1+ arrays                     1 check per shared index
+ *      Slice            shape, start [, end]          1 check, on the slice
+ *      Call             target, data | selector, ...  1 check, on return data
+ *      WithinRatio      4, 6, 8, or 10 operands       none
+ *      WithinAllowance  2, 4, or 6 operands           none
+ *
+ *      `Some` and `Every` traverse equal-length arrays in lockstep.
+ */
 enum Operator {
-    // Leaves Pure
+    // Pure leaves
     Equal,
     NotEqual,
     GreaterThan,
@@ -25,33 +40,19 @@ enum Operator {
     Every,
     Slice,
     Call,
-    // Leaves View
+    // View leaves
     WithinRatio,
     WithinAllowance
 }
 
 /**
- * @dev Operators in a rule tree (`operands` = inputs, `children` = child checks).
- *
- *      operator        operands                    children
- *      And, Or         none                        1+ checks
- *      Some, Every     1+ Arrays                   1 element check (zipped in lockstep)
- *      Slice           Calldata, start [, end]     1 check (narrows pointer in place)
- *      Call            target, data | sel, args..  1 check (with returnData in scope)
- *      Bitmask         value, mask, expected       none
- *      WithinRatio     4, 6, 8, or 10 operands     none
- *      WithinAllowance 2, 4, or 6 operands         none
- *      Comparisons     2 values                    none
- */
-
-/**
  * @dev Where an operand's bytes come from:
  *
  *      Indexed (0..2):
- *        Calldata    `locations[index]`: unpacks the stored calldata location
- *        Length      `locations[index]`: unpacks the stored calldata location
- *                    for its length (`Array` element count or `Buffer` byte length)
- *        ReturnData  `returnData[index]`: one 32-byte word of the enclosing `Call`
+ *        Calldata    `locations[index]`: the bytes of a captured shape
+ *        Length      `locations[index]`: the length of a captured shape
+ *                    (`Array` element count or `Buffer` byte length)
+ *        ReturnData  `returnData[index]`: a 32-byte word of the enclosing `Call`
  *
  *      Inline (3):
  *        Literal     fixed bytes stored in the packed literal pool
@@ -59,7 +60,7 @@ enum Operator {
  *      Context (4..6, resolved once into `Captures` by `Unpacker`):
  *        From        `avatar()` of the Roles Core
  *        To          destination `to` of the call
- *        Value       `msg.value` of the call
+ *        Value       Ether value of the call
  */
 enum Source {
     // Indexed (0..2)
@@ -108,26 +109,31 @@ struct Captures {
 }
 
 enum Status {
+    /// The condition passed.
     Ok,
-    /// Calldata does not match the shapes, or a check read a shape without a pointer.
+    /// Calldata does not match the shapes, or an operand cannot be used.
     Malformed,
     /// No child of an `Or` passed.
     OrViolation,
+    /// `Equal` failed because `left != right`.
     NotEqual,
+    /// `NotEqual` failed because `left == right`.
     Equal,
+    /// `GreaterThan` failed because `left <= right`.
     NotGreaterThan,
+    /// `LessThan` failed because `left >= right`.
     NotLessThan,
-    /// The Arrays of a `Some` or `Every` differ in length.
+    /// The arrays passed to `Some` or `Every` differ in length.
     ArrayLengthMismatch,
-    /// The child of a `Some` passed for no element.
+    /// No index satisfied the child rule of `Some`.
     SomeViolation,
     /// `(value & mask) != expected` in a `Bitmask`.
     BitmaskViolation,
     /// Reference amount is zero in `WithinRatio`.
     RatioZeroReference,
-    /// Ratio below `minBps` in `WithinRatio`.
+    /// Ratio below `minRatio` in `WithinRatio`.
     RatioBelowMin,
-    /// Ratio above `maxBps` in `WithinRatio`.
+    /// Ratio above `maxRatio` in `WithinRatio`.
     RatioAboveMax,
     /// Pricing adapter address has no deployed code.
     PricingAdapterNotAContract,
@@ -147,10 +153,10 @@ enum Status {
     CallInvalidResult
 }
 
-/// The shape violates structural rules (see `Condition`).
+/// The shape tree is not well formed (see `Integrity`).
 error IllFormedShape();
 
-/// The rule violates structural rules (see `Rule`).
+/// The rule tree is not well formed (see `Integrity`).
 error IllFormedRule();
 
 /// The condition pointer has no deployed code.

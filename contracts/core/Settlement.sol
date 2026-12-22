@@ -9,7 +9,8 @@ import {Consumption} from "../interfaces/IEvaluator.sol";
 import "./RolesStorage.sol";
 
 /**
- * @title Settlement - Applies allowance and membership usage after successful execution.
+ * @title Settlement - Applies allowance and membership usage after successful
+ *        execution.
  */
 abstract contract Settlement is RolesStorage {
     /// @dev Settles allowance consumption and membership use from post-call
