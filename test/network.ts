@@ -25,7 +25,7 @@ import {
 import { foundry } from "viem/chains";
 import type { EIP1193Provider } from "@zodiaceco/core-contracts";
 
-import * as contracts from "../build/contracts.ts";
+import * as contracts from "../artifacts/contracts.ts";
 import { createAssertions } from "./assertions.ts";
 
 type Contracts = typeof contracts;
@@ -54,8 +54,8 @@ export type Connection = Awaited<ReturnType<typeof createConnection>>;
 
 export const network = { create: createConnection };
 
-async function create() {
-  const url = await spawnAnvil();
+async function create(anvilArgs: string[]) {
+  const url = await spawnAnvil(anvilArgs);
   const rpc = http(url)({ chain, retryCount: 0 });
   const transport = createTransport(rpc);
 
@@ -80,8 +80,9 @@ async function create() {
   return { url, publicClient, testClient, walletClients };
 }
 
-async function createConnection() {
-  const { url, publicClient, testClient, walletClients } = await create();
+async function createConnection(anvilArgs: string[] = []) {
+  const { url, publicClient, testClient, walletClients } =
+    await create(anvilArgs);
 
   function getContractAt<N extends ContractName>(
     name: N,
@@ -345,7 +346,7 @@ function stopAnvil(url: string) {
   processes.delete(url);
 }
 
-async function spawnAnvil(): Promise<string> {
+async function spawnAnvil(anvilArgs: string[]): Promise<string> {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   let output = "";
@@ -360,6 +361,7 @@ async function spawnAnvil(): Promise<string> {
       "20",
       // anvil predeploys Nick's factory, which deployFactories has to deploy.
       "--disable-default-create2-deployer",
+      ...anvilArgs,
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );

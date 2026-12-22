@@ -1,133 +1,181 @@
-# Condition integrity
+# `Condition` Integrity Specification
 
-The rules a `Condition` must satisfy to be packed by `Evaluator.pack`.
-A condition has two flat trees: `shapes` (`Shape[]`) and `rule` (`Rule[]`).
+_Format version: `FORMAT_VERSION = 1`._
 
-A violation in `shapes` (its layout in §1, and §2) reverts with
-`IllFormedShape()`. A violation in `rule` (its layout in §1, and §3 to §5)
-reverts with `IllFormedRule()`.
+`Integrity.enforce(C)` checks that an unpacked `Condition` `C` (`ExternalTypes.sol`) is well formed before `Packer` serializes it. The packer, the scanner and the operators rely on these rules. The checks use only `C`, never calldata, the transaction or contract state. An unrestricted condition is stored as empty bytes and never reaches `Integrity`.
 
-## 1. Layout
+## 1. Outcome
 
-- **Node counts.** Both `shapes` and `rule` have `1` to `65,535` nodes (`uint16`).
-- **Breadth-first order.** In both trees, every node `i > 0` has `parent < i`,
-  and every node `i > 1` has `parent >= nodes[i - 1].parent`.
-- **Operand and literal limits.**
-  - A rule node has at most `255` operands (`uint8`).
-  - The whole rule has at most `65,535` operands (`uint16`).
-  - A `Literal` operand has at most `65,535` bytes (`uint16`), and its byte offset in the packed literal pool fits in `uint16` (`<= 65,535`).
+1. If `C.shapes` violates any `S` rule, `enforce` reverts with `IllFormedShape()`, even if `C.rule` is also invalid.
+2. Otherwise, if `C.rule` violates any `R`, `O` or `C` rule, `enforce` reverts with `IllFormedRule()`.
+3. Otherwise, `enforce` succeeds.
 
-## 2. Shape (`Shape`)
+Each check assumes its prerequisites hold; if one does not, `C` is already rejected. Check ordering within each step is unspecified.
 
-- **Root.** Node `0` is a `Buffer`.
-- **Children by encoding.**
+## 2. Definitions
 
-| Encoding | Children                                                                                |
-| -------- | --------------------------------------------------------------------------------------- |
-| `Word`   | none                                                                                    |
-| `Tuple`  | `1+`                                                                                    |
-| `Array`  | `1` (the element shape)                                                                 |
-| `Buffer` | `0` (opaque), `1` `Tuple` or `Word` (normal), or `2+` opaque/normal `Buffer`s (variant) |
+All arithmetic is on unbounded integers. Entries, children and operands are numbered from 0. Children are ordered by index.
 
-- **Arrays.** `shapes` has at most `256` `Array`s.
+- **Beneath, inside:** a shape is _beneath_ its strict ancestors, and a rule is _inside_ its strict ancestors. An operand is inside whatever its rule is inside, so a container's own operands are not inside that container.
+- **Iterated, sliced:** for an operand or rule, an `Array` is _iterated_ if a `Some` or `Every` it is inside has that `Array` as an operand. A shape is _sliced_ if a `Slice` it is inside has that shape as its target.
+- **Buffer forms:** a `Buffer` is _opaque_ with no children, _normal_ with one, and _variant_ with two or more.
+- **Dynamic, static:** `Buffer` and `Array` are _dynamic_, and so is a `Tuple` with a dynamic child. Every other shape is _static_.
+- **Head words:** a `Tuple` has the sum over its children of 1 for each dynamic child and the child's own head words for each static one. Every other shape has 1.
+- **Value:** the big-endian integer a literal encodes. It is two's complement at the literal's own byte length for `Int`, and unsigned for `Raw` and `Uint`.
+- **Possible lengths:** a conservative superset of an operand's runtime byte lengths. The first matching row applies, and `n` is any integer ≥ 0.
 
-## 3. Operands
+| Operand                            | Possible lengths                 |
+| ---------------------------------- | -------------------------------- |
+| `Literal`                          | the length of `literal`          |
+| Any other source except `Calldata` | 32                               |
+| `Calldata`, sliced `Word`          | 0 to 32                          |
+| `Calldata`, sliced `Buffer`        | any                              |
+| `Calldata`, any other shape        | the encoded lengths of the shape |
 
-Two value kinds appear across operators:
+| Shape                      | Encoded lengths                                  |
+| -------------------------- | ------------------------------------------------ |
+| Static                     | 32 · head words                                  |
+| `Array`                    | 32 + 32n                                         |
+| Dynamic `Tuple`            | 32 · head words + 32 + 32n                       |
+| Normal `Buffer`            | `leadingBytes` + any encoded length of its child |
+| Opaque or variant `Buffer` | any                                              |
 
-- **Byte operand:** `Interpretation.Raw`, and not a sliced `Array`.
-- **Word operand:** not a `Tuple` or an `Array`.
+## 3. Both Trees
 
-Both describe what a `Calldata` operand reads. Every other source is one
-`32`-byte word (or the bytes of a `Literal`), so it is a word operand, and a
-byte operand with `Raw`.
+#### `S-01`–`S-04`, `R-01`–`R-04` — Tree layout
 
-- **`Length` operand:** its `index` is the position of an `Array` or a
-  `Buffer` in `shapes`. It reads the element count of the `Array`, or the
-  byte length of the `Buffer`, as one `32`-byte word.
+The `S` rules apply to `C.shapes` and the `R` rules to `C.rule`:
 
-## 4. Operators (`Rule`)
+- `S-01`, `R-01`: there are 1 to 65,535 entries.
+- `S-02`, `R-02`: the first entry has `parent` 0.
+- `S-03`, `R-03`: every other entry has a `parent` smaller than its own index.
+- `S-04`, `R-04`: no entry has a `parent` smaller than that of the entry before it.
 
-| Operator                                       | Operands               | Children |
-| ---------------------------------------------- | ---------------------- | -------- |
-| `And`, `Or`                                    | none                   | `1+`     |
-| `Some`, `Every`                                | `1+`                   | `1`      |
-| `Slice`                                        | `2` or `3`             | `1`      |
-| `Equal`, `NotEqual`, `GreaterThan`, `LessThan` | `2`                    | none     |
-| `Bitmask`                                      | `3`                    | none     |
-| `WithinRatio`                                  | `4`, `6`, `8`, or `10` | none     |
-| `WithinAllowance`                              | `2`, `4`, or `6`       | none     |
-| `Call`                                         | `2+`                   | `1`      |
+_This is breadth-first order: the children of an entry are contiguous._
 
-- **`Some`, `Every`:** each operand is a `Calldata` operand (`Raw`) of an `Array` shape.
-- **`Slice` (`[target, start]` or `[target, start, end]`):**
-  - `target` is a `Calldata` operand (`Raw`) of a `Word`, `Buffer`, or `Array`.
-  - `start` and `end` are word operands with `Uint` or `Int`. Only `Int`
-    bounds may be negative (counting back from the length); a `Uint` bound
-    with the top bit set fails evaluation as `Malformed`.
-- **`Equal`, `NotEqual`, `GreaterThan`, `LessThan` (`[left, right]`):**
-  - `left` and `right` have the same `Interpretation`.
-  - `GreaterThan` and `LessThan` use `Uint` or `Int`.
-  - With `Raw` (`Equal` or `NotEqual`), both are byte operands. With `Uint`
-    or `Int`, both are word operands.
-- **`Bitmask` (`[value, mask, expected]`):** all 3 are byte operands.
-- **`WithinRatio` (`[ref, rel, minRatio, maxRatio | refDecimals, relDecimals | refAdapter, refParams | relAdapter, relParams]`):**
-  - `ref`, `rel`, `minRatio`, `maxRatio`, and optional `refDecimals`,
-    `relDecimals` are word operands with `Uint`.
-  - A bound of `0` is disabled. When `minRatio` and `maxRatio` are both
-    `Literal`, at least one is non-zero.
-  - `refAdapter` and `relAdapter` are word operands with `Uint`. A `Literal`
-    zero address means unpriced; from any other source the zero address fails
-    evaluation as `PricingAdapterNotAContract`.
-  - `refParams` and `relParams` are byte operands.
-- **`WithinAllowance` (`[allowanceKey, amount | inputDecimals, balanceDecimals | adapter, params]`):**
-  - `allowanceKey` is a word operand with `Raw`.
-  - `amount` and optional `inputDecimals`, `balanceDecimals` are word operands
-    with `Uint`.
-  - `adapter` is a word operand with `Uint`. The zero address is treated as
-    in `WithinRatio`.
-  - `params` is a byte operand.
-- **`Call`:**
-  - `target` (`operands[0]`) is a word operand with `Uint`.
-  - `2` operands (`[target, callData]`): `callData` is a byte operand.
-  - `3+` operands (`[target, selector, arg0, ...]`): `selector` is a byte
-    operand; each `arg` is either a byte operand (`Raw`, dynamic `bytes`) or a
-    word operand (`Uint` or `Int`, static word).
+## 4. Shapes
 
-## 5. Scope
+#### `S-05`–`S-07` — Shape conformity
 
-Scope flows down the rule tree. The root receives the top-level scope: nothing
-iterated, nothing sliced, no return data. A node's operands are checked in the
-scope the node receives. `Some`, `Every`, `Slice`, and `Call` then extend that
-scope for their child (`children[0]`) and the whole subtree below it. `And` and
-`Or` pass their scope to every child unchanged.
+The first shape is a `Buffer` (`S-05`). Every shape matches a row of `T-ENC`, in its children (`S-06`) and its `leadingBytes` (`S-07`):
 
-- **Shape index.** The `index` of every `Calldata` and `Length` operand is the
-  position of a shape in `shapes`. Any shape can be read, the root included.
-- **Array elements.** A shape inside an `Array` is only in scope inside `Some`
-  or `Every` over that `Array` (and each outer `Array` around it), for
-  `Calldata` and `Length` operands alike. An `Array` being iterated by `Some`
-  or `Every` cannot be iterated again or sliced inside its child.
-- **Sliced arrays.** Inside a `Slice` over an `Array`, a `Calldata` operand of
-  that `Array` can only be passed to `Some` or `Every`, or as `target` of a
-  nested `Slice`. A `Length` operand of it is not restricted, and reads the
-  element count of the slice.
-- **Return data.** `ReturnData` operands are only in scope inside a `Call`'s
-  child, and read the return of the nearest enclosing `Call`. Their `index` is
-  a zero-based word index into that return, not a position in `shapes`.
+`T-ENC`:
 
-## 6. Left to evaluation
+| Encoding          | Children                  | `leadingBytes` |
+| ----------------- | ------------------------- | -------------- |
+| `Word`            | none                      | 0              |
+| `Buffer`, opaque  | none                      | 0              |
+| `Buffer`, normal  | one `Word` or `Tuple`     | any            |
+| `Buffer`, variant | two or more, all `Buffer` | 0              |
+| `Tuple`           | one or more, any encoding | 0              |
+| `Array`           | one, any encoding         | 0              |
 
-These depend on calldata or return data, so they are not integrity rules, even
-when the operand is a `Literal`. `pack` accepts them and evaluation reports
-`Status.Malformed`.
+_To make a single ABI layout optional, pair it with an opaque `Buffer`. The parent is then a variant, and calldata that does not fit the layout is not rejected before the rules run._
 
-- **Word widths.** A word operand is exactly `32` bytes with `Raw`, and `1` to
-  `32` bytes with `Uint` or `Int`.
-- **Addresses.** A word operand read as an address (the `target` of a `Call`,
-  a pricing adapter) fits in `20` bytes: its upper `12` bytes are zero.
-- **Selector width.** The `selector` of a `Call` is exactly `4` bytes.
-- **`Bitmask` lengths.** `value`, `mask`, and `expected` have the same non-zero
-  length.
-- **Return index.** A `ReturnData` index is below the number of words the
-  `Call` returned.
+## 5. Rules
+
+#### `R-05`, `R-06` — Operand counts
+
+All rules together have at most 65,535 operands (`R-05`), and each rule has at most 255 (`R-06`).
+
+#### `R-07` — Operator signatures
+
+Every rule has the number of children and operands given in `T-OP`. Each operand is read by the reader in its position (`T-SRC`). `×k` repeats a reader, `+` means one or more, and `[ ]` is optional.
+
+`T-OP`:
+
+| Operator                  | Children  | Readers                                                   |
+| ------------------------- | --------- | --------------------------------------------------------- |
+| `Equal`, `NotEqual`       | 0         | wordOrBytes ×2                                            |
+| `GreaterThan`, `LessThan` | 0         | numeric ×2                                                |
+| `Bitmask`                 | 0         | bytes ×3                                                  |
+| `And`, `Or`               | 1 or more | none                                                      |
+| `Some`, `Every`           | 1         | array+                                                    |
+| `Slice`                   | 1         | sliceable, int [, int]                                    |
+| `Call`, raw               | 1         | address, bytes                                            |
+| `Call`, encoded           | 1         | address, bytes4, wordOrBytes+                             |
+| `WithinAllowance`         | 0         | word, uint [, uint ×2 [, address, bytes]]                 |
+| `WithinRatio`             | 0         | uint ×4 [, uint ×2 [, address, bytes [, address, bytes]]] |
+
+#### `O-01`, `O-02` — Literal packing
+
+Literals are packed in operand order, rule by rule, each as a 2-byte length followed by its bytes. Each literal is at most 65,535 bytes long (`O-01`), and its length prefix starts at most 65,535 bytes from the beginning of the literal pool (`O-02`).
+
+_Only the start is bounded, so the last literal may extend past 65,535._
+
+#### `O-03` — Unused operand fields
+
+`index` is 0 unless the source is `Calldata`, `Length` or `ReturnData`. `literal` is empty unless the source is `Literal`.
+
+#### `O-04`–`O-06`, `C-01`–`C-05` — Reader conformity
+
+Every operand satisfies all columns of its reader in `T-SRC`:
+
+- **Source, Interpretation** (`O-04`).
+- **Length:** at least one of the operand's possible lengths is allowed. `O-05` for `Literal`, and `C-05` for `Calldata`.
+- **Value**, for `Literal` only (`O-06`).
+- **Shape**, for `Calldata` only: `C-02` for array and sliceable, `C-04` for sliced arrays, and `C-03` otherwise.
+
+The `index` of a `Calldata` or `Length` operand is less than the number of shapes (`C-01`). Whatever the reader, the shape of a `Length` operand is a `Buffer` or an `Array` (`C-03`).
+
+`T-SRC`:
+
+| Reader    | Source                | Interpretation | Shape                       | Length      | Value          |
+| --------- | --------------------- | -------------- | --------------------------- | ----------- | -------------- |
+| array     | `Calldata`            | `Raw`          | `Array`                     | any         | –              |
+| sliceable | `Calldata`            | `Raw`          | `Word`, `Buffer`, `Array`   | any         | –              |
+| bytes     | any                   | `Raw`          | any except a sliced `Array` | any         | any            |
+| bytes4    | `Calldata`, `Literal` | `Raw`          | `Word`, `Buffer`            | 4           | any            |
+| word      | any                   | any            | `Word`, `Buffer`            | word length | any            |
+| numeric   | any                   | `Uint`, `Int`  | `Word`, `Buffer`            | word length | any            |
+| uint      | any                   | any            | `Word`, `Buffer`            | word length | ≥ 0            |
+| int       | any                   | any            | `Word`, `Buffer`            | word length | ≤ 2^255 − 1    |
+| address   | any                   | any            | `Word`, `Buffer`            | word length | 0 to 2^160 − 1 |
+
+- _Word length_ is exactly 32 for `Raw`, and 1 to 32 for `Uint` and `Int`.
+- _wordOrBytes_ is bytes for `Raw`, and word for `Uint` and `Int`.
+
+_A sliced `Array` stores element indices instead of byte offsets, so it cannot be read as bytes._
+
+#### `C-06`, `C-07` — Operand scope
+
+If the shape of a `Calldata` or `Length` operand is beneath one or more `Array` shapes, every one of them is iterated (`C-06`). A `ReturnData` operand is inside a `Call` (`C-07`).
+
+_Outside the iteration, the location of an element is unset or left over from another element._
+
+#### `C-08`, `C-09` — Exclusive array iteration
+
+No operand of a `Some` or `Every` is an `Array` that is already iterated (`C-08`), and all its operands are distinct arrays (`C-09`).
+
+_Nested iterations of one `Array` would overwrite each other's locations._
+
+#### `C-10`, `C-11` — Comparisons
+
+Both operands of `Equal`, `NotEqual`, `GreaterThan` and `LessThan` have the same interpretation (`C-10`). If it is `Raw`, they share a possible length, which may be 0 (`C-11`).
+
+_`Raw` values of different lengths are never equal, so `NotEqual` would always pass._
+
+#### `C-12` — Bitmask consistency
+
+The three operands of a `Bitmask` share a possible length of at least 1. If `mask` (operand 1) and `expected` (operand 2) are both literals, every bit set in `expected` is also set in `mask`.
+
+#### `C-13` — Slice bounds
+
+`start` (operand 1) and `end` (operand 2) are checked when they are literals:
+
+- If the target (operand 0) has exactly one possible length `L`, every literal bound is from −L to L. If both are literals, `start ≤ end` after adding `L` to each negative one.
+- Otherwise, if both are literals and either both are negative or neither is, `start ≤ end`.
+
+_Bounds count elements for an `Array`, but an `Array` never has exactly one possible length._
+
+#### `C-14` — Ratio bounds and reference
+
+In a `WithinRatio`, a literal `referenceAmount` (operand 0) is positive. If `minRatio` (operand 2) and `maxRatio` (operand 3) are both literals, at least one is positive, and a positive `maxRatio` is no smaller than `minRatio`.
+
+_A bound of 0 disables that side of the check._
+
+#### `C-15` — Decimal difference
+
+If the two decimals operands of a `WithinAllowance` (operands 2 and 3) or `WithinRatio` (operands 4 and 5) are both literals, they differ by at most 77.
+
+_10^78 overflows `uint256`._

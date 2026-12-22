@@ -5,9 +5,7 @@ import { concatHex, toFunctionSelector, type Address, type Hex } from "viem";
 import { network } from "../../network.ts";
 import { Status, call, flattenCondition, setup, w32 } from "../helpers.ts";
 import {
-  Interpretation,
   Operator,
-  Source,
   and,
   eq,
   from,
@@ -37,6 +35,16 @@ const SEL_ECHO_INT = toFunctionSelector("function echoInt(int256)");
 const SEL_MULTI_WORDS = toFunctionSelector(
   "function multiWords(uint256,uint256,uint256)",
 );
+
+/** `Some` over `count` distinct Arrays. */
+function zippedArrays(count: number) {
+  const arrays = Array.from({ length: count }, capture);
+  const fields = arrays.map((as) => array({ as }, word()));
+  return flattenCondition({
+    shape: calldata(tuple(fields[0], ...fields.slice(1))),
+    rule: some(arrays, eq(from, to)),
+  });
+}
 
 describe("Operands - packed form", () => {
   after(async () => {
@@ -238,20 +246,12 @@ describe("Operands - packed form", () => {
       Status.Ok,
     );
 
-    // 255 operands is the max 8-bit operandCount
-    // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 xs, 3 x
-    const flat = flattenCondition({
-      shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
-      rule: some(xs, eq(x, w32(1))),
-    });
-    flat.rule[0].operands = Array.from({ length: 255 }, () => ({
-      source: Source.Calldata,
-      interpretation: Interpretation.Raw,
-      index: 2,
-      literal: "0x" as Hex,
-    }));
+    // The 8-bit operandCount can hold 255 distinct iteration targets.
+    const flat = zippedArrays(255);
     const packed = await evaluator.read.pack([flat]);
-    assert.ok(packed.length > 255 * 2);
+    const ruleStart = 8 + flat.shapes.length * 9;
+    const operandCount = 2 + (ruleStart + 5) * 2;
+    assert.equal(packed.slice(operandCount, operandCount + 2), "ff");
   });
 
   it("pack reverts with IllFormedRule for a 65536-byte literal or 256 operands", async () => {
@@ -282,19 +282,8 @@ describe("Operands - packed form", () => {
       "IllFormedRule",
     );
 
-    const flat = flattenCondition({ shape, rule: eq(payload, "0x") });
-    flat.rule[0] = {
-      parent: 0,
-      operator: Operator.Some,
-      operands: Array.from({ length: 256 }, () => ({
-        source: Source.Calldata,
-        interpretation: Interpretation.Raw,
-        index: 2,
-        literal: "0x" as Hex,
-      })),
-    };
     await viem.assertions.revertWithCustomError(
-      evaluator.read.pack([flat]),
+      evaluator.read.pack([zippedArrays(256)]),
       evaluator,
       "IllFormedRule",
     );

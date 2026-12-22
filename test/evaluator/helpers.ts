@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import {
   concatHex,
   encodeAbiParameters,
@@ -10,39 +12,16 @@ import {
 } from "viem";
 import type { Abi, AbiFunction, Address, Hex } from "viem";
 
-import type { Connection } from "../network.ts";
-import { Source, type Rule } from "./rule.ts";
-import type { AbiShape, Capture } from "./shape.ts";
+import type { Connection, ContractOf } from "../network.ts";
+import checkIntegrity from "../../src/evaluator/integrity.ts";
+import {
+  Source,
+  Status,
+  type Capture,
+  type Condition,
+} from "../../src/evaluator/types.ts";
 
-/*//////////////////////////////////////////////////////////////
-                                ENUMS
-//////////////////////////////////////////////////////////////*/
-
-// Mirror `contracts/evaluator/EvaluatorTypes.sol`
-
-export enum Status {
-  Ok = 0,
-  Malformed,
-  OrViolation,
-  NotEqual,
-  Equal,
-  NotGreaterThan,
-  NotLessThan,
-  ArrayLengthMismatch,
-  SomeViolation,
-  BitmaskViolation,
-  RatioZeroReference,
-  RatioBelowMin,
-  RatioAboveMax,
-  PricingAdapterNotAContract,
-  PricingAdapterReverted,
-  PricingAdapterInvalidResult,
-  PricingAdapterZeroPrice,
-  AllowanceExceeded,
-  CallNotAContract,
-  CallReverted,
-  CallInvalidResult,
-}
+export { Status, type Condition };
 
 export type Consumption = {
   allowanceKey: Hex;
@@ -54,10 +33,8 @@ export type Consumption = {
                                FLATTEN
 //////////////////////////////////////////////////////////////*/
 
-export type Condition = { shape: AbiShape; rule: Rule };
-
 /** Breadth-first, each node with the index of its parent. */
-function flatten<T extends { children?: T[] }>(root: T) {
+export function flatten<T extends { children?: T[] }>(root: T) {
   const result: { node: T; parent: number }[] = [{ node: root, parent: 0 }];
   for (let i = 0; i < result.length; i++) {
     for (const child of result[i].node.children ?? []) {
@@ -167,6 +144,24 @@ export async function setup({ viem }: Connection) {
     return storePackedCondition(packed);
   }
 
+  let testPacker: ContractOf<"TestPacker"> | undefined;
+
+  /**
+   * Asserts that both validators reject the rule, then packs and stores it
+   * unchecked, to test how the evaluator handles it.
+   */
+  async function storeRejectedRule(condition: Condition): Promise<Address> {
+    assert.throws(() => checkIntegrity(condition), /IllFormedRule/);
+    const flat = flattenCondition(condition);
+    await viem.assertions.revertWithCustomError(
+      evaluator.read.pack([flat]),
+      evaluator,
+      "IllFormedRule",
+    );
+    testPacker ??= await viem.deployContract("TestPacker");
+    return storePackedCondition(await testPacker.read.packUnchecked([flat]));
+  }
+
   /** `IEvaluator.evaluate` called via `MockCore`: full status and consumptions. */
   async function evaluateResult(
     conditionPointer: Address,
@@ -211,6 +206,7 @@ export async function setup({ viem }: Connection) {
     core,
     storePackedCondition,
     storeCondition,
+    storeRejectedRule,
     evaluate,
     evaluateResult,
   };

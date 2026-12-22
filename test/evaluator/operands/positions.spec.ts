@@ -409,7 +409,11 @@ describe("Operands - positions", () => {
     });
 
     it("fails as Malformed when only the right capture is zero", async () => {
-      for (const rule of [eq(live, dead), gt(live, dead), eq("0xaa", dead)]) {
+      for (const rule of [
+        eq(live, dead),
+        gt(live, dead),
+        eq(w32(0xaa), dead),
+      ]) {
         const permission = await storeCondition({ shape, rule });
         assert.equal(await evaluate(permission, oneWord), Status.Malformed);
       }

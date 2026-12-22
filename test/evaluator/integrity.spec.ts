@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import type { Address, Hex } from "viem";
+import { maxInt256, minInt256, maxUint256, type Hex } from "viem";
 
+import checkIntegrity from "../../src/evaluator/integrity.ts";
 import { network } from "../network.ts";
-import { flattenCondition, setup, w32 } from "./helpers.ts";
+import { flatten, type Condition } from "./helpers.ts";
 import {
-  Interpretation,
   Operator,
-  Source,
   and,
   bitmask,
   eq,
@@ -17,6 +16,7 @@ import {
   int,
   len,
   lt,
+  neq,
   or,
   raw,
   ret,
@@ -24,1943 +24,3773 @@ import {
   some,
   staticcall,
   to,
+  uint,
   value,
   withinAllowance,
   withinRatio,
+  type Operand,
+  type Rule,
 } from "./rule.ts";
 import {
-  Encoding,
   array,
   buffer,
-  calldata,
   capture,
   tuple,
   word,
+  type Capture,
+  type Shape,
 } from "./shape.ts";
 
-const connection = await network.create();
-const { viem } = connection;
-const { evaluator } = await setup(connection);
+// The 16-bit boundaries require multi-megabyte ABI inputs and enough gas
+// to decode them into memory. Only this test file needs the larger limits.
+const connection = await network.create([
+  "--no-request-size-limit",
+  "--gas-limit",
+  "3000000000",
+]);
+const integrity = await connection.viem.deployContract("TestIntegrity");
+after(() => connection.close());
 
-/*
- * Most conditions below are written with capture IDs, as sugar: a shape is
- * tagged with an ID and `opCapture(id)` reads it. `Evaluator.pack` takes
- * plain shape indexes (`Indexed`), so `resolve` turns each ID into the index
- * of the shape tagged with it. An ID no shape carries becomes an index past
- * the last shape.
- */
-
-/** The input of `Evaluator.pack`. */
-type Indexed = {
-  shapes: { parent: number; encoding: Encoding; leadingBytes: number }[];
-  rule: {
-    parent: number;
-    operator: Operator;
-    operands: {
-      source: Source;
-      index: number;
-      literal: Hex;
-      interpretation: Interpretation;
-    }[];
-  }[];
-};
-
-type FlatShapeNode = {
-  parent: number;
-  encoding: Encoding;
-  leadingBytes: number;
-  captureId: number;
-};
-
-type FlatOperand = {
-  source: Source;
-  captureId: number;
-  literal: Hex;
-  interpretation: Interpretation;
-};
-
-type FlatRuleNode = {
-  parent: number;
-  operator: Operator;
-  operands: FlatOperand[];
-};
-
-type FlatCondition = {
-  shape: FlatShapeNode[];
-  rule: FlatRuleNode[];
-};
-
-const ADAPTER: Address = "0x0000000000000000000000000000000000001234";
-const SELECTOR: Hex = "0x12345678";
-const KEY: Hex = w32(0x11n);
-
-const shapeNode = (
-  parent: number,
-  encoding: Encoding,
-  captureId = 0,
-  leadingBytes = 0,
-): FlatShapeNode => ({ parent, encoding, leadingBytes, captureId });
-
-const ruleNode = (
-  parent: number,
-  operator: Operator,
-  operands: FlatOperand[] = [],
-): FlatRuleNode => ({ parent, operator, operands });
-
-const opCapture = (
-  captureId: number,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.Calldata,
-  captureId,
-  literal: "0x",
-  interpretation,
-});
-
-const opLiteral = (
-  literal: Hex,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.Literal,
-  captureId: 0,
-  literal,
-  interpretation,
-});
-
-const opLength = (
-  captureId: number,
-  interpretation: Interpretation = Interpretation.Uint,
-): FlatOperand => ({
-  source: Source.Length,
-  captureId,
-  literal: "0x",
-  interpretation,
-});
-
-const opReturn = (
-  index: number,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({
-  source: Source.ReturnData,
-  captureId: index,
-  literal: "0x",
-  interpretation,
-});
-
-const opSource = (
-  source: Source.From | Source.To | Source.Value,
-  interpretation: Interpretation = Interpretation.Raw,
-): FlatOperand => ({ source, captureId: 0, literal: "0x", interpretation });
-
-function resolve(flat: FlatCondition | Indexed): Indexed {
-  if ("shapes" in flat) return flat;
-
-  const indexOf = (id: number) => {
-    const index = flat.shape.findIndex(
-      (node) => id !== 0 && node.captureId === id,
-    );
-    return index === -1 ? flat.shape.length : index;
-  };
-  return {
-    shapes: flat.shape.map(({ parent, encoding, leadingBytes }) => ({
+// Integrity runs before serialization. Send the external Condition struct,
+// including deliberately out-of-bounds indices for unbound captures.
+function packCondition(condition: Condition) {
+  const indexes = new Map<Capture, number>();
+  const shapes = flatten(condition.shape).map(({ node, parent }, index) => {
+    if (node.as) indexes.set(node.as, index);
+    return {
       parent,
-      encoding,
-      leadingBytes,
+      encoding: node.encoding,
+      leadingBytes: node.leadingBytes ?? 0,
+    };
+  });
+  const rule = flatten(condition.rule).map(({ node, parent }) => ({
+    parent,
+    operator: node.operator,
+    operands: (node.operands ?? []).map((op) => ({
+      source: op.source,
+      interpretation: op.interpretation,
+      index:
+        "capture" in op
+          ? (indexes.get(op.capture) ?? shapes.length)
+          : "index" in op
+            ? op.index
+            : 0,
+      literal: "literal" in op ? op.literal : ("0x" as Hex),
     })),
-    rule: flat.rule.map(({ parent, operator, operands }) => ({
-      parent,
-      operator,
-      operands: operands.map(
-        ({ source, captureId, literal, interpretation }) => ({
-          source,
-          index:
-            source === Source.Calldata || source === Source.Length
-              ? indexOf(captureId)
-              : captureId,
-          literal,
-          interpretation,
-        }),
-      ),
-    })),
-  };
+  }));
+  return { shapes, rule };
 }
 
-// Without the sugar: shapes and operands by plain index
-const rawShape = (parent: number, encoding: Encoding, leadingBytes = 0) => ({
-  parent,
-  encoding,
-  leadingBytes,
-});
-const at = (
-  index: number,
-  interpretation: Interpretation = Interpretation.Raw,
-) => ({
-  source: Source.Calldata,
-  index,
-  literal: "0x" as Hex,
-  interpretation,
-});
-const lit = (literal: Hex, index = 0) => ({
-  source: Source.Literal,
-  index,
-  literal,
-  interpretation: Interpretation.Raw,
-});
+const leaf = eq(from, to);
+const bytes = (length: number): Hex => `0x${"00".repeat(length)}`;
+const selector = "0x12345678";
+const x = capture(),
+  y = capture(),
+  z = capture();
+const opaque = buffer({ as: x });
+const xs = array({ as: x }, word());
+const ys = array({ as: y }, word());
+const arrays = buffer(tuple(xs, ys));
+const first = capture(),
+  last = capture(),
+  element = capture();
+const manyArrays = buffer(
+  tuple(
+    array({ as: first }, word()),
+    ...Array.from({ length: 255 }, () => array(word())),
+    array({ as: last }, word({ as: element })),
+  ),
+);
 
-const opaqueRoot: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer, 1)];
-const validEqualRule: FlatRuleNode[] = [
-  ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-];
-
-// Shared shape with all four encodings captured at top level:
-// 1: Word, 2: Buffer, 3: Tuple, 4: Array (with element Word 5)
-const allKindsShape: FlatShapeNode[] = [
-  shapeNode(0, Encoding.Buffer, 0, 4),
-  shapeNode(0, Encoding.Tuple, 3),
-  shapeNode(1, Encoding.Word, 1),
-  shapeNode(1, Encoding.Buffer, 2),
-  shapeNode(1, Encoding.Array, 4),
-  shapeNode(4, Encoding.Word, 5),
-];
-
-async function expectPackOk(flat: FlatCondition | Indexed) {
-  const packed = await evaluator.read.pack([resolve(flat)]);
-  assert.ok(packed.length > 2);
-}
-
-async function expectShapeError(flat: FlatCondition | Indexed) {
-  await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([resolve(flat)]),
-    evaluator,
-    "IllFormedShape",
-  );
-}
-
-async function expectRuleError(flat: FlatCondition | Indexed) {
-  await viem.assertions.revertWithCustomError(
-    evaluator.read.pack([resolve(flat)]),
-    evaluator,
-    "IllFormedRule",
-  );
-}
+const { revertWithCustomError } = connection.viem.assertions;
 
 describe("Integrity", () => {
-  after(async () => {
-    await connection.close();
-  });
+  describe("§1 Validation outcome", () => {
+    const valid = {
+      shape: buffer(),
+      rule: staticcall(to, "0x", eq(ret(), value)),
+    };
+    it("shape errors take precedence even with an invalid rule", async () => {
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
 
-  describe("§1. Layout", () => {
-    it("rejects empty shape or empty rule", async () => {
-      await expectShapeError({ shape: [], rule: validEqualRule });
-      await expectRuleError({ shape: opaqueRoot, rule: [] });
-    });
-
-    it("enforces BFS order in shape", async () => {
-      // Self-parent (parent == i)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(1, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Forward parent (parent > i)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(2, Encoding.Tuple),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(2, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Non-monotonic parent (parent < prevParent)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Tuple),
-          shapeNode(2, Encoding.Word, 1),
-          shapeNode(1, Encoding.Word, 2),
-        ],
-        rule: validEqualRule,
-      });
-    });
-
-    it("enforces BFS order in rule", async () => {
-      // Self-parent (parent == i)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(1, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-        ],
-      });
-
-      // Forward parent (parent > i)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(2, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ruleNode(0, Operator.Or),
-        ],
-      });
-
-      // Non-monotonic parent (parent < prevParent)
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(0, Operator.Or),
-          ruleNode(1, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x02")]),
-        ],
-      });
-    });
-
-    it("enforces per-node operand limit (<= 255) and literal length limit (<= 65535)", async () => {
-      const okOps = Array.from({ length: 255 }, () => opCapture(4));
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Some, okOps),
-          ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
-
-      const tooManyOps = Array.from({ length: 256 }, () => opCapture(4));
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Some, tooManyOps),
-          ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
-
-      await expectPackOk({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.Equal, [
-            opCapture(1),
-            opLiteral(`0x${"aa".repeat(65535)}` as Hex),
-          ]),
-        ],
-      });
-
-      await expectRuleError({
-        shape: opaqueRoot,
-        rule: [
-          ruleNode(0, Operator.Equal, [
-            opCapture(1),
-            opLiteral(`0x${"aa".repeat(65536)}` as Hex),
-          ]),
-        ],
-      });
-    });
-  });
-
-  describe("§2. Shape", () => {
-    it("requires node 0 to be a Buffer", async () => {
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Tuple), shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Array), shapeNode(0, Encoding.Word, 1)],
-        rule: validEqualRule,
-      });
-    });
-
-    it("enforces children rules for Word, Tuple, and Array", async () => {
-      // Word with child
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Word, 1),
-          shapeNode(2, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Empty Tuple
-      await expectShapeError({
-        shape: [shapeNode(0, Encoding.Buffer), shapeNode(0, Encoding.Tuple, 1)],
-        rule: validEqualRule,
-      });
-
-      // Array with 0 children
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Array, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Array with 2 children
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Tuple),
-          shapeNode(1, Encoding.Array, 1),
-          shapeNode(2, Encoding.Word),
-          shapeNode(2, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-    });
-
-    it("enforces Buffer forms (opaque, normal, variant)", async () => {
-      // Opaque root Buffer
-      await expectPackOk({ shape: opaqueRoot, rule: validEqualRule });
-
-      // Normal Buffer with Word child -> ok
-      await expectPackOk({
-        shape: [
-          shapeNode(0, Encoding.Buffer, 0, 4),
-          shapeNode(0, Encoding.Word, 1),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Normal Buffer with disallowed child (Array or Buffer)
-      for (const bad of [Encoding.Array, Encoding.Buffer]) {
-        const extra =
-          bad === Encoding.Array ? [shapeNode(1, Encoding.Word)] : [];
-        await expectShapeError({
-          shape: [
-            shapeNode(0, Encoding.Buffer, 1),
-            shapeNode(0, bad),
-            ...extra,
-          ],
-          rule: validEqualRule,
-        });
-      }
-
-      // Variant Buffer with opaque + normal (Tuple and Word) Buffer branches -> ok
-      await expectPackOk({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Buffer, 2, 4),
-          shapeNode(0, Encoding.Buffer, 4),
-          shapeNode(2, Encoding.Tuple),
-          shapeNode(3, Encoding.Word, 5),
-          shapeNode(4, Encoding.Word, 3),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Variant Buffer with a non-Buffer child
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Word),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Variant Buffer with a direct variant child (2+ children on branch)
-      await expectShapeError({
-        shape: [
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(0, Encoding.Buffer, 1),
-          shapeNode(0, Encoding.Buffer),
-          shapeNode(2, Encoding.Buffer),
-          shapeNode(2, Encoding.Buffer),
-        ],
-        rule: validEqualRule,
-      });
-
-      // Indirect nested variant (variant -> normal -> Tuple -> variant) -> ok
-      const b = capture();
-      await expectPackOk(
-        flattenCondition({
-          shape: buffer(
-            buffer(),
-            buffer(
-              { leadingBytes: 4 },
-              tuple(buffer(buffer({ as: b }), buffer())),
-            ),
+      for (const rule of [and(), leaf]) {
+        const invalid: Condition = { shape: word(), rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
           ),
-          rule: eq(b, "0x01"),
-        }),
+        ]);
+      }
+    });
+
+    it("valid shapes isolate rule errors without transaction or external state", async () => {
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape: buffer(), rule: and() };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("empty tables are not an unrestricted condition", async () => {
+      const flat = packCondition(valid);
+      await integrity.read.enforce([flat]);
+      flat.shapes = [];
+      flat.rule = [];
+      await revertWithCustomError(
+        integrity.read.enforce([flat]),
+        integrity,
+        "IllFormedShape",
       );
     });
+  });
 
-    it("allows at most 256 Arrays, each one told apart from the others", async () => {
-      // Buffer -> Tuple -> `count` Arrays, each with one Word element. The
-      // rule iterates the last Array and reads its element.
-      const arrays = (count: number): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          ...Array.from({ length: count }, () => rawShape(1, Encoding.Array)),
-          ...Array.from({ length: count }, (_, i) =>
-            rawShape(2 + i, Encoding.Word),
-          ),
-        ],
-        rule: [
-          { parent: 0, operator: Operator.Some, operands: [at(1 + count)] },
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [at(1 + 2 * count), lit(w32(1))],
-          },
-        ],
-      });
+  describe("S-01 Shape count", () => {
+    it("one root is sufficient but an empty table is invalid", async () => {
+      const flat = packCondition({ shape: buffer(), rule: leaf });
+      await integrity.read.enforce([flat]);
+      flat.shapes = [];
+      await revertWithCustomError(
+        integrity.read.enforce([flat]),
+        integrity,
+        "IllFormedShape",
+      );
+    });
+    const wide = (count: number): Shape => ({
+      ...buffer(),
+      children: Array(count - 1).fill(buffer()),
+    });
 
-      await expectPackOk(arrays(256));
-      await expectShapeError(arrays(257));
+    it("accepts 257 Arrays and up to 65,535 total shapes, rejecting 65,536", async () => {
+      for (const shape of [manyArrays, wide(65535)]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
 
-      // Iterating the first Array does not bring the last one's element in scope
-      const wrongArray = arrays(256);
-      wrongArray.rule[0].operands = [at(2)];
-      await expectRuleError(wrongArray);
+      const invalid: Condition = { shape: wide(65536), rule: leaf };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedShape",
+        ),
+      ]);
     });
   });
 
-  describe("§3 & §4. Operators", () => {
-    it("And / Or: 0 operands, 1+ children", async () => {
-      for (const op of [Operator.And, Operator.Or]) {
-        // 0 children
-        await expectRuleError({
-          shape: opaqueRoot,
-          rule: [ruleNode(0, op)],
-        });
+  const branching = {
+    shape: buffer(tuple(word(), tuple(word()), tuple(word(), word()))),
+    rule: and(leaf, or(leaf), and(leaf, leaf)),
+  };
+  for (const table of ["shapes", "rule"] as const) {
+    const prefix = table === "shapes" ? "S" : "R";
+    const failure = table === "shapes" ? "IllFormedShape" : "IllFormedRule";
+    it(`${prefix}-02 root parent must be zero`, async () => {
+      const flat = packCondition(branching);
+      await integrity.read.enforce([flat]);
+      flat[table][0].parent = 1;
+      await revertWithCustomError(
+        integrity.read.enforce([flat]),
+        integrity,
+        failure,
+      );
+    });
+    for (const [label, parent] of [
+      ["self-references", 1],
+      ["forward references", 2],
+      ["out-of-bounds parents", 65535],
+    ] as const) {
+      it(`${prefix}-03 rejects ${label}`, async () => {
+        const flat = packCondition(branching);
+        await integrity.read.enforce([flat]);
+        flat[table][1].parent = parent;
+        await revertWithCustomError(
+          integrity.read.enforce([flat]),
+          integrity,
+          failure,
+        );
+      });
+    }
+    it(`${prefix}-04 allows ties and gaps but rejects decreasing parents`, async () => {
+      const flat = packCondition(branching);
+      await integrity.read.enforce([flat]);
+      // Move the last child back without emptying either container.
+      const nodes = flat[table];
+      nodes.at(-1)!.parent = nodes.at(-3)!.parent;
+      await revertWithCustomError(
+        integrity.read.enforce([flat]),
+        integrity,
+        failure,
+      );
+    });
+  }
 
-        // Non-zero operands
-        await expectRuleError({
-          shape: opaqueRoot,
-          rule: [
-            ruleNode(0, op, [opLiteral("0x01")]),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ],
-        });
+  it("S-04 rejects decreasing parents even if every shape has valid children", async () => {
+    const flat = packCondition({
+      shape: buffer(buffer(word()), buffer(word())),
+      rule: leaf,
+    });
+    await integrity.read.enforce([flat]);
+    flat.shapes[3].parent = 2;
+    flat.shapes[4].parent = 1;
+    await revertWithCustomError(
+      integrity.read.enforce([flat]),
+      integrity,
+      "IllFormedShape",
+    );
+  });
 
-        // 1 child, 0 operands -> ok
-        await expectPackOk({
-          shape: opaqueRoot,
-          rule: [
-            ruleNode(0, op),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral("0x01")]),
-          ],
-        });
+  describe("S-05 Root encoding", () => {
+    it("only opaque, normal or variant Buffer roots", async () => {
+      for (const shape of [
+        buffer(),
+        buffer(word()),
+        buffer(buffer(), buffer()),
+      ]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const shape of [word(), tuple(word()), array(word())]) {
+        const invalid: Condition = { shape, rule: leaf };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("S-06 Children (T-ENC)", () => {
+    it("Word is a leaf", async () => {
+      const valid: Condition = { shape: buffer(word()), rule: leaf };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = {
+        shape: buffer({ ...word(), children: [word()] }),
+        rule: leaf,
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedShape",
+        ),
+      ]);
+    });
+
+    it("a Buffer is opaque or has one Word or Tuple payload", async () => {
+      for (const shape of [buffer(), buffer(word()), buffer(tuple(word()))]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const shape of [buffer(buffer()), buffer(array(word()))]) {
+        const invalid: Condition = { shape, rule: leaf };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
+          ),
+        ]);
       }
     });
 
-    it("Some / Every: 1+ Raw Array Calldata operands, 1 child", async () => {
-      const leaf = ruleNode(0, Operator.Equal, [
-        opCapture(5),
-        opLiteral(w32(1)),
-      ]);
+    it("variant branches must all be Buffers, including nested variants", async () => {
+      for (const shape of [
+        buffer(buffer(), buffer()),
+        buffer(buffer(), buffer(word()), buffer(buffer(), buffer())),
+      ]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
 
-      for (const op of [Operator.Some, Operator.Every]) {
-        // 0 operands
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, []), leaf],
-        });
-
-        // 0 children
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)])],
-        });
-
-        // 2 children
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)]), leaf, leaf],
-        });
-
-        // Non-Capture operand
-        for (const badOp of [
-          opLiteral(w32(0)),
-          opSource(Source.From),
-          opSource(Source.To),
-          opSource(Source.Value),
+      for (const branch of [word(), tuple(word()), array(word())]) {
+        for (const shape of [
+          buffer(branch, buffer()),
+          buffer(buffer(), branch),
         ]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [badOp]), leaf],
-          });
+          const invalid: Condition = { shape, rule: leaf };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedShape/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedShape",
+            ),
+          ]);
         }
-
-        // ReturnData operand (even inside Call)
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              opLiteral(ADAPTER, Interpretation.Uint),
-              opLiteral(SELECTOR),
-            ]),
-            ruleNode(0, op, [opReturn(0)]),
-            ruleNode(1, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-          ],
-        });
-
-        // Non-Raw interpretation
-        for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [opCapture(4, interp)]), leaf],
-          });
-        }
-
-        // Non-Array capture (Word, Buffer, Tuple)
-        for (const id of [1, 2, 3]) {
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, op, [opCapture(id)]), leaf],
-          });
-        }
-
-        // Valid
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(4)]), leaf],
-        });
       }
     });
 
-    it("Slice: 2 or 3 operands, 1 child, Calldata Raw Word/Buffer/Array target, Uint or Int word bounds", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opCapture(1),
-        opLiteral("0x01"),
+    const fields = [word(), buffer(), tuple(word()), array(word())];
+    it("Tuple requires one or more fields of any encoding", async () => {
+      for (const shape of [
+        buffer(tuple(word())),
+        buffer(tuple({}, ...fields)),
+      ]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      const invalid: Condition = { shape: buffer(tuple({})), rule: leaf };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedShape",
+        ),
       ]);
-
-      // Wrong operand counts (1, 4)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Slice, [opCapture(2)]), child],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-            opLiteral(w32(1), Interpretation.Int),
-            opLiteral(w32(2), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Wrong child counts (0, 2)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-        ],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-          child,
-        ],
-      });
-
-      // Tuple target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(3),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Non-Capture target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opLiteral(w32(1)),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Non-Raw target rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2, Interpretation.Uint),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-
-      // Tuple or Array capture as start or end bound rejected
-      for (const badBound of [
-        opCapture(3, Interpretation.Int),
-        opCapture(4, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Slice, [opCapture(2), badBound]), child],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Slice, [
-              opCapture(2),
-              opLiteral(w32(0), Interpretation.Int),
-              badBound,
-            ]),
-            child,
-          ],
-        });
-      }
-
-      // Raw start or end bound rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(1),
-            opLiteral(w32(0), Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(1),
-            opLiteral(w32(0), Interpretation.Int),
-            opCapture(2, Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-
-      // Valid targets (Word, Buffer, Array) and both bound Interpretations
-      for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Slice, [
-              opCapture(1),
-              opLiteral(w32(0), interp),
-              opCapture(2, interp),
-            ]),
-            child,
-          ],
-        });
-      }
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(4),
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          ruleNode(0, Operator.Some, [opCapture(4)]),
-          ruleNode(1, Operator.Equal, [opCapture(5), opLiteral(w32(1))]),
-        ],
-      });
     });
 
-    it("comparisons: arity, matching Interpretation, operand kinds", async () => {
-      for (const op of [
-        Operator.Equal,
-        Operator.NotEqual,
-        Operator.GreaterThan,
-        Operator.LessThan,
+    it("Array requires exactly one element of any encoding", async () => {
+      for (const field of fields) {
+        const valid: Condition = {
+          shape: buffer(tuple(array(field))),
+          rule: leaf,
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const shape of [
+        buffer(tuple(array({}))),
+        buffer(tuple({ ...array(word()), children: [word(), word()] })),
       ]) {
-        // Wrong operand counts (1, 3)
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(1, Interpretation.Uint)])],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Uint),
-              opLiteral(w32(2), Interpretation.Uint),
-            ]),
-          ],
-        });
+        const invalid: Condition = { shape, rule: leaf };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
+          ),
+        ]);
+      }
+    });
+  });
 
-        // Leaf with child
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Uint),
-            ]),
-            ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-          ],
-        });
+  describe("S-07 leadingBytes (T-ENC)", () => {
+    it("only normal Buffers may have nonzero leadingBytes, including 65,535", async () => {
+      for (const shape of [
+        buffer(
+          { leadingBytes: 65535 },
+          tuple(word(), array(word()), buffer({ leadingBytes: 65535 }, word())),
+        ),
+        buffer(buffer(), buffer(word())),
+      ]) {
+        const valid: Condition = { shape, rule: leaf };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
 
-        // Mismatched Interpretation
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(w32(1), Interpretation.Int),
-            ]),
-          ],
-        });
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opCapture(1, Interpretation.Raw),
-              opLiteral(w32(1), Interpretation.Uint),
-            ]),
-          ],
-        });
+      for (const shape of [
+        buffer({ leadingBytes: 1 }),
+        buffer({ leadingBytes: 1 }, buffer(), buffer()),
+      ]) {
+        const invalid: Condition = { shape, rule: leaf };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
+          ),
+        ]);
+      }
 
-        // Tuple / Array rejected under Uint and Int (both left and right)
-        for (const interp of [Interpretation.Uint, Interpretation.Int]) {
-          for (const badId of [3, 4]) {
-            await expectRuleError({
-              shape: allKindsShape,
-              rule: [
-                ruleNode(0, op, [
-                  opCapture(badId, interp),
-                  opLiteral(w32(1), interp),
-                ]),
-              ],
-            });
-            await expectRuleError({
-              shape: allKindsShape,
-              rule: [
-                ruleNode(0, op, [
-                  opLiteral(w32(1), interp),
-                  opCapture(badId, interp),
-                ]),
-              ],
-            });
+      for (const field of [word(), tuple(word()), array(word())]) {
+        const invalid: Condition = {
+          shape: buffer(tuple({ ...field, leadingBytes: 1 })),
+          rule: leaf,
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedShape/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedShape",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("R-01 Rule count", () => {
+    it("one rule is sufficient but an empty table is invalid", async () => {
+      const flat = packCondition({ shape: buffer(), rule: leaf });
+      await integrity.read.enforce([flat]);
+      flat.rule = [];
+      await revertWithCustomError(
+        integrity.read.enforce([flat]),
+        integrity,
+        "IllFormedRule",
+      );
+    });
+    // 1 + 32,767 unary containers + 32,767 binary leaves = 65,535
+    // rules and 65,534 operands, keeping R-05 independent.
+    const tree = and(...Array.from({ length: 32767 }, () => or(leaf)));
+    it("accepts 65,535 rules and rejects 65,536", async () => {
+      const shape = buffer();
+      const valid: Condition = { shape, rule: tree };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape, rule: and(tree) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+
+  function encodedCall(count: number, child = leaf) {
+    return staticcall(to, selector, Array(count - 2).fill(value), child);
+  }
+
+  describe("R-05 Total operand count", () => {
+    function chain(innerCount: number) {
+      let rule = encodedCall(innerCount);
+      for (let i = 0; i < 256; i++) rule = encodedCall(255, rule);
+      return rule;
+    }
+    // 256 * 255 + 253 + 2 = 65,535.
+    it("accepts 65,535 operands across rules and rejects 65,536", async () => {
+      const shape = buffer();
+      const valid: Condition = { shape, rule: chain(253) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape, rule: chain(254) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+
+  describe("R-06 Per-rule operand count", () => {
+    it("accepts 255 operands and rejects 256", async () => {
+      const shape = buffer();
+      const valid: Condition = { shape, rule: encodedCall(255) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape, rule: encodedCall(256) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+
+  const {
+    Equal,
+    NotEqual,
+    GreaterThan,
+    LessThan,
+    Bitmask,
+    Slice,
+    Call,
+    WithinAllowance,
+    WithinRatio,
+  } = Operator;
+  const comparisons = [Equal, NotEqual, GreaterThan, LessThan];
+  describe("R-07 Operator signatures (T-OP)", () => {
+    for (const [operator, counts] of [
+      [Equal, [2]],
+      [NotEqual, [2]],
+      [GreaterThan, [2]],
+      [LessThan, [2]],
+      [Bitmask, [3]],
+      [WithinAllowance, [2, 4, 6]],
+      [WithinRatio, [4, 6, 8, 10]],
+    ] as const) {
+      const operands = Array<Operand>(counts.at(-1)! + 1).fill(uint(1));
+      if (operator === Bitmask) operands.fill(raw(1));
+      if (operator === WithinAllowance) operands[5] = raw("0x");
+      if (operator === WithinRatio) operands[7] = operands[9] = raw("0x");
+
+      it(`${Operator[operator]} requires ${counts.join(" or ")} operands`, async () => {
+        for (const count of counts) {
+          const valid: Condition = {
+            shape: buffer(),
+            rule: {
+              operator,
+              operands: operands.slice(0, count),
+            },
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+        for (let count = 0; count <= operands.length; count++) {
+          if (counts.some((n) => n === count)) continue;
+          const invalid: Condition = {
+            shape: buffer(),
+            rule: { operator, operands: operands.slice(0, count) },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+
+      it(`${Operator[operator]} rejects children with a valid operand count`, async () => {
+        const shape = buffer();
+        const rule = { operator, operands: operands.slice(0, counts[0]) };
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        const invalid: Condition = {
+          shape,
+          rule: { ...rule, children: [leaf] },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      });
+    }
+
+    for (const op of [Operator.And, Operator.Or]) {
+      it(`${Operator[op]} requires at least one child`, async () => {
+        const shape = buffer();
+        for (const rule of [
+          { operator: op, operands: [], children: [leaf] },
+          {
+            operator: op,
+            operands: [],
+            children: [leaf, leaf],
+          },
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        const invalid: Condition = {
+          shape,
+          rule: { operator: op, operands: [] },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      });
+
+      it(`${Operator[op]} rejects operands even with a child`, async () => {
+        const shape = buffer();
+        const rule = { operator: op, children: [leaf] };
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        const invalid: Condition = {
+          shape,
+          rule: { ...rule, operands: [value] },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      });
+    }
+    const ids = Array.from({ length: 255 }, () => capture());
+    for (const iterate of [some, every]) {
+      it(`${iterate.name} requires 1 to 255 arrays`, async () => {
+        const shape = buffer(
+          tuple({}, ...ids.map((as) => array({ as }, word()))),
+        );
+        for (const rule of [iterate(ids[0], leaf), iterate(ids, leaf)]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        const invalid: Condition = { shape, rule: iterate([], leaf) };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      });
+    }
+    it("Slice accepts only two or three operands", async () => {
+      const shape = opaque;
+      for (const rule of [slice(x, 0, leaf), slice(x, 0, 1, leaf)]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const operands of [[], [raw(x)], [raw(x), int(0), int(1), int(2)]]) {
+        const invalid: Condition = {
+          shape,
+          rule: { operator: Slice, operands, children: [leaf] },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("Call is raw at two operands and encoded at three through 255", async () => {
+      const shape = buffer();
+      for (const rule of [
+        staticcall(to, "0x", leaf),
+        encodedCall(3),
+        encodedCall(255),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        { operator: Call, operands: [], children: [leaf] },
+        { operator: Call, operands: [to], children: [leaf] },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    for (const [form, rule] of [
+      ["Some", some(x, leaf)],
+      ["Every", every(x, leaf)],
+      ["Slice", slice(x, 0, leaf)],
+      ["raw Call", staticcall(to, "0x", leaf)],
+      ["encoded Call", encodedCall(3)],
+    ] as const) {
+      it(`${form} requires exactly one child`, async () => {
+        const shape = arrays;
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        for (const children of [[], [leaf, leaf]]) {
+          const invalid: Condition = { shape, rule: { ...rule, children } };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+  });
+
+  describe("O-01 Literal payload length", () => {
+    it("allows 65,535 bytes but rejects 65,536 at offset zero", async () => {
+      const shape = opaque;
+      const valid: Condition = { shape, rule: eq(bytes(65535), x) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape, rule: eq(bytes(65536), x) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+
+  describe("O-02 Literal pool offsets", () => {
+    it("bounds the final prefix at 65,535 even if its payload extends beyond the limit", async () => {
+      const shape = opaque;
+      const valid: Condition = {
+        shape,
+        rule: and(eq(bytes(65533), x), eq("0xab", x)),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = {
+        shape,
+        rule: and(eq(bytes(65534), x), eq("0xab", x)),
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("counts two bytes even for empty literals and skips non-literals across rules", async () => {
+      const shape = opaque;
+      const valid: Condition = {
+        shape,
+        rule: and(leaf, eq(x, "0x"), eq(bytes(65531), x), eq(x, "0x")),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = {
+        shape,
+        rule: and(leaf, eq(x, "0x"), eq(bytes(65532), x), eq(x, "0x")),
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+
+  describe("O-03 Unused operand fields (T-SRC)", () => {
+    for (const [name, operand] of [
+      ["Literal", raw(1)],
+      ["From", from],
+      ["To", to],
+      ["Value", value],
+    ] as const) {
+      it(`${name} must have index zero`, async () => {
+        const flat = packCondition({
+          shape: buffer(),
+          rule: eq(operand, to),
+        });
+        await integrity.read.enforce([flat]);
+        flat.rule[0].operands[0].index = 1;
+        await revertWithCustomError(
+          integrity.read.enforce([flat]),
+          integrity,
+          "IllFormedRule",
+        );
+      });
+    }
+    for (const [name, operand] of [
+      ["Calldata", raw(x)],
+      ["Length", raw(len(x))],
+      ["ReturnData", ret(65535)],
+      ["From", from],
+      ["To", to],
+      ["Value", value],
+    ] as const) {
+      it(`${name} must have an empty literal field`, async () => {
+        const flat = packCondition({
+          shape: buffer(tuple(opaque)),
+          rule: staticcall(to, "0x", eq(operand, to)),
+        });
+        await integrity.read.enforce([flat]);
+        flat.rule[1].operands[0].literal = "0x01";
+        await revertWithCustomError(
+          integrity.read.enforce([flat]),
+          integrity,
+          "IllFormedRule",
+        );
+      });
+    }
+  });
+
+  describe("O-04 Sources and interpretations (T-SRC and T-OP)", () => {
+    // The enclosing Call makes ReturnData available in every tested slot.
+    const sources = [raw(x), raw(len(x)), ret(1), raw(1), from, to, value];
+    for (const operator of comparisons) {
+      it(`${Operator[operator]} checks both operands for every source`, async () => {
+        for (const operand of sources) {
+          for (const read of [uint, int]) {
+            const rule = {
+              operator,
+              operands: [read(operand), read(operand)],
+            };
+            const valid: Condition = {
+              shape: opaque,
+              rule: staticcall(to, "0x", rule),
+            };
+            checkIntegrity(valid);
+            await integrity.read.enforce([packCondition(valid)]);
+          }
+          if (operator === Equal || operator === NotEqual) {
+            const valid: Condition = {
+              shape: opaque,
+              rule: staticcall(to, "0x", {
+                operator,
+                operands: [operand, operand],
+              }),
+            };
+            checkIntegrity(valid);
+            await integrity.read.enforce([packCondition(valid)]);
           }
         }
-      }
-
-      // Raw disallowed on GreaterThan and LessThan
-      for (const op of [Operator.GreaterThan, Operator.LessThan]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(1), opLiteral(w32(1))])],
-        });
-      }
-
-      // Raw equality and inequality allow Tuple and un-sliced Array
-      for (const op of [Operator.Equal, Operator.NotEqual]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [opCapture(3), opCapture(4)])],
-        });
-      }
-    });
-
-    it("Bitmask: 3 byte operands, 0 children", async () => {
-      const m = opLiteral(w32(0xff));
-      const e = opLiteral(w32(0x01));
-
-      // Wrong operand counts (2, 4) and non-zero child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(1), m])],
+        const operands =
+          operator === Equal || operator === NotEqual
+            ? [from, uint(to)]
+            : [from, to];
+        const invalid: Condition = {
+          shape: opaque,
+          rule: { operator, operands },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
       });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(1), m, e, e])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [opCapture(1), m, e]),
-          ruleNode(0, Operator.Equal, [opCapture(1), m]),
-        ],
-      });
-
-      // Non-Raw operand in any slot
-      for (const pos of [0, 1, 2]) {
-        const ops = [opCapture(1), m, e];
-        ops[pos] = { ...ops[pos], interpretation: Interpretation.Uint };
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Bitmask, ops)],
-        });
-      }
-
-      // Valid (including Tuple and un-sliced Array as byte operands)
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Bitmask, [opCapture(3), opCapture(4), e])],
-      });
-    });
-
-    it("WithinRatio: 4/6/8/10 operands, 0 children, bounds, decimals, adapters, params", async () => {
-      const u = (id: number) => opCapture(id, Interpretation.Uint);
-      const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base4 = [u(1), u(2), uLit(9500n), uLit(10500n)];
-      const base6 = [...base4, uLit(18n), uLit(6n)];
-      const base8 = [
-        ...base6,
-        opLiteral(ADAPTER, Interpretation.Uint),
-        opLiteral("0x01"),
-      ];
-      const base10 = [
-        ...base8,
-        opLiteral("0x00", Interpretation.Uint),
-        opLiteral("0x02"),
-      ];
-
-      // Valid counts: 4, 6, 8, 10
-      for (const ops of [base4, base6, base8, base10]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
-
-      // Invalid counts: 3, 5, 7, 9, 11
-      for (const bad of [
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        base8.slice(0, 7),
-        base10.slice(0, 9),
-        [...base10, opLiteral("0x")],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, bad)],
-        });
-      }
-
-      // Leaf with child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinRatio, base4),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-        ],
-      });
-
-      // [0..5] require Uint word operand (reject Raw, Int, Tuple, Array)
-      for (const idx of [0, 1, 2, 3, 4, 5]) {
-        for (const badOp of [
-          opCapture(1, Interpretation.Raw),
-          opCapture(1, Interpretation.Int),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base6];
-          ops[idx] = badOp;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
+    }
+    for (const [index, role] of ["value", "mask", "expected"].entries()) {
+      it(`Bitmask ${role} accepts only Raw from any source`, async () => {
+        for (const source of sources) {
+          const operands = [value, from, to].with(index, source);
+          const valid: Condition = {
+            shape: opaque,
+            rule: staticcall(to, "0x", { operator: Bitmask, operands }),
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
         }
-      }
-
-      // Both literal bounds zero -> rejected
-      for (const [minLit, maxLit] of [
-        [w32(0), w32(0)],
-        ["0x00" as Hex, "0x0000" as Hex],
-        ["0x" as Hex, "0x00" as Hex],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.WithinRatio, [
-              u(1),
-              u(2),
-              opLiteral(minLit, Interpretation.Uint),
-              opLiteral(maxLit, Interpretation.Uint),
-            ]),
-          ],
-        });
-      }
-
-      // One literal bound zero + one non-literal bound -> ok
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinRatio, [u(1), u(2), uLit(0n), u(1)])],
-      });
-
-      // Dynamic decimals (Capture) -> ok
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinRatio, [...base4, u(1), u(2)])],
-      });
-
-      // Adapters ([6], [8]) are word operands with Uint, from any source;
-      // their width is left to evaluation
-      for (const idx of [6, 8]) {
-        for (const adapter of [
-          opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
-          opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
-          opCapture(1, Interpretation.Uint),
-          opCapture(2, Interpretation.Uint),
-          opSource(Source.To, Interpretation.Uint),
-        ]) {
-          const ops = [...base10];
-          ops[idx] = adapter;
-          await expectPackOk({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-        for (const badAdapter of [
-          opLiteral(ADAPTER),
-          opLiteral(w32(BigInt(ADAPTER))),
-          opLiteral(ADAPTER, Interpretation.Int),
-          opSource(Source.To),
-          opCapture(1),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base10];
-          ops[idx] = badAdapter;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinRatio, ops)],
-          });
-        }
-      }
-
-      // Params ([7], [9]) must be byte operands (Raw)
-      for (const idx of [7, 9]) {
-        const ops = [...base10];
-        ops[idx] = opLiteral("0x01", Interpretation.Uint);
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinRatio, ops)],
-        });
-      }
-    });
-
-    it("WithinAllowance: 2/4/6 operands, 0 children, key, amount, decimals, adapter, params", async () => {
-      const u = (id: number) => opCapture(id, Interpretation.Uint);
-      const uLit = (n: bigint) => opLiteral(w32(n), Interpretation.Uint);
-      const base2 = [opLiteral(KEY), u(1)];
-      const base4 = [...base2, uLit(6n), uLit(18n)];
-      const base6 = [
-        ...base4,
-        opLiteral(ADAPTER, Interpretation.Uint),
-        opLiteral("0x01"),
-      ];
-
-      // Valid counts: 2, 4, 6
-      for (const ops of [base2, base4, base6]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-
-      // Invalid counts: 1, 3, 5, 7
-      for (const bad of [
-        base2.slice(0, 1),
-        base4.slice(0, 3),
-        base6.slice(0, 5),
-        [...base6, opLiteral("0x")],
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, bad)],
-        });
-      }
-
-      // Leaf with child
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinAllowance, base2),
-          ruleNode(0, Operator.Equal, [opCapture(1), opLiteral(w32(1))]),
-        ],
-      });
-
-      // allowanceKey ([0]): word operand with Raw (reject Uint, Int, Tuple, Array)
-      for (const badKey of [
-        opLiteral(KEY, Interpretation.Uint),
-        opLiteral(KEY, Interpretation.Int),
-        opCapture(3),
-        opCapture(4),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, [badKey, u(1)])],
-        });
-      }
-
-      // amount ([1]) and decimals ([2..3]): Uint word operand
-      for (const idx of [1, 2, 3]) {
-        for (const badOp of [
-          opCapture(1, Interpretation.Raw),
-          opCapture(1, Interpretation.Int),
-          opCapture(3, Interpretation.Uint),
-          opCapture(4, Interpretation.Uint),
-        ]) {
-          const ops = [...base4];
-          ops[idx] = badOp;
-          await expectRuleError({
-            shape: allKindsShape,
-            rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-          });
-        }
-      }
-
-      // adapter ([4]): word operand with Uint, from any source; its width
-      // is left to evaluation
-      for (const adapter of [
-        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Uint),
-        opLiteral(`0x${"11".repeat(19)}` as Hex, Interpretation.Uint),
-        opCapture(1, Interpretation.Uint),
-        opCapture(2, Interpretation.Uint),
-        opSource(Source.To, Interpretation.Uint),
-      ]) {
-        const ops = [...base6];
-        ops[4] = adapter;
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-      for (const badAdapter of [
-        opLiteral(ADAPTER),
-        opLiteral(w32(BigInt(ADAPTER))),
-        opLiteral(ADAPTER, Interpretation.Int),
-        opSource(Source.To),
-        opCapture(1),
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Uint),
-      ]) {
-        const ops = [...base6];
-        ops[4] = badAdapter;
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.WithinAllowance, ops)],
-        });
-      }
-
-      // params ([5]): byte operand (Raw)
-      const badParams = [...base6];
-      badParams[5] = opLiteral("0x01", Interpretation.Uint);
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, badParams)],
-      });
-    });
-
-    it("Call: 2+ operands, 1 child, target, callData or selector + args", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opReturn(0),
-        opLiteral(w32(1)),
-      ]);
-      const targetUint = opLiteral(ADAPTER, Interpretation.Uint);
-
-      // 1 operand -> rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Call, [targetUint]), child],
-      });
-
-      // 0 or 2 children -> rejected
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Call, [targetUint, opLiteral(SELECTOR)])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [targetUint, opLiteral(SELECTOR)]),
-          child,
-          child,
-        ],
-      });
-
-      // target: Uint word operand (reject Raw, Int, Tuple, Array)
-      for (const target of [
-        opSource(Source.To, Interpretation.Uint),
-        opCapture(1, Interpretation.Uint),
-        opCapture(2, Interpretation.Uint),
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [target, opLiteral(SELECTOR)]),
-            child,
-          ],
-        });
-      }
-      for (const badTarget of [
-        opSource(Source.To, Interpretation.Raw),
-        opLiteral(w32(BigInt(ADAPTER)), Interpretation.Raw),
-        opCapture(1, Interpretation.Raw),
-        opLiteral(ADAPTER, Interpretation.Int),
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Uint),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [badTarget, opLiteral(SELECTOR)]),
-            child,
-          ],
-        });
-      }
-
-      // 2-operand callData must be a byte operand (Raw)
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            targetUint,
-            opLiteral(SELECTOR, Interpretation.Uint),
-          ]),
-          child,
-        ],
-      });
-
-      // 3+ operands: selector is a byte operand (Raw), from any source;
-      // its 4-byte width is left to evaluation
-      for (const selector of [
-        opLiteral("0x123456"),
-        opLiteral("0x1234567890"),
-        opCapture(2),
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              selector,
-              opCapture(1, Interpretation.Uint),
-            ]),
-            child,
-          ],
-        });
-      }
-      for (const badSelector of [
-        opLiteral(SELECTOR, Interpretation.Uint),
-        opCapture(2, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              badSelector,
-              opCapture(1, Interpretation.Uint),
-            ]),
-            child,
-          ],
-        });
-      }
-
-      // 3+ operands: Uint/Int args reject Tuple/Array, Raw args allow Tuple/un-sliced Array
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            targetUint,
-            opLiteral(SELECTOR),
-            opCapture(1, Interpretation.Uint),
-            opCapture(1, Interpretation.Int),
-            opCapture(3, Interpretation.Raw),
-            opCapture(4, Interpretation.Raw),
-          ]),
-          child,
-        ],
-      });
-      for (const badArg of [
-        opCapture(3, Interpretation.Uint),
-        opCapture(4, Interpretation.Int),
-      ]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Call, [
-              targetUint,
-              opLiteral(SELECTOR),
-              badArg,
-            ]),
-            child,
-          ],
-        });
-      }
-    });
-
-    it("Length: Array or Buffer target; a word operand under any Interpretation, a byte operand with Raw", async () => {
-      const child = ruleNode(0, Operator.Equal, [
-        opCapture(1),
-        opLiteral("0x01"),
-      ]);
-      const one = (interpretation: Interpretation = Interpretation.Uint) =>
-        opLiteral(w32(1), interpretation);
-
-      // Target: a Buffer (2) or an Array (4), never a Word (1) or a Tuple (3)
-      for (const id of [2, 4]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
-        });
-      }
-      for (const id of [1, 3]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, Operator.Equal, [opLength(id), one()])],
-        });
-      }
-
-      // Comparisons: any Interpretation, as long as both sides share it
-      for (const interpretation of [
-        Interpretation.Uint,
-        Interpretation.Int,
-        Interpretation.Raw,
-      ]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Equal, [
-              opLength(4, interpretation),
-              one(interpretation),
-            ]),
-          ],
-        });
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.Equal, [
-              one(interpretation),
-              opLength(4, interpretation),
-            ]),
-          ],
-        });
-      }
-      for (const op of [Operator.GreaterThan, Operator.LessThan]) {
-        for (const interpretation of [
-          Interpretation.Uint,
-          Interpretation.Int,
-        ]) {
-          await expectPackOk({
-            shape: allKindsShape,
-            rule: [
-              ruleNode(0, op, [
-                opLength(4, interpretation),
-                opLength(2, interpretation),
-              ]),
-            ],
-          });
-        }
-        // Raw only under Equal and NotEqual
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, op, [
-              opLength(4, Interpretation.Raw),
-              one(Interpretation.Raw),
-            ]),
-          ],
-        });
-      }
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Equal, [opLength(4), one(Interpretation.Int)]),
-        ],
-      });
-
-      // Word slots: Slice bounds, WithinRatio, WithinAllowance amount, Call
-      // target and args
-      const length = opLength(4);
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Slice, [opCapture(2), length]), child],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            one(),
-            opLength(4, Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinRatio, [
-            length,
-            opLength(2),
-            opLiteral(w32(9500), Interpretation.Uint),
-            opLiteral(w32(10500), Interpretation.Uint),
-          ]),
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, [opLiteral(KEY), length])],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            length,
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [length, opLiteral(SELECTOR)]),
-          child,
-        ],
-      });
-
-      // Byte slots, with Raw only: Bitmask, Call callData, WithinAllowance key
-      const rawLength = opLength(4, Interpretation.Raw);
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            rawLength,
-            opLiteral(w32(1)),
-            opLiteral(w32(1)),
-          ]),
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            rawLength,
-          ]),
-          child,
-        ],
-      });
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.WithinAllowance, [rawLength, one()])],
-      });
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            length,
-            opLiteral(w32(1)),
-            opLiteral(w32(1)),
-          ]),
-        ],
-      });
-
-      // Not the shape itself: never iterated, never a Slice target
-      for (const op of [Operator.Some, Operator.Every]) {
-        await expectRuleError({
-          shape: allKindsShape,
-          rule: [ruleNode(0, op, [rawLength]), child],
-        });
-      }
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            rawLength,
-            opLiteral(w32(0), Interpretation.Int),
-          ]),
-          child,
-        ],
-      });
-    });
-  });
-
-  describe("§5. Scope", () => {
-    it("rejects a Calldata operand whose index is outside shapes", async () => {
-      // Shapes: 0 Buffer, 1 Tuple, 2 Word
-      const reads = (index: number, literalIndex = 0): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Word),
-        ],
-        rule: [
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [at(index), lit(w32(1), literalIndex)],
-          },
-        ],
-      });
-
-      // Every shape can be read, the root included
-      await expectPackOk(reads(0));
-      await expectPackOk(reads(2));
-
-      // One past the last shape, and the highest index
-      await expectRuleError(reads(3));
-      await expectRuleError(reads(65535));
-
-      // Only a Calldata operand reads a shape: any other index is left alone
-      await expectPackOk(reads(2, 65535));
-    });
-
-    it("enforces Array element scoping (single, nested, and by plain index)", async () => {
-      // Element capture outside Some/Every
-      await expectRuleError({
-        shape: allKindsShape,
-        rule: [ruleNode(0, Operator.Equal, [opCapture(5), opLiteral(w32(1))])],
-      });
-
-      // Nested arrays: rows -> row -> cell
-      const rows = capture();
-      const row = capture();
-      const cell = capture();
-      const nestedShape = calldata(
-        tuple(array({ as: rows }, array({ as: row }, word({ as: cell })))),
-      );
-
-      // Valid: cell inside some(rows, some(row, ...))
-      await expectPackOk(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some(rows, some(row, eq(cell, w32(1)))),
-        }),
-      );
-
-      // Invalid: cell inside some(rows, ...) without some(row, ...)
-      await expectRuleError(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some(
-            rows,
-            or(
-              and(eq(row, w32(0)), eq(cell, w32(10))),
-              and(some(row, eq(cell, w32(10))), eq(row, w32(0))),
+        for (const numeric of [uint(1), int(1)]) {
+          const operands = [value, from, to].with(index, numeric);
+          const invalid: Condition = {
+            shape: opaque,
+            rule: { operator: Bitmask, operands },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
             ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    for (const operator of [Operator.Some, Operator.Every]) {
+      for (const index of [0, 1]) {
+        it(`${Operator[operator]} slot ${index} requires Raw Calldata`, async () => {
+          const operands = [raw(x), raw(y)];
+          const valid: Condition = {
+            shape: arrays,
+            rule: { operator, operands, children: [leaf] },
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+
+          for (const op of [
+            raw(len(x)),
+            ret(),
+            raw(1),
+            from,
+            to,
+            value,
+            uint(operands[index]),
+            int(operands[index]),
+          ]) {
+            const rule = {
+              operator,
+              operands: operands.with(index, op),
+              children: [leaf],
+            };
+            const invalid: Condition = {
+              shape: arrays,
+              rule: staticcall(to, "0x", rule),
+            };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          }
+        });
+      }
+    }
+    it("Slice target requires Raw Calldata", async () => {
+      const valid: Condition = { shape: opaque, rule: slice(x, 0, leaf) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const target of [
+        raw(len(x)),
+        ret(),
+        raw(1),
+        from,
+        to,
+        value,
+        uint(x),
+        int(x),
+      ]) {
+        const rule = {
+          operator: Slice,
+          operands: [target, int(0)],
+          children: [leaf],
+        };
+        const invalid: Condition = {
+          shape: opaque,
+          rule: staticcall(to, "0x", rule),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
           ),
-        }),
-      );
-
-      // Invalid: inner Array `row` passed to outer `some([rows, row], ...)` (checked in incoming scope)
-      await expectRuleError(
-        flattenCondition({
-          shape: nestedShape,
-          rule: some([rows, row], eq(cell, w32(1))),
-        }),
-      );
-
-      // By plain index: an Array needs no tag to be iterated
-      const element = {
-        parent: 0,
-        operator: Operator.Equal,
-        operands: [at(3), lit(w32(1))],
-      };
-      const untagged: Indexed = {
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Array),
-          rawShape(2, Encoding.Word),
-        ],
-        rule: [
-          { parent: 0, operator: Operator.Some, operands: [at(2)] },
-          element,
-        ],
-      };
-      await expectPackOk(untagged);
-
-      // Invalid: its element outside Some/Every
-      await expectRuleError({ ...untagged, rule: [element] });
+        ]);
+      }
     });
 
-    it("forbids re-iterating or slicing an active Array inside its child (but allows siblings)", async () => {
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
+    it("raw Call data accepts only Raw from any source", async () => {
+      for (const data of sources) {
+        const valid: Condition = {
+          shape: opaque,
+          rule: staticcall(to, "0x", staticcall(to, data, leaf)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
 
-      // Re-iterating inside child
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: some(items, some(items, eq(item, w32(1)))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: every(items, and(some(items, eq(item, w32(1))))),
-        }),
-      );
-
-      // Slicing active Array inside child
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: some(items, slice(items, 0, eq(item, w32(1)))),
-        }),
-      );
-
-      // Sibling iterations in And/Or -> ok
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: and(some(items, eq(item, w32(1))), every(items, gt(item, 0n))),
-        }),
-      );
+      for (const data of [uint(1), int(1)]) {
+        const invalid: Condition = {
+          shape: opaque,
+          rule: { operator: Call, operands: [to, data], children: [leaf] },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
     });
 
-    it("restricts a sliced Array capture to Some, Every, and nested Slice (without leaking to siblings)", async () => {
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, word({ as: item }))));
+    it("encoded Call selector requires Raw Calldata or Literal", async () => {
+      for (const rule of [
+        staticcall(to, x, [value], leaf),
+        staticcall(to, selector, [value], leaf),
+      ]) {
+        const valid: Condition = { shape: opaque, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
 
-      // Allowed: nested Slice -> Some
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            2,
-            slice(items, 1, some(items, eq(item, w32(1)))),
+      for (const sel of [
+        raw(len(x)),
+        ret(),
+        from,
+        to,
+        value,
+        uint(x),
+        int(x),
+        uint(selector),
+        int(selector),
+      ]) {
+        const rule = {
+          operator: Call,
+          operands: [to, sel, value],
+          children: [leaf],
+        };
+        const invalid: Condition = {
+          shape: opaque,
+          rule: staticcall(to, "0x", rule),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
           ),
-        }),
-      );
-
-      // Allowed: sibling after Slice reads un-sliced Array as byte operand
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: and(
-            slice(items, 0, 1, every(items, gt(item, 0n))),
-            eq(items, w32(0)),
-          ),
-        }),
-      );
-
-      // Rejected: Equal(Raw), Bitmask, Call callData, Call Raw arg, WithinRatio params, WithinAllowance params
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, eq(items, w32(0))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, bitmask(items, w32(1), w32(1))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            staticcall(ADAPTER, items, eq(ret(0), w32(1))),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            staticcall(ADAPTER, SELECTOR, [items], eq(ret(0), w32(1))),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            withinRatio(100n, 100n, {
-              minBps: 10000,
-              refAdapter: ADAPTER,
-              refParams: items,
-            }),
-          ),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(
-            items,
-            0,
-            1,
-            withinAllowance(KEY, 1n, { adapter: ADAPTER, params: items }),
-          ),
-        }),
-      );
-
-      // Still rejected inside Some over that sliced Array
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: slice(items, 0, 1, some(items, eq(items, w32(0)))),
-        }),
-      );
+        ]);
+      }
     });
-
-    it("enforces ReturnData scoping (only inside Call's child, never leaking to siblings or outer Call operands)", async () => {
-      const noCapturesShape: FlatShapeNode[] = [shapeNode(0, Encoding.Buffer)];
-
-      // ReturnData at root
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))])],
-      });
-
-      // ReturnData in outermost Call's own target or args
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opReturn(0, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            opReturn(0, Interpretation.Uint),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-
-      // ReturnData does not leak to sibling of Call
-      await expectRuleError({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.And),
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-          ruleNode(1, Operator.Equal, [opReturn(0), opLiteral(w32(1))]),
-        ],
-      });
-
-      // Valid: ReturnData inside Call (with no captures in shape), and inside nested Call's operands
-      await expectPackOk({
-        shape: noCapturesShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(ADAPTER, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Call, [
-            opReturn(0, Interpretation.Uint),
-            opLiteral(SELECTOR),
-            opReturn(1, Interpretation.Raw),
-          ]),
-          ruleNode(1, Operator.Equal, [opReturn(255), opLiteral(w32(1))]),
-        ],
-      });
-    });
-
-    it("scopes a Length operand like a Calldata one (shape index, Array elements), but not by Slice", async () => {
-      // Shapes: 0 Buffer, 1 Tuple, 2 Array, 3 Buffer (its element)
-      const reads = (index: number): Indexed => ({
-        shapes: [
-          rawShape(0, Encoding.Buffer, 4),
-          rawShape(0, Encoding.Tuple),
-          rawShape(1, Encoding.Array),
-          rawShape(2, Encoding.Buffer),
-        ],
-        rule: [
-          {
-            parent: 0,
-            operator: Operator.Equal,
-            operands: [
-              { ...at(index, Interpretation.Uint), source: Source.Length },
-              { ...lit(w32(1)), interpretation: Interpretation.Uint },
-            ],
-          },
-        ],
-      });
-
-      // The root and a top-level Array can be read
-      await expectPackOk(reads(0));
-      await expectPackOk(reads(2));
-
-      // An element outside Some/Every, one past the last shape, the highest index
-      await expectRuleError(reads(3));
-      await expectRuleError(reads(4));
-      await expectRuleError(reads(65535));
-
-      const items = capture();
-      const item = capture();
-      const shape = calldata(tuple(array({ as: items }, buffer({ as: item }))));
-
-      // The length of an element, only inside Some/Every over its Array
-      await expectPackOk(
-        flattenCondition({ shape, rule: every(items, eq(len(item), 4n)) }),
-      );
-      await expectRuleError(
-        flattenCondition({
-          shape,
-          rule: and(every(items, eq(item, "0x01")), eq(len(item), 4n)),
+    // Keep every slot except the one under test fixed and well-formed.
+    for (const [name, rule, slots] of [
+      ["Slice", slice(x, 1, 1, leaf), [1, 2]],
+      ["raw Call", staticcall(to, "0x", leaf), [0]],
+      [
+        "encoded Call",
+        staticcall(to, selector, [value, value, value], leaf),
+        [0, 2, 3, 4],
+      ],
+      [
+        "WithinAllowance",
+        withinAllowance(1, 1, {
+          inputDecimals: 1,
+          balanceDecimals: 1,
+          adapter: 1,
         }),
-      );
-
-      // The length of an Array while it is iterated, and while it is sliced
-      await expectPackOk(
-        flattenCondition({ shape, rule: every(items, eq(len(items), 2n)) }),
-      );
-      await expectPackOk(
-        flattenCondition({ shape, rule: slice(items, 1, eq(len(items), 2n)) }),
-      );
-
-      // With Raw too: a byte operand, where the sliced Array itself is not
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(items, 1, eq(raw(len(items)), w32(2))),
+        [0, 1, 2, 3, 4],
+      ],
+      [
+        "WithinRatio",
+        withinRatio(1, 1, {
+          minBps: 1,
+          maxBps: 1,
+          refDecimals: 1,
+          relDecimals: 1,
+          refAdapter: 1,
+          relAdapter: 1,
         }),
-      );
-      await expectPackOk(
-        flattenCondition({
-          shape,
-          rule: slice(items, 1, bitmask(len(items), w32(1), w32(0))),
-        }),
-      );
-      await expectRuleError(
-        flattenCondition({ shape, rule: slice(items, 1, eq(items, w32(2))) }),
-      );
-    });
+        [0, 1, 2, 3, 4, 5, 6, 8],
+      ],
+    ] as const) {
+      for (const index of slots) {
+        it(`${name} slot ${index} admits every source as Raw, Uint or Int`, async () => {
+          for (const source of sources) {
+            for (const op of [source, uint(source), int(source)]) {
+              const operands = rule.operands!.with(index, op);
+              const valid: Condition = {
+                shape: opaque,
+                rule: staticcall(to, "0x", { ...rule, operands }),
+              };
+              checkIntegrity(valid);
+              await integrity.read.enforce([packCondition(valid)]);
+            }
+          }
+          const operands = rule.operands!.with(index, uint("0x"));
+          const invalid: Condition = {
+            shape: opaque,
+            rule: { ...rule, operands },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+    }
+    for (const [name, rule, index] of [
+      ["WithinAllowance params", withinAllowance(1, 1, { adapter: 1 }), 5],
+      [
+        "WithinRatio refParams",
+        withinRatio(1, 1, { maxBps: 1, refAdapter: 1 }),
+        7,
+      ],
+      [
+        "WithinRatio relParams",
+        withinRatio(1, 1, { maxBps: 1, relAdapter: 1 }),
+        9,
+      ],
+    ] as const) {
+      it(`${name} accepts only Raw from any source`, async () => {
+        for (const source of sources) {
+          const operands = rule.operands!.with(index, source);
+          const valid: Condition = {
+            shape: opaque,
+            rule: staticcall(to, "0x", { ...rule, operands }),
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+        for (const op of [uint(1), int(1)]) {
+          const invalid: Condition = {
+            shape: opaque,
+            rule: { ...rule, operands: rule.operands!.with(index, op) },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
   });
 
-  describe("§6. Left to evaluation (accepted by pack)", () => {
-    it("accepts out-of-width literal word operands, mismatched Bitmask literals, and any ReturnData index", async () => {
-      // 0-byte and 33-byte Uint/Int literal in comparisons
-      for (const badLit of ["0x" as Hex, `0x${"11".repeat(33)}` as Hex]) {
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.GreaterThan, [
-              opCapture(1, Interpretation.Uint),
-              opLiteral(badLit, Interpretation.Uint),
-            ]),
-          ],
-        });
-        await expectPackOk({
-          shape: allKindsShape,
-          rule: [
-            ruleNode(0, Operator.LessThan, [
-              opCapture(1, Interpretation.Int),
-              opLiteral(badLit, Interpretation.Int),
-            ]),
-          ],
+  describe("O-05 Literal lengths by interpretation and reader", () => {
+    for (const size of [0, 65]) {
+      const data = bytes(size);
+      it(`bytes readers accept ${size} Raw bytes`, async () => {
+        const shape = opaque;
+        for (const rule of [
+          eq(data, x),
+          neq(data, x),
+          staticcall(to, data, leaf),
+          staticcall(to, selector, [data], leaf),
+          withinAllowance(0, 1, { params: data }),
+          withinRatio(1, 1, { maxBps: 1, refParams: data, relParams: data }),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [eq(int(data), int(1)), eq(uint(data), uint(1))]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    for (const interpret of [uint, int]) {
+      it(`${interpret.name} literals require 1 to 32 bytes`, async () => {
+        for (let n = 1; n <= 32; n++) {
+          const valid: Condition = {
+            shape: buffer(),
+            rule: eq(interpret(bytes(n)), interpret(0)),
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [
+          eq(interpret("0x"), interpret(0)),
+          eq(interpret(bytes(33)), interpret(0)),
+        ]) {
+          const invalid: Condition = { shape: buffer(), rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+
+    for (const [reader, make] of [
+      [
+        "word",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [o, uint(1)],
+        }),
+      ],
+      [
+        "uint amount",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [raw(0), o],
+        }),
+      ],
+      [
+        "uint ratio",
+        (o: Operand) => ({
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), o, uint(1)],
+        }),
+      ],
+      [
+        "uint decimals",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [raw(0), uint(1), o, uint(0)],
+        }),
+      ],
+      [
+        "int bound",
+        (o: Operand) => ({
+          operator: Slice,
+          operands: [raw(x), o],
+          children: [leaf],
+        }),
+      ],
+      [
+        "address target",
+        (o: Operand) => ({
+          operator: Call,
+          operands: [o, raw("0x")],
+          children: [leaf],
+        }),
+      ],
+      [
+        "address adapter",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [raw(0), uint(1), uint(0), uint(0), o, raw("0x")],
+        }),
+      ],
+    ] as const) {
+      for (const length of [0, 1, 20, 31, 33]) {
+        it(`${reader} accepts 32 Raw bytes and rejects ${length}`, async () => {
+          const shape = opaque;
+          const valid: Condition = { shape, rule: make(raw(bytes(32))) };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+
+          const invalid: Condition = { shape, rule: make(raw(bytes(length))) };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
         });
       }
 
-      // Non-32-byte Raw word literal (WithinAllowance allowanceKey)
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.WithinAllowance, [
-            opLiteral("0x1234"),
-            opCapture(1, Interpretation.Uint),
-          ]),
-        ],
-      });
+      for (const interpret of [uint, int]) {
+        for (const length of [0, 33]) {
+          it(`${reader} accepts 1–32 ${interpret.name} bytes and rejects ${length}`, async () => {
+            for (const size of [1, 32]) {
+              const valid: Condition = {
+                shape: opaque,
+                rule: make(interpret(bytes(size))),
+              };
+              checkIntegrity(valid);
+              await integrity.read.enforce([packCondition(valid)]);
+            }
 
-      // 33-byte Uint Call target, and a ReturnData index past any return
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Call, [
-            opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Uint),
-            opLiteral(SELECTOR),
-          ]),
-          ruleNode(0, Operator.Equal, [opReturn(200), opLiteral(w32(1))]),
-        ],
-      });
+            const invalid: Condition = {
+              shape: opaque,
+              rule: make(interpret(bytes(length))),
+            };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          });
+        }
+      }
+    }
+    it("encoded Call selector requires exactly four bytes", async () => {
+      const shape = buffer();
+      const valid: Condition = {
+        shape,
+        rule: staticcall(to, raw(selector), [value], leaf),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
 
-      // Empty or mismatched-length Bitmask literals
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Bitmask, [
-            opLiteral("0x"),
-            opLiteral("0xff"),
-            opLiteral("0x00ff"),
-          ]),
-        ],
-      });
-
-      // Slice with an empty Uint or 33-byte Int literal bound
-      await expectPackOk({
-        shape: allKindsShape,
-        rule: [
-          ruleNode(0, Operator.Slice, [
-            opCapture(2),
-            opLiteral("0x", Interpretation.Uint),
-            opLiteral(`0x${"00".repeat(33)}` as Hex, Interpretation.Int),
-          ]),
-          ruleNode(0, Operator.Equal, [opCapture(2), opLiteral("0x")]),
-        ],
-      });
-
-      // Builders sanity check: lt / int / from / to / value / every compose cleanly
-      const x = capture();
-      const xs = capture();
-      await expectPackOk(
-        flattenCondition({
-          shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
-          rule: every(
-            xs,
-            and(lt(int(x), int(-1n)), eq(from, to), gt(value, 0n)),
+      for (const candidate of [0, 3, 5, 32].map((n) =>
+        staticcall(to, raw(bytes(n)), [value], leaf),
+      )) {
+        const invalid: Condition = { shape, rule: candidate };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
           ),
+        ]);
+      }
+    });
+  });
+
+  describe("O-06 and C-14 Literal conversion and reference amount", () => {
+    for (const [operator, operands, fields] of [
+      [
+        WithinAllowance,
+        [raw(0), uint(1), uint(0), uint(0)],
+        [
+          [2, "inputDecimals"],
+          [3, "balanceDecimals"],
+        ],
+      ],
+      [
+        WithinRatio,
+        [uint(1), uint(1), uint(0), uint(1), uint(0), uint(0)],
+        [
+          [0, "referenceAmount"],
+          [1, "relativeAmount"],
+          [2, "minRatio"],
+          [3, "maxRatio"],
+          [4, "refDecimals"],
+          [5, "relDecimals"],
+        ],
+      ],
+    ] as const) {
+      for (const [index, field] of fields) {
+        it(`${Operator[operator]} rejects a negative Int for ${field}`, async () => {
+          const valid: Condition = {
+            shape: buffer(),
+            rule: { operator, operands: operands.with(index, int(1)) },
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+
+          const invalid: Condition = {
+            shape: buffer(),
+            rule: { operator, operands: operands.with(index, int(-1)) },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+    }
+
+    it("unsigned readers decode big-endian and reject negative Int at the literal width", async () => {
+      const shape = buffer();
+      for (const rule of [
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), uint("0x80")],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), int("0x0080")],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), int("0x7fff")],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), raw(maxUint256)],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), uint(maxUint256)],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), uint(0)],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const candidate of [
+        int("0x80"),
+        int("0x8000"),
+        int("0xff"),
+        int(minInt256),
+      ].map((o) => ({ operator: WithinAllowance, operands: [raw(0), o] }))) {
+        const invalid: Condition = { shape, rule: candidate };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("word readers preserve negative Int and high-bit Raw or Uint values", async () => {
+      const shape = buffer();
+      for (const rule of [
+        {
+          operator: WithinAllowance,
+          operands: [int(-1), uint(1)],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [raw(1n << 255n), uint(1)],
+        },
+        {
+          operator: WithinAllowance,
+          operands: [uint(maxUint256), uint(1)],
+        },
+        gt(int(-1), int(-2)),
+        lt(int(-2), int(-1)),
+        eq(int(-1), int(-1)),
+        neq(uint(maxUint256), uint(0)),
+        staticcall(to, selector, [int(-1), uint(maxUint256)], leaf),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        { operator: WithinAllowance, operands: [raw(0), int(-1)] },
+        { operator: WithinAllowance, operands: [raw("0xff"), uint(0)] },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("int readers accept both signed extremes but reject unsigned values above int256", async () => {
+      const shape = opaque;
+      for (const rule of [
+        {
+          operator: Slice,
+          operands: [raw(x), int(minInt256)],
+          children: [leaf],
+        },
+        {
+          operator: Slice,
+          operands: [raw(x), int(maxInt256)],
+          children: [leaf],
+        },
+        {
+          operator: Slice,
+          operands: [raw(x), uint(maxInt256)],
+          children: [leaf],
+        },
+        {
+          operator: Slice,
+          operands: [raw(x), raw(maxInt256)],
+          children: [leaf],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        {
+          operator: Slice,
+          operands: [raw(x), uint(1n << 255n)],
+          children: [leaf],
+        },
+        {
+          operator: Slice,
+          operands: [raw(x), raw(1n << 255n)],
+          children: [leaf],
+        },
+        {
+          operator: Slice,
+          operands: [raw(x), int(0), uint(maxUint256)],
+          children: [leaf],
+        },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    const addressLimit = 1n << 160n;
+    for (const [name, make] of [
+      [
+        "raw Call target",
+        (o: Operand) => ({
+          operator: Call,
+          operands: [o, raw("0x")],
+          children: [leaf],
         }),
+      ],
+      [
+        "encoded Call target",
+        (o: Operand) => ({
+          operator: Call,
+          operands: [o, raw(selector), value],
+          children: [leaf],
+        }),
+      ],
+      [
+        "allowance adapter",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [raw(0), uint(1), uint(0), uint(0), o, raw("0x")],
+        }),
+      ],
+      [
+        "reference adapter",
+        (o: Operand) => ({
+          operator: WithinRatio,
+          operands: [
+            uint(1),
+            uint(1),
+            uint(0),
+            uint(1),
+            uint(0),
+            uint(0),
+            o,
+            raw("0x"),
+          ],
+        }),
+      ],
+      [
+        "relative adapter",
+        (o: Operand) => ({
+          operator: WithinRatio,
+          operands: [
+            uint(1),
+            uint(1),
+            uint(0),
+            uint(1),
+            uint(0),
+            uint(0),
+            uint(0),
+            raw("0x"),
+            o,
+            raw("0x"),
+          ],
+        }),
+      ],
+    ] as const) {
+      it(`${name} must fit in 160 unsigned bits, including zero`, async () => {
+        const shape = buffer();
+        for (const candidate of [
+          uint(0),
+          raw(addressLimit - 1n),
+          uint(addressLimit - 1n),
+          int(`0x0080${"00".repeat(19)}`),
+        ].map(make)) {
+          const valid: Condition = { shape, rule: candidate };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+        for (const candidate of [
+          int(-1),
+          int(`0x80${"00".repeat(19)}`),
+          uint(addressLimit),
+          raw(addressLimit),
+        ].map(make)) {
+          const invalid: Condition = { shape, rule: candidate };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    const reference = (ref: Operand) => ({
+      operator: WithinRatio,
+      operands: [ref, uint(0), uint(0), uint(1)],
+    });
+
+    it("only literal referenceAmount must be positive, even with zero relativeAmount", async () => {
+      const shape = buffer();
+      for (const candidate of [uint(1), int("0x01"), raw(1), uint(value)].map(
+        reference,
+      )) {
+        const valid: Condition = { shape, rule: candidate };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const candidate of [
+        raw(0),
+        ...Array.from({ length: 32 }, (_, i) => [
+          uint(bytes(i + 1)),
+          int(bytes(i + 1)),
+        ]).flat(),
+      ].map(reference)) {
+        const invalid: Condition = { shape, rule: candidate };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-01 Shape indices", () => {
+    const shape = buffer({ as: x }, tuple(buffer({ as: y })));
+    it("Calldata accepts root and last index but rejects unbound reads and locations", async () => {
+      for (const rule of [eq(x, y), slice(y, 0, leaf)]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [eq(x, z), slice(z, 0, leaf), some(z, leaf)]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("Length accepts root and last index but rejects unbound reads", async () => {
+      const valid: Condition = { shape, rule: eq(len(x), len(y)) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const invalid: Condition = { shape, rule: eq(len(z), 1) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+    for (const [source, operand] of [
+      ["Calldata", raw(y)],
+      ["Length", raw(len(y))],
+    ] as const) {
+      it(`rejects ${source} indices beyond the end of the shape table`, async () => {
+        const flat = packCondition({ shape, rule: eq(operand, to) });
+        await integrity.read.enforce([flat]);
+        flat.rule[0].operands[0].index = 65535;
+        await revertWithCustomError(
+          integrity.read.enforce([flat]),
+          integrity,
+          "IllFormedRule",
+        );
+      });
+    }
+  });
+
+  const scalar = word({ as: x });
+  const structured = tuple({ as: x }, word());
+
+  describe("C-02 Location targets", () => {
+    for (const iterate of [some, every]) {
+      it(`${iterate.name} accepts only Array targets in every position`, async () => {
+        const valid: Condition = { shape: arrays, rule: iterate([y, x], leaf) };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        for (const field of [scalar, opaque, structured]) {
+          const shape = buffer(tuple(field, ys));
+          for (const rule of [iterate([x, y], leaf), iterate([y, x], leaf)]) {
+            const invalid: Condition = { shape, rule };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          }
+        }
+      });
+    }
+    it("Slice targets Word, Buffer and Array but never Tuple", async () => {
+      const rule = slice(x, 0, leaf);
+      for (const shape of [buffer(scalar), opaque, arrays]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      const invalid: Condition = { shape: buffer(structured), rule };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+  });
+  describe("C-03 Shape restrictions by source and reader", () => {
+    for (const wrap of [raw, uint, int]) {
+      it(`${wrap.name} Length requires Buffer or Array`, async () => {
+        const rule = eq(wrap(len(x)), wrap(0));
+        for (const shape of [opaque, arrays]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const shape of [buffer(scalar), buffer(structured)]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+
+    it("Length(Array) is allowed even on slots restricting Calldata to Word or Buffer", async () => {
+      const shape = arrays;
+      for (const rule of [
+        gt(len(x), 0),
+        slice(y, len(x), leaf),
+        {
+          operator: WithinAllowance,
+          operands: [raw(0), raw(len(x))],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        gt(x, 0),
+        slice(y, uint(x), leaf),
+        { operator: WithinAllowance, operands: [raw(0), raw(x)] },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    for (const [name, s] of [
+      ["Tuple", structured],
+      ["Array", xs],
+    ] as const) {
+      it(`${name} is readable as bytes but not as a scalar or selector`, async () => {
+        const shape = buffer(tuple(s, buffer({ as: y })));
+        for (const rule of [
+          eq(x, bytes(32)),
+          staticcall(to, x, leaf),
+          staticcall(to, selector, [x], leaf),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [
+          eq(int(x), int(0)),
+          eq(uint(x), uint(0)),
+          { operator: WithinAllowance, operands: [raw(x), uint(1)] },
+          { operator: WithinAllowance, operands: [raw(0), raw(x)] },
+          { operator: Slice, operands: [raw(y), raw(x)], children: [leaf] },
+          { operator: Call, operands: [raw(x), raw("0x")], children: [leaf] },
+          staticcall(to, raw(x), [value], leaf),
+        ]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+
+    it("numeric Calldata and wordOrBytes reads require Word or Buffer", async () => {
+      const rule = and(eq(uint(x), uint(1)), eq(int(x), int(1)));
+      for (const shape of [buffer(scalar), opaque]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const shape of [buffer(structured), arrays]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("a compatible Buffer or sliced Word can supply a selector", async () => {
+      const rule = staticcall(to, x, [value], leaf);
+      const valid: Condition = { shape: opaque, rule };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      const sliced: Condition = {
+        shape: buffer(scalar),
+        rule: slice(x, 0, 4, rule),
+      };
+      checkIntegrity(sliced);
+      await integrity.read.enforce([packCondition(sliced)]);
+
+      for (const shape of [buffer(structured), arrays]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-10 Comparison interpretations", () => {
+    for (const op of comparisons) {
+      const operands =
+        op === Equal || op === NotEqual
+          ? [raw(1), uint(1), int(1)]
+          : [uint(1), int(1)];
+      it(`${Operator[op]} requires matching interpretations in either order`, async () => {
+        const shape = buffer();
+
+        for (const a of operands) {
+          const valid: Condition = {
+            shape,
+            rule: { operator: op, operands: [a, a] },
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const a of operands) {
+          for (const b of operands) {
+            if (a !== b) {
+              const invalid: Condition = {
+                shape,
+                rule: { operator: op, operands: [a, b] },
+              };
+              await Promise.all([
+                assert.rejects(
+                  async () => checkIntegrity(invalid),
+                  /IllFormedRule/,
+                ),
+                revertWithCustomError(
+                  integrity.read.enforce([packCondition(invalid)]),
+                  integrity,
+                  "IllFormedRule",
+                ),
+              ]);
+            }
+          }
+        }
+      });
+    }
+  });
+
+  describe("C-06 Array element scope", () => {
+    const nested = buffer(
+      tuple(array({ as: x }, array({ as: y }, buffer({ as: z })))),
+    );
+    const read = and(eq(z, bytes(32)), eq(len(z), 1));
+    it("every Array ancestor must be iterated for Calldata and Length", async () => {
+      const shape = nested;
+      for (const rule of [
+        eq(len(x), 1),
+        eq(x, bytes(32)),
+        some(x, eq(len(y), 1)),
+        every(x, some(y, read)),
+        some(x, every(y, read)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        eq(y, bytes(32)),
+        eq(len(y), 1),
+        eq(len(z), 1),
+        eq(z, bytes(32)),
+        some(x, eq(z, bytes(32))),
+        every(x, eq(len(z), 1)),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("location operands require an outer scope, including zipped targets", async () => {
+      const shape = nested;
+      for (const rule of [
+        some(x, slice(y, 0, leaf)),
+        every(x, some(y, leaf)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        slice(y, 0, leaf),
+        some(y, leaf),
+        every(y, leaf),
+        some([x, y], leaf),
+        every([x, y], leaf),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    const items = buffer(
+      tuple(array({ as: x }, buffer({ as: y })), array({ as: z }, word())),
+    );
+    it("iteration reaches descendants through And, Or, Slice and Call but never siblings", async () => {
+      const shape = items;
+      for (const rule of [
+        some(
+          [z, x],
+          and(leaf, or(staticcall(to, "0x", slice(y, 0, eq(len(y), 0))), leaf)),
+        ),
+        every([x, z], eq(y, bytes(32))),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        and(some(x, leaf), eq(y, bytes(32))),
+        or(every(x, leaf), eq(len(y), 0)),
+        slice(x, 0, eq(y, bytes(32))),
+        slice(y, 0, leaf),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    it("covers every field of a Tuple element, before and after a sibling iteration", async () => {
+      const shape = buffer(
+        tuple(array({ as: x }, tuple(word({ as: y }), buffer({ as: z })))),
       );
+      const fields = and(eq(y, from), eq(len(z), 1));
+      for (const rule of [some(x, fields), every(x, fields)]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        eq(y, from),
+        eq(len(z), 1),
+        and(some(x, leaf), eq(y, from)),
+        and(eq(y, from), some(x, leaf)),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    const useElement = eq(element, from);
+    it("the 257th Array has an independent element scope", async () => {
+      const shape = manyArrays;
+      for (const rule of [some(last, useElement), every(last, useElement)]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        useElement,
+        some(first, useElement),
+        every(first, useElement),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-08 Nested iteration", () => {
+    for (const outer of [some, every]) {
+      for (const inner of [some, every]) {
+        it(`${outer.name} then ${inner.name} may share an Array only as siblings`, async () => {
+          const shape = arrays;
+          for (const rule of [
+            outer(x, inner(y, leaf)),
+            and(outer(x, leaf), inner(x, leaf)),
+          ]) {
+            const valid: Condition = { shape, rule };
+            checkIntegrity(valid);
+            await integrity.read.enforce([packCondition(valid)]);
+          }
+
+          for (const rule of [
+            outer(x, inner(x, leaf)),
+            outer(x, and(leaf, inner([y, x], leaf))),
+            outer([x, y], staticcall(to, "0x", inner(y, leaf))),
+          ]) {
+            const invalid: Condition = { shape, rule };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          }
+        });
+      }
+    }
+    it("detects re-iteration of the 257th Array without aliasing the first", async () => {
+      const shape = manyArrays;
+      const valid: Condition = { shape, rule: some(first, every(last, leaf)) };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const rule of [
+        some(last, every(last, leaf)),
+        every(last, some(last, leaf)),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-09 Distinct iteration operands", () => {
+    for (const iterate of [some, every]) {
+      it(`${iterate.name} checks indices even for nonadjacent operands with identical element types`, async () => {
+        const shape = arrays;
+        const valid: Condition = { shape, rule: iterate([x, y], leaf) };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        for (const rule of [iterate([x, x], leaf), iterate([x, y, x], leaf)]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+  });
+
+  describe("C-04 Sliced Array reads", () => {
+    it("allows locations and Length but rejects byte reads anywhere below Slice", async () => {
+      const shape = arrays;
+      for (const rule of [
+        slice(x, 0, some(x, leaf)),
+        slice(x, 0, every(x, leaf)),
+        slice(x, 0, slice(x, 0, leaf)),
+        slice(x, 0, eq(len(x), 1)),
+        slice(x, 0, eq(y, bytes(32))),
+        and(slice(x, 0, leaf), eq(x, bytes(32))),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        slice(x, 0, eq(x, bytes(32))),
+        slice(x, 0, slice(y, 0, staticcall(to, "0x", eq(x, bytes(32))))),
+        slice(x, 0, staticcall(to, x, leaf)),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("only sliced Arrays lose byte access", async () => {
+      const rule = slice(x, 0, eq(x, bytes(32)));
+      for (const shape of [buffer(scalar), opaque]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      const invalid: Condition = { shape: arrays, rule };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("a nested Slice of the same Array ends without ending the outer one", async () => {
+      const shape = arrays;
+      const read = eq(x, bytes(32));
+      const inner = slice(x, 0, leaf);
+      const outer = slice(x, 0, inner);
+      for (const rule of [and(outer, read), and(read, outer)]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        slice(x, 0, and(inner, read)),
+        slice(x, 0, and(read, inner)),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-07 ReturnData scope", () => {
+    const read = eq(ret(65535), value);
+    it("requires a strict Call ancestor in the same subtree", async () => {
+      const shape = buffer();
+      for (const rule of [
+        staticcall(to, "0x", read),
+        staticcall(to, raw(selector), [value], and(leaf, or(leaf, read))),
+        staticcall(to, "0x", staticcall(ret(), ret(1), leaf)),
+        staticcall(to, "0x", staticcall(to, selector, [ret()], leaf)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        read,
+        and(staticcall(to, "0x", leaf), read),
+        staticcall(ret(), "0x", leaf),
+        staticcall(to, ret(), leaf),
+        staticcall(to, selector, [ret()], leaf),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("a nested Call ends without ending the outer one", async () => {
+      const shape = buffer();
+      const inner = staticcall(to, "0x", leaf);
+      const outer = staticcall(to, "0x", inner);
+      for (const rule of [
+        staticcall(to, "0x", and(inner, read)),
+        staticcall(to, "0x", and(read, inner)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [and(outer, read), and(read, outer)]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  const variant = buffer({ as: x }, buffer(), buffer(word()));
+
+  describe("C-05 Calldata length compatibility", () => {
+    for (const interpret of [uint, int]) {
+      for (const [slot, rawRule, numericRule] of [
+        ["Equal left", eq(x, bytes(36)), eq(interpret(x), interpret(1))],
+        ["Equal right", eq(bytes(36), x), eq(interpret(1), interpret(x))],
+        ["NotEqual left", neq(x, bytes(36)), neq(interpret(x), interpret(1))],
+        ["NotEqual right", neq(bytes(36), x), neq(interpret(1), interpret(x))],
+        [
+          "encoded Call first argument",
+          staticcall(to, selector, [x], leaf),
+          staticcall(to, selector, [interpret(x)], leaf),
+        ],
+        [
+          "encoded Call later argument",
+          staticcall(to, selector, [value, x], leaf),
+          staticcall(to, selector, [value, interpret(x)], leaf),
+        ],
+      ] as const) {
+        it(`${slot} accepts a 36-byte Buffer as Raw but rejects it as ${interpret.name}`, async () => {
+          const shape = buffer({ as: x, leadingBytes: 4 }, word());
+          const rawBytes = { shape, rule: rawRule };
+          checkIntegrity(rawBytes);
+          await integrity.read.enforce([packCondition(rawBytes)]);
+
+          const oneWord = {
+            shape: buffer({ as: x }, word()),
+            rule: numericRule,
+          };
+          checkIntegrity(oneWord);
+          await integrity.read.enforce([packCondition(oneWord)]);
+
+          const invalid = { shape, rule: numericRule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+
+      for (const compare of [gt, lt]) {
+        it(`${compare.name} rejects a 36-byte ${interpret.name} operand`, async () => {
+          const rule = compare(interpret(x), interpret(1));
+          const valid = { shape: buffer({ as: x }, word()), rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+
+          const invalid = {
+            shape: buffer({ as: x, leadingBytes: 4 }, word()),
+            rule,
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+    }
+
+    const tooLong = [
+      buffer({ as: x, leadingBytes: 1 }, word()),
+      buffer({ as: x, leadingBytes: 4 }, word()),
+      buffer({ as: x, leadingBytes: 0 }, tuple(word(), word())),
+      buffer({ as: x, leadingBytes: 0 }, tuple(buffer())),
+    ];
+    for (const [reader, make] of [
+      [
+        "word",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [o, uint(1)],
+        }),
+      ],
+      [
+        "uint",
+        (o: Operand) => ({
+          operator: WithinAllowance,
+          operands: [raw(0), o],
+        }),
+      ],
+      [
+        "int",
+        (o: Operand) => ({
+          operator: Slice,
+          operands: [raw(y), o],
+          children: [leaf],
+        }),
+      ],
+      [
+        "address",
+        (o: Operand) => ({
+          operator: Call,
+          operands: [o, raw("0x")],
+          children: [leaf],
+        }),
+      ],
+    ] as const) {
+      for (const wrap of [raw, uint, int]) {
+        it(`${reader} requires ${wrap === raw ? "32" : "1 to 32"} possible bytes for ${wrap.name}`, async () => {
+          const rule = make(wrap(x));
+          for (const field of [
+            scalar,
+            buffer({ as: x }, word()),
+            buffer({ as: x }, tuple(word())),
+            opaque,
+            variant,
+          ]) {
+            const valid: Condition = {
+              shape: buffer(tuple(field, buffer({ as: y }))),
+              rule,
+            };
+            checkIntegrity(valid);
+            await integrity.read.enforce([packCondition(valid)]);
+          }
+          for (const field of tooLong) {
+            const invalid: Condition = {
+              shape: buffer(tuple(field, buffer({ as: y }))),
+              rule,
+            };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          }
+        });
+      }
+    }
+
+    const select = staticcall(to, raw(x), [value], leaf);
+    it("a selector requires four possible bytes even with leadingBytes = 4", async () => {
+      const shape = buffer({ as: x, leadingBytes: 4 }, word());
+      for (const rule of [
+        eq(x, bytes(36)),
+        slice(x, 0, leaf),
+        slice(x, 0, 4, select),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        select,
+        { operator: WithinAllowance, operands: [raw(0), uint(x)] },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    for (const [name, s] of [
+      ["Word", scalar],
+      ["normal Buffer", buffer({ as: x, leadingBytes: 4 }, word())],
+    ] as const) {
+      const narrow = slice(x, 0, 4, leaf);
+      it(`${name} can supply a selector only inside its Slice, never in a sibling branch`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, 0, 4, select),
+          slice(x, 0, 4, {
+            operator: WithinAllowance,
+            operands: [raw(0), uint(x)],
+          }),
+          slice(x, 0, 4, {
+            operator: WithinAllowance,
+            operands: [raw(0), raw(x)],
+          }),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [and(narrow, select), or(narrow, select), select]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    it("Slice reads its own bounds before narrowing a 36-byte Buffer", async () => {
+      const shape = buffer({ as: x, leadingBytes: 4 }, word());
+      for (const rule of [
+        slice(x, 0, 4, slice(x, x, leaf)),
+        slice(x, 0, 4, slice(x, 0, x, leaf)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [slice(x, x, leaf), slice(x, 0, x, leaf)]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("selector length needs only one possible match", async () => {
+      for (const shape of [opaque, variant]) {
+        const valid: Condition = { shape, rule: select };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const shape of tooLong) {
+        const invalid: Condition = { shape, rule: select };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-12 Bitmask lengths and literal consistency", () => {
+    it("all three lengths must agree and be positive", async () => {
+      const shape = buffer();
+      for (const rule of [
+        bitmask("0x01", "0xff", "0x01"),
+        bitmask("0x0000", "0xf00f", "0xf00f"),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        bitmask("0x", "0x", "0x"),
+        bitmask("0x0102", "0xff", "0x01"),
+        bitmask("0x01", "0xffff", "0x01"),
+        bitmask("0x01", "0xff", "0x0001"),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+    for (const [name, source] of [
+      ["Length", len(x)],
+      ["ReturnData", ret()],
+      ["From", from],
+      ["To", to],
+      ["Value", value],
+    ] as const) {
+      const read = (n: number) =>
+        staticcall(to, "0x", bitmask(source, bytes(n), bytes(n)));
+      it(`${name} contributes exactly 32 bytes`, async () => {
+        const shape = opaque;
+        const valid: Condition = { shape, rule: read(32) };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        for (const rule of [read(31), read(33)]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    it("Word has exactly 32 bytes", async () => {
+      const shape = buffer(tuple(scalar));
+      const valid: Condition = {
+        shape,
+        rule: bitmask(x, bytes(32), bytes(32)),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const n of [1, 31, 33]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("sliced Word permits any positive length up to 32", async () => {
+      const shape = buffer(tuple(scalar));
+      for (const n of [1, 31, 32]) {
+        const valid: Condition = {
+          shape,
+          rule: slice(x, 0, bitmask(x, bytes(n), bytes(n))),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [0, 33]) {
+        const invalid: Condition = {
+          shape,
+          rule: slice(x, 0, bitmask(x, bytes(n), bytes(n))),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("static Tuple counts nested inline words", async () => {
+      const shape = buffer(
+        tuple(tuple({ as: x }, word(), tuple(word(), word()))),
+      );
+      const valid: Condition = {
+        shape,
+        rule: bitmask(x, bytes(96), bytes(96)),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const n of [64, 95, 97]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("Array permits only positive multiples of 32", async () => {
+      const shape = buffer(tuple(xs));
+      for (const n of [32, 64, 96]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [0, 31, 33, 63]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("dynamic Tuple needs a tail word beyond its head", async () => {
+      const shape = buffer(tuple(tuple({ as: x }, word(), buffer())));
+      for (const n of [96, 128]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [64, 95, 97]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("nested dynamic Tuple contributes only one head word", async () => {
+      const shape = buffer(
+        tuple(tuple({ as: x }, tuple(word(), word(), buffer()))),
+      );
+      for (const n of [64, 96]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [32, 65]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("a Buffer field makes its Tuple dynamic even when its own length is fixed", async () => {
+      const shape = buffer(tuple(tuple({ as: x }, buffer(word()))));
+      for (const n of [96, 128]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [32, 97]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("normal Buffer adds leading bytes to a static payload", async () => {
+      const shape = buffer(
+        tuple(buffer({ as: x, leadingBytes: 4 }, tuple(word(), word()))),
+      );
+      const valid: Condition = {
+        shape,
+        rule: bitmask(x, bytes(68), bytes(68)),
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const n of [64, 67, 69, 100]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("dynamic normal Buffer adds leading bytes to the minimum and each word increment", async () => {
+      const shape = buffer(
+        tuple(buffer({ as: x, leadingBytes: 4 }, tuple(buffer()))),
+      );
+      for (const n of [68, 100, 132]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      for (const n of [36, 64, 69]) {
+        const invalid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("opaque Buffer permits any positive length", async () => {
+      const shape = buffer(tuple(opaque));
+      for (const n of [1, 31, 33, 100]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      const invalid: Condition = {
+        shape,
+        rule: bitmask(x, bytes(0), bytes(0)),
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("variant Buffer permits any positive length", async () => {
+      const shape = buffer(tuple(variant));
+      for (const n of [1, 31, 33, 100]) {
+        const valid: Condition = {
+          shape,
+          rule: bitmask(x, bytes(n), bytes(n)),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      const invalid: Condition = {
+        shape,
+        rule: bitmask(x, bytes(0), bytes(0)),
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("sliced Buffer permits arbitrary positive lengths", async () => {
+      const shape = buffer(tuple(buffer({ as: x, leadingBytes: 4 }, word())));
+      for (const n of [1, 31, 33, 100]) {
+        const valid: Condition = {
+          shape,
+          rule: slice(x, 0, bitmask(x, bytes(n), bytes(n))),
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+      const invalid: Condition = {
+        shape,
+        rule: slice(x, 0, bitmask(x, bytes(0), bytes(0))),
+      };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("dynamic Buffers with 4 and 36 leading bytes share lengths 100, 132 and beyond", async () => {
+      const shape = buffer(
+        tuple(
+          buffer({ as: x, leadingBytes: 4 }, tuple(buffer())),
+          buffer({ as: y, leadingBytes: 36 }, tuple(buffer())),
+          buffer({ as: z }),
+        ),
+      );
+      for (const rule of [
+        bitmask(x, y, z),
+        bitmask(x, y, bytes(100)),
+        bitmask(x, y, bytes(132)),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      const invalid: Condition = { shape, rule: bitmask(x, y, bytes(68)) };
+      await Promise.all([
+        assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+        revertWithCustomError(
+          integrity.read.enforce([packCondition(invalid)]),
+          integrity,
+          "IllFormedRule",
+        ),
+      ]);
+    });
+
+    it("incompatible lengths modulo 32 fail even when the third operand allows any length", async () => {
+      const payload = buffer({ as: x, leadingBytes: 4 }, tuple(buffer()));
+      const anyLength = buffer({ as: z });
+      const rule = bitmask(x, y, z);
+      const valid: Condition = {
+        shape: buffer(tuple(payload, buffer({ as: y }), anyLength)),
+        rule,
+      };
+      checkIntegrity(valid);
+      await integrity.read.enforce([packCondition(valid)]);
+
+      for (const other of [
+        ys,
+        tuple({ as: y }, buffer()),
+        buffer({ as: y, leadingBytes: 8 }, tuple(buffer())),
+      ]) {
+        const invalid: Condition = {
+          shape: buffer(tuple(payload, other, anyLength)),
+          rule,
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("literal expected bits must be a subset of the mask in every byte", async () => {
+      const shape = opaque;
+      for (const rule of [
+        bitmask(x, "0xf00f", "0x8001"),
+        bitmask(x, "0xf00f", "0xf00f"),
+        bitmask("0x0000", x, "0xffff"),
+        bitmask("0x0000", "0x0000", x),
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        bitmask(x, "0xf00f", "0x0100"),
+        bitmask(x, "0xf00f", "0x8010"),
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-13 Slice bounds", () => {
+    // The slice builder converts Raw bounds to Int. Keep the literal
+    // interpretation explicit when checking the same limits across widths.
+    for (const [name, limit, outside] of [
+      ["Raw", raw(32), raw(33)],
+      ["Uint", uint(32), uint(33)],
+      ["one-byte Int", int("0xe0"), int("0xdf")], // -32 and -33
+    ] as const) {
+      for (const position of ["start", "end"]) {
+        it(`checks the ${name} ${position} against a Word's 32-byte length`, async () => {
+          const shape = buffer(scalar);
+          const valid: Condition = {
+            shape,
+            rule: {
+              operator: Slice,
+              operands:
+                position === "start"
+                  ? [raw(x), limit]
+                  : [raw(x), int(0), limit],
+              children: [leaf],
+            },
+          };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+
+          const invalid: Condition = {
+            shape,
+            rule: {
+              operator: Slice,
+              operands:
+                position === "start"
+                  ? [raw(x), outside]
+                  : [raw(x), int(0), outside],
+              children: [leaf],
+            },
+          };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+    }
+
+    for (const [name, lower, upper] of [
+      ["Raw", raw(1), raw(2)],
+      ["Uint", uint(1), uint(2)],
+      ["one-byte Int", int("0xfe"), int("0xff")],
+    ] as const) {
+      it(`rejects reversed ${name} bounds even on a variable-length Buffer`, async () => {
+        const valid: Condition = {
+          shape: opaque,
+          rule: {
+            operator: Slice,
+            operands: [raw(x), lower, upper],
+            children: [leaf],
+          },
+        };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+
+        const invalid: Condition = {
+          shape: opaque,
+          rule: {
+            operator: Slice,
+            operands: [raw(x), upper, lower],
+            children: [leaf],
+          },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      });
+    }
+
+    for (const [name, s] of [
+      ["opaque Buffer", opaque],
+      ["variant Buffer", variant],
+      ["Array", xs],
+      [
+        "dynamic normal Buffer",
+        buffer({ as: x, leadingBytes: 4 }, tuple(buffer())),
+      ],
+    ] as const) {
+      it(`${name} orders same-sign bounds but defers mixed signs and magnitude`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, 0, 0, leaf),
+          slice(x, 0, 1, leaf),
+          slice(x, -2, -2, leaf),
+          slice(x, -2, -1, leaf),
+          slice(x, 100000, -1, leaf),
+          slice(x, -1, 0, leaf),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [slice(x, 1, 0, leaf), slice(x, -1, -2, leaf)]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+    for (const [name, s, L] of [
+      ["Word", scalar, 32],
+      ["normal Buffer", buffer({ as: x, leadingBytes: 4 }, word()), 36],
+      [
+        "multi-word Buffer beyond uint16",
+        buffer({ as: x, leadingBytes: 65535 }, tuple(word(), word())),
+        65599,
+      ],
+    ] as const) {
+      it(`${name} checks literal starts within [-${L}, ${L}] with optional or dynamic end`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, -L, leaf),
+          slice(x, L, leaf),
+          slice(x, -L, value, leaf),
+          slice(x, L, L, leaf),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [
+          slice(x, -L - 1, leaf),
+          slice(x, L + 1, leaf),
+          slice(x, -L - 1, value, leaf),
+          slice(x, L + 1, value, leaf),
+        ]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+
+      it(`${name} checks literal ends independently of the start`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, value, -L, leaf),
+          slice(x, value, L, leaf),
+          slice(x, -L, -L, leaf),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [
+          slice(x, value, -L - 1, leaf),
+          slice(x, value, L + 1, leaf),
+          slice(x, 0, L + 1, leaf),
+        ]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+
+      it(`${name} normalizes negative offsets before comparing mixed signs`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, 0, -L, leaf),
+          slice(x, -L, 0, leaf),
+          slice(x, -2, L - 1, leaf),
+          slice(x, L - 1, -1, leaf),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [
+          slice(x, -1, 0, leaf),
+          slice(x, 1, -L, leaf),
+          slice(x, L, -1, leaf),
+        ]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+      const outer = slice(x, 0, 4, leaf);
+      const inner = slice(x, L + 1, leaf);
+      it(`${name} loses its fixed length inside a Slice but retains it in siblings`, async () => {
+        const shape = buffer(tuple(s));
+        for (const rule of [
+          slice(x, 0, 4, inner),
+          slice(x, 0, 4, slice(x, -1, 0, leaf)),
+        ]) {
+          const valid: Condition = { shape, rule };
+          checkIntegrity(valid);
+          await integrity.read.enforce([packCondition(valid)]);
+        }
+
+        for (const rule of [and(outer, inner), or(outer, inner)]) {
+          const invalid: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(invalid),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(invalid)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        }
+      });
+    }
+  });
+
+  describe("C-14 WithinRatio bounds", () => {
+    it("orders positive literals by decoded value across interpretations", async () => {
+      const shape = buffer();
+      for (const rule of [
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(1), uint(1)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), int("0x7f"), raw(128)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(1), int(2)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), raw(1), uint(maxUint256)],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(2), uint(1)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), raw(128), int("0x7f")],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), int(2), uint(1)],
+        },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("compares high-bit bounds as unsigned", async () => {
+      const shape = buffer();
+      for (const rule of [
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(1), uint(1n << 255n)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), raw(maxUint256), uint(maxUint256)],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const rule of [
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(1n << 255n), uint(1)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), raw(maxUint256), uint(1)],
+        },
+      ]) {
+        const invalid: Condition = { shape, rule };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+
+    it("zero disables either side but not both, and non-literal bounds are not checked", async () => {
+      const shape = buffer();
+      for (const rule of [
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(1), uint(0)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(0), uint(1)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), value, uint(1)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(2), uint(value)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), uint(0), uint(value)],
+        },
+        {
+          operator: WithinRatio,
+          operands: [uint(1), uint(1), value, uint(0)],
+        },
+      ]) {
+        const valid: Condition = { shape, rule };
+        checkIntegrity(valid);
+        await integrity.read.enforce([packCondition(valid)]);
+      }
+
+      for (const operands of [
+        [uint(1), uint(1), uint(0), uint(0)],
+        [uint(1), uint(1), raw(0), int("0x00")],
+        [uint(1), uint(1), uint(2), uint(1)],
+      ]) {
+        const invalid: Condition = {
+          shape,
+          rule: { operator: WithinRatio, operands },
+        };
+        await Promise.all([
+          assert.rejects(async () => checkIntegrity(invalid), /IllFormedRule/),
+          revertWithCustomError(
+            integrity.read.enforce([packCondition(invalid)]),
+            integrity,
+            "IllFormedRule",
+          ),
+        ]);
+      }
+    });
+  });
+
+  describe("C-15 Units decimal difference", () => {
+    for (const [op, counts, base] of [
+      [WithinAllowance, [4, 6], [raw(1), uint(1)]],
+      [WithinRatio, [6, 8, 10], [uint(1), uint(1), uint(1), uint(1)]],
+    ] as const) {
+      for (const count of counts) {
+        const decimals = (a: Operand, b: Operand) => {
+          const operands = [...base, a, b];
+          while (operands.length < count) operands.push(uint(0), raw("0x"));
+          return { operator: op, operands };
+        };
+        it(`${Operator[op]} with ${count} operands bounds the absolute decimal difference at 77 without wrapping`, async () => {
+          const shape = buffer();
+          for (const rule of [
+            { operator: op, operands: [...base] },
+            decimals(uint(0), uint(77)),
+            decimals(raw(77), int(0)),
+            decimals(uint(maxUint256), uint(maxUint256 - 77n)),
+            decimals(uint(0), uint(0)),
+            decimals(value, uint(100)),
+            decimals(uint(100), value),
+          ]) {
+            const valid: Condition = { shape, rule };
+            checkIntegrity(valid);
+            await integrity.read.enforce([packCondition(valid)]);
+          }
+
+          for (const rule of [
+            decimals(uint(78), uint(0)),
+            decimals(int(0), raw(78)),
+            decimals(uint(maxUint256), uint(0)),
+            decimals(uint(0), uint(maxUint256)),
+          ]) {
+            const invalid: Condition = { shape, rule };
+            await Promise.all([
+              assert.rejects(
+                async () => checkIntegrity(invalid),
+                /IllFormedRule/,
+              ),
+              revertWithCustomError(
+                integrity.read.enforce([packCondition(invalid)]),
+                integrity,
+                "IllFormedRule",
+              ),
+            ]);
+          }
+        });
+      }
+    }
+  });
+
+  describe("C-11 Raw equality lengths", () => {
+    const literal = (length: number) => raw(bytes(length));
+    const pair = (first: Shape, ...rest: Shape[]) =>
+      buffer(tuple(first, ...rest));
+    const wordX = pair(word({ as: x }));
+    const bufferX = pair(buffer({ as: x }));
+    const arrayX = pair(array({ as: x }, word()));
+    // 4 + 32 bytes, and 4 + 64 + 32 * n bytes
+    const fixedX = pair(buffer({ as: x, leadingBytes: 4 }, word()));
+    const dynamicX = pair(
+      buffer({ as: x, leadingBytes: 4 }, tuple(array(word()))),
+    );
+
+    for (const [name, make] of [
+      ["Equal", eq],
+      ["NotEqual", neq],
+    ] as const) {
+      const valid: [string, Shape, Rule][] = [
+        ["equal literal lengths", buffer(), make(literal(20), literal(20))],
+        ["two empty literals", buffer(), make(literal(0), literal(0))],
+        ["a Word and 32 bytes", wordX, make(raw(x), literal(32))],
+        ["a Word and From", wordX, make(raw(x), from)],
+        ["an opaque Buffer and no bytes", bufferX, make(raw(x), literal(0))],
+        ["an opaque Buffer and 20 bytes", bufferX, make(raw(x), literal(20))],
+        ["a fixed Buffer and its length", fixedX, make(raw(x), literal(36))],
+        ["a dynamic Buffer's minimum", dynamicX, make(raw(x), literal(68))],
+        [
+          "a dynamic Buffer's next length",
+          dynamicX,
+          make(raw(x), literal(100)),
+        ],
+        ["an Array and whole words", arrayX, make(raw(x), literal(96))],
+        [
+          "a sliced Word and 20 bytes",
+          wordX,
+          slice(x, 12, make(raw(x), literal(20))),
+        ],
+        ["Uint literals of any width", buffer(), make(uint("0x01"), uint(1))],
+        ["a Uint Word and 20 bytes", wordX, make(uint(x), uint(bytes(20)))],
+        ["an Int Word and one byte", wordX, make(int(x), int("0x01"))],
+      ];
+      for (const [what, shape, rule] of valid) {
+        it(`${name} accepts ${what}`, async () => {
+          const condition: Condition = { shape, rule };
+          checkIntegrity(condition);
+          await integrity.read.enforce([packCondition(condition)]);
+        });
+      }
+
+      const invalid: [string, Shape, Rule][] = [
+        [
+          "literals of 20 and 32 bytes",
+          buffer(),
+          make(literal(20), literal(32)),
+        ],
+        [
+          "an empty and a 1-byte literal",
+          buffer(),
+          make(literal(0), literal(1)),
+        ],
+        ["a Word and a 20-byte address", wordX, make(raw(x), literal(20))],
+        ["a 20-byte address and a Word", wordX, make(literal(20), raw(x))],
+        ["To and a 20-byte address", buffer(), make(to, literal(20))],
+        [
+          "a fixed Buffer and another length",
+          fixedX,
+          make(raw(x), literal(32)),
+        ],
+        [
+          "a dynamic Buffer below its minimum",
+          dynamicX,
+          make(raw(x), literal(36)),
+        ],
+        ["a dynamic Buffer between words", dynamicX, make(raw(x), literal(96))],
+        ["an Array and a partial word", arrayX, make(raw(x), literal(33))],
+        [
+          "a sliced Word and 33 bytes",
+          wordX,
+          slice(x, 0, make(raw(x), literal(33))),
+        ],
+        [
+          "an Array and a dynamic Buffer offset by 4",
+          pair(
+            array({ as: x }, word()),
+            buffer({ as: y, leadingBytes: 4 }, tuple(array(word()))),
+          ),
+          make(raw(x), raw(y)),
+        ],
+      ];
+      for (const [what, shape, rule] of invalid) {
+        it(`${name} rejects ${what}`, async () => {
+          const condition: Condition = { shape, rule };
+          await Promise.all([
+            assert.rejects(
+              async () => checkIntegrity(condition),
+              /IllFormedRule/,
+            ),
+            revertWithCustomError(
+              integrity.read.enforce([packCondition(condition)]),
+              integrity,
+              "IllFormedRule",
+            ),
+          ]);
+        });
+      }
+    }
+  });
+
+  // Only the nested input can express these: the ABI encoder rejects the values
+  // that do not fit the external struct, and captures become indices.
+  describe("Nested TypeScript input", () => {
+    const shape = opaque;
+
+    it("a capture is bound to a single shape", () => {
+      checkIntegrity({ shape: arrays, rule: leaf });
+      for (const shape of [
+        buffer(tuple(word({ as: x }), word({ as: x }))),
+        buffer({ as: x }, word({ as: x })),
+      ]) {
+        assert.throws(
+          () => checkIntegrity({ shape, rule: leaf }),
+          /IllFormedShape/,
+        );
+      }
+    });
+
+    it("leadingBytes is a uint16", () => {
+      for (const leadingBytes of [0, 65535]) {
+        checkIntegrity({ shape: buffer({ leadingBytes }, word()), rule: leaf });
+      }
+      for (const leadingBytes of [-1, 0.5, 65536, NaN]) {
+        assert.throws(
+          () =>
+            checkIntegrity({
+              shape: buffer({ leadingBytes }, word()),
+              rule: leaf,
+            }),
+          /IllFormedShape/,
+        );
+      }
+    });
+
+    it("a ReturnData index is a uint16", () => {
+      const read = (index: number) => ({
+        shape,
+        rule: staticcall(to, "0x", eq(ret(index), value)),
+      });
+      for (const index of [0, 65535]) checkIntegrity(read(index));
+      for (const index of [-1, 0.5, 65536, NaN]) {
+        assert.throws(() => checkIntegrity(read(index)), /IllFormedRule/);
+      }
+    });
+
+    it("a literal is whole bytes of hex", () => {
+      for (const literal of ["0x", "0xaB01"] as const) {
+        checkIntegrity({ shape, rule: eq(x, literal) });
+      }
+      for (const literal of ["", "ab", "0x1", "0xzz", "0x01 "] as Hex[]) {
+        assert.throws(
+          () => checkIntegrity({ shape, rule: eq(x, literal) }),
+          /IllFormedRule/,
+        );
+      }
+    });
+
+    it("unused fields may be present only when empty", () => {
+      const extended = (fields: object, operand: Operand = from) => ({
+        shape,
+        rule: eq({ ...operand, ...fields } as Operand, to),
+      });
+      checkIntegrity(extended({ index: 0, literal: "0x" }));
+      for (const condition of [
+        extended({ index: 1 }),
+        extended({ index: 1 }, raw(1)),
+        extended({ literal: "0x01" }),
+        extended({ literal: "0x01" }, raw(len(x))),
+      ]) {
+        assert.throws(() => checkIntegrity(condition), /IllFormedRule/);
+      }
+    });
+
+    it("rejects unknown enum values", () => {
+      const unknown = [-1, 0.5, 99];
+      for (const encoding of unknown) {
+        assert.throws(
+          () =>
+            checkIntegrity({
+              shape: buffer(tuple({ encoding } as Shape)),
+              rule: leaf,
+            }),
+          /IllFormedShape/,
+        );
+      }
+      for (const n of unknown) {
+        const source = { source: n, interpretation: 0 } as unknown as Operand;
+        const interpretation = { ...from, interpretation: n } as Operand;
+        for (const rule of [
+          { operator: n as Operator, operands: [from, to] },
+          { operator: Equal, operands: [source, to] },
+          { operator: Equal, operands: [interpretation, interpretation] },
+        ]) {
+          assert.throws(() => checkIntegrity({ shape, rule }), /IllFormedRule/);
+        }
+      }
     });
   });
 });

@@ -13,7 +13,7 @@ import {
   capture,
   tuple,
   word,
-  type AbiShape,
+  type Shape,
   type Capture,
 } from "../shape.ts";
 
@@ -21,12 +21,12 @@ const connection = await network.create();
 const { storeCondition, evaluate, evaluateResult } = await setup(connection);
 
 /**
- * Whether `data` fits `shape`: its root is made to capture the whole calldata,
- * which always matches once the scan succeeds.
+ * Whether `data` fits `shape`: its root captures the whole calldata, which
+ * always equals itself once the scan succeeds.
  */
-const scan = async (shape: AbiShape, data: Hex) => {
+const scan = async (shape: Shape, data: Hex) => {
   const root = capture();
-  const rule = eq(root, data);
+  const rule = eq(root, root);
   const permission = await storeCondition({
     shape: { ...shape, as: root },
     rule,
@@ -845,7 +845,7 @@ describe("AbiScanner - malformed calldata", () => {
   describe("Inside a variant", () => {
     const other = capture();
     /** `fn(bytes)` read as `branch`, or as raw bytes. */
-    const variant = (branch: AbiShape) =>
+    const variant = (branch: Shape) =>
       calldata(tuple(buffer(branch, buffer({ as: other }))));
 
     /**
@@ -853,7 +853,7 @@ describe("AbiScanner - malformed calldata", () => {
      * `And` with the surviving branch (Malformed), and falls through an `Or`
      * to the surviving branch (Ok).
      */
-    async function expectZeroed(branch: AbiShape, payload: Hex, dead: Rule[]) {
+    async function expectZeroed(branch: Shape, payload: Hex, dead: Rule[]) {
       const data = call("function fn(bytes)", [payload]);
       const variantShape = variant(branch);
       const live = eq(other, payload);
@@ -1016,7 +1016,10 @@ describe("AbiScanner - malformed calldata", () => {
         { as: raw, leadingBytes: 0 },
         tuple(word({ as: a }), word()),
       );
-      await expectZeroed(branch, w32(7), [eq(a, w32(7)), eq(raw, w32(7))]);
+      await expectZeroed(branch, w32(7), [
+        eq(a, w32(7)),
+        eq(raw, concat([w32(7), w32(0)])),
+      ]);
     });
 
     it("a non-canonical captured tuple zeroes only its branch", async () => {

@@ -3,7 +3,7 @@ import { after, describe, it } from "node:test";
 import type { Hex } from "viem";
 
 import { network } from "../../network.ts";
-import { Status, call, encode, setup } from "../helpers.ts";
+import { Status, call, encode, setup, w32 } from "../helpers.ts";
 import { int, neq, uint, type Rule } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
@@ -111,8 +111,8 @@ describe("Operator - NotEqual", () => {
         buffer({ leadingBytes: 4 }, tuple(word(), word({ as: x }))),
       );
       const rules = [
-        neq(x, "0xff"),
-        neq("0xff", x),
+        neq(x, w32(0xff)),
+        neq(w32(0xff), x),
         neq(uint(x), 1n),
         neq(-1n, int(x)),
       ];

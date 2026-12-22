@@ -37,8 +37,14 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { evaluator, core, storeCondition, evaluate, evaluateResult } =
-  await setup(connection);
+const {
+  evaluator,
+  core,
+  storeCondition,
+  storeRejectedRule,
+  evaluate,
+  evaluateResult,
+} = await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
 const target2 = await viem.deployContract("MockCallTarget");
@@ -571,7 +577,7 @@ describe("Operator - Call", () => {
         concat([SEL_ECHO_UINT, "0x00"]),
       ];
       for (const selector of selectors) {
-        const permission = await storeCondition({
+        const permission = await storeRejectedRule({
           shape: buffer(),
           rule: staticcall(
             target.address,
@@ -612,7 +618,7 @@ describe("Operator - Call", () => {
     });
 
     it("Malformed when the selector is a 32-byte word (To)", async () => {
-      const permission = await storeCondition({
+      const permission = await storeRejectedRule({
         shape: buffer(),
         rule: staticcall(
           target.address,
@@ -716,19 +722,21 @@ describe("Operator - Call", () => {
     });
 
     it("a Uint target is 1..32 bytes, else Malformed", async () => {
-      const targets: [Hex, Status][] = [
-        // The address, zero-extended to a full word
-        [pad(target.address, { size: 32 }), Status.Ok],
-        // 33 bytes, and no bytes at all
-        [concat(["0x00", pad(target.address, { size: 32 })]), Status.Malformed],
-        ["0x", Status.Malformed],
-      ];
-      for (const [literal, expected] of targets) {
-        const permission = await storeCondition({
-          shape: buffer(),
-          rule: staticcall(uint(literal), SEL_CONSTANT, eq(uint(ret(0)), 42n)),
-        });
-        assert.equal(await evaluate(permission, "0x"), expected);
+      const withTarget = (literal: Hex) => ({
+        shape: buffer(),
+        rule: staticcall(uint(literal), SEL_CONSTANT, eq(uint(ret(0)), 42n)),
+      });
+
+      // The address, zero-extended to a full word
+      const padded = pad(target.address, { size: 32 });
+      const fullWord = await storeCondition(withTarget(padded));
+      assert.equal(await evaluate(fullWord, "0x"), Status.Ok);
+
+      // 33 bytes, and no bytes at all
+      const invalid: Hex[] = [concat(["0x00", padded]), "0x"];
+      for (const literal of invalid) {
+        const permission = await storeRejectedRule(withTarget(literal));
+        assert.equal(await evaluate(permission, "0x"), Status.Malformed);
       }
     });
 

@@ -8,23 +8,26 @@
     "type": "git",
     "url": "https://github.com/zodiaceco/zodiac-modifier-roles.git"
   },
-  "types": "./build/abis.d.ts",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./build/abis.d.ts",
-      "import": "./build/abis.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
-    "./contracts/*": "./contracts/*"
+    "./contracts/*": "./contracts/*",
+    "./package.json": "./package.json"
   },
   "files": [
-    "build/abis.js",
-    "build/abis.d.ts",
+    "dist",
     "contracts",
     "!contracts/__test__"
   ],
   "scripts": {
-    "build": "bun scripts/compile.ts",
-    "clean": "rm -rf build",
+    "clean": "rm -rf dist artifacts",
+    "compile": "bun scripts/compile.ts",
+    "build": "bun run compile && rm -rf dist && tsc -p tsconfig.build.json && cp artifacts/abis.js artifacts/abis.d.ts dist/",
     "test": "bun run build && bun test --parallel",
     "check:types": "bun run build && bun check",
     "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
@@ -34,15 +37,15 @@
     "fmt:check": "bun fmt --no-script --check"
   },
   "dependencies": {
-    "@zodiaceco/core-contracts": "file:../core-contracts"
+    "@zodiaceco/core-contracts": "file:../core-contracts",
+    "viem": "^2.58.14"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "prettier": "3.10.3",
     "prettier-plugin-solidity": "2.5.0",
     "solc": "0.8.39",
-    "typescript": "7.1.2",
-    "viem": "^2.58.14"
+    "typescript": "7.1.2"
   },
   "packageManager": "bun@1.5.0"
 }

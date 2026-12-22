@@ -22,7 +22,8 @@ import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { core, storeCondition, evaluate } = await setup(connection);
+const { core, storeCondition, storeRejectedRule, evaluate } =
+  await setup(connection);
 
 describe("Operator - Bitmask", () => {
   after(async () => {
@@ -87,7 +88,7 @@ describe("Operator - Bitmask", () => {
 
     it("fails when expected has bits set outside mask", async () => {
       const buf = capture();
-      const permission = await storeCondition({
+      const permission = await storeRejectedRule({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0xf0", "0xaf"),
       });
@@ -114,7 +115,7 @@ describe("Operator - Bitmask", () => {
       assert.equal(await evaluate(zeroExp, call(fn, ["0xffff"])), Status.Ok);
       assert.equal(await evaluate(zeroExp, call(fn, ["0x1234"])), Status.Ok);
 
-      const nonZeroExp = await storeCondition({
+      const nonZeroExp = await storeRejectedRule({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: bitmask(buf, "0x0000", "0x0001"),
       });
@@ -462,7 +463,7 @@ describe("Operator - Bitmask", () => {
       const fn = "function fn(bytes)";
 
       // Slice(2, 2) succeeds on a 4-byte buffer, leaving Bitmask's empty check to reject
-      const emptyLiterals = await storeCondition({
+      const emptyLiterals = await storeRejectedRule({
         shape: calldata(tuple(buffer({ as: buf }))),
         rule: slice(buf, 2, 2, bitmask(buf, "0x", "0x")),
       });
