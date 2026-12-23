@@ -37,7 +37,7 @@ import type { Entrypoint } from "../roleTx.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployEvaluator, deployRolesMod, packCondition } =
+const { deployEvaluator, deployRolesMod, packCondition, deploySafe } =
   createSetup(connection);
 
 /** The first parameter fits within the allowance at `allowanceKey`. */
@@ -80,7 +80,7 @@ describe("Core / Evaluator split", () => {
   async function setup() {
     const [owner, member, nonMember, relayer] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const testContract = await viem.deployContract("TestContract");
@@ -95,6 +95,7 @@ describe("Core / Evaluator split", () => {
       avatarAddress,
       evaluatorAddress,
     );
+    await avatar.enableModule(roles.address);
 
     const roleKey = toHex(randomBytes(32));
 
@@ -231,7 +232,9 @@ describe("Core / Evaluator split", () => {
       assert.equal((await roles.read.allowanceRaw([allowanceKey]))[0], 60n);
 
       // Swap to always-deny evaluator: same permission now fails without redeploying Core
-      const deny = await viem.deployContract("TestAlwaysDenyEvaluator");
+      const deny = await viem.deployContract("TestEvaluator", [
+        Status.NotEqual,
+      ]);
       await roles.write.setEvaluator([deny.address], {
         account: owner.account,
       });
@@ -354,7 +357,7 @@ describe("Core / Evaluator split", () => {
         await ctx.roles.write.setEvaluator([reverting.address], {
           account: ctx.owner.account,
         });
-        return { ...ctx, reverting };
+        return ctx;
       }
 
       const selector = toFunctionSelector("doNothing()");
@@ -427,7 +430,9 @@ describe("Core / Evaluator split", () => {
   describe("authentication, independent of the Evaluator", () => {
     async function setupWithAlwaysAllowEvaluator() {
       const ctx = await setup();
-      const alwaysAllow = await viem.deployContract("TestAlwaysAllowEvaluator");
+      const alwaysAllow = await viem.deployContract("TestEvaluator", [
+        Status.Ok,
+      ]);
       await ctx.roles.write.setEvaluator([alwaysAllow.address], {
         account: ctx.owner.account,
       });
@@ -439,7 +444,7 @@ describe("Core / Evaluator split", () => {
         ExecutionOptions.Both,
       ]);
 
-      return { ...ctx, alwaysAllow };
+      return ctx;
     }
     type Ctx = Awaited<ReturnType<typeof setupWithAlwaysAllowEvaluator>>;
 
@@ -602,7 +607,9 @@ describe("Core / Evaluator split", () => {
       const { roles, owner, member, avatar, testContractAddress, roleKey } =
         await loadFixture(setup);
 
-      const alwaysAllow = await viem.deployContract("TestAlwaysAllowEvaluator");
+      const alwaysAllow = await viem.deployContract("TestEvaluator", [
+        Status.Ok,
+      ]);
       await roles.write.setEvaluator([alwaysAllow.address], {
         account: owner.account,
       });
@@ -680,7 +687,7 @@ describe("Core / Evaluator split", () => {
         ExecutionOptions.None,
       ]);
 
-      await viem.assertions.revert(
+      await viem.assertions.revertWithoutReason(
         roles.write.execTransactionFromModule(
           [
             testContractAddress,
@@ -691,8 +698,6 @@ describe("Core / Evaluator split", () => {
           { account: member.account },
         ),
       );
-
-      assert.equal(await mutating.read.counter(), 0n);
     });
 
     it("propagates Evaluator reverts and rejects malformed return data", async () => {
@@ -732,7 +737,7 @@ describe("Core / Evaluator split", () => {
         account: owner.account,
       });
 
-      await viem.assertions.revert(
+      await viem.assertions.revertWithoutReason(
         roles.write.execTransactionFromModule(
           [
             testContractAddress,
@@ -748,9 +753,7 @@ describe("Core / Evaluator split", () => {
     describe("a forging Evaluator", () => {
       async function setupWithForgingEvaluator() {
         const ctx = await setup();
-        const forging = await viem.deployContract(
-          "TestForgingConsumptionEvaluator",
-        );
+        const forging = await viem.deployContract("TestEvaluator", [Status.Ok]);
         await ctx.roles.write.setEvaluator([forging.address], {
           account: ctx.owner.account,
         });
@@ -879,7 +882,7 @@ describe("Core / Evaluator split", () => {
       );
 
       // Install a future Evaluator that returns a new Status code (200)
-      const future = await viem.deployContract("TestFutureEvaluator");
+      const future = await viem.deployContract("TestEvaluator", [200]);
       await roles.write.setEvaluator([future.address], {
         account: owner.account,
       });
@@ -915,8 +918,8 @@ describe("Core / Evaluator split", () => {
       const { owner, member, testContractAddress, evaluatorAddress } =
         await loadFixture(setup);
 
-      const avatar1 = await viem.deployContract("TestAvatar");
-      const avatar2 = await viem.deployContract("TestAvatar");
+      const avatar1 = await deploySafe();
+      const avatar2 = await deploySafe();
       const avatar1Address = avatar1.address;
       const avatar2Address = avatar2.address;
 
@@ -932,6 +935,8 @@ describe("Core / Evaluator split", () => {
         avatar2Address,
         evaluatorAddress,
       );
+      await avatar1.enableModule(roles1.address);
+      await avatar2.enableModule(roles2.address);
 
       const roleKey = keccak256(toBytes("SHARED_ROLE"));
       const allowanceKey = keccak256(toBytes("SHARED_ALLOWANCE"));

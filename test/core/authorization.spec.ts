@@ -41,7 +41,7 @@ import {
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { deployRolesMod, deployMultiSend, packCondition } =
+const { deployRolesMod, registerMultiSend, packCondition, deploySafe } =
   createSetup(connection);
 
 const abi = parseAbi([
@@ -92,7 +92,7 @@ describe("Authorization", () => {
   async function setup() {
     const [owner, member] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const roles = await deployRolesMod(
@@ -100,6 +100,7 @@ describe("Authorization", () => {
       avatarAddress,
       avatarAddress,
     );
+    await avatar.enableModule(roles.address);
 
     const targetA = await viem.deployContract("TestContract");
     const targetB = await viem.deployContract("TestContract");
@@ -145,7 +146,7 @@ describe("Authorization", () => {
   async function setupMultiSend() {
     const base = await setup();
 
-    const { multisend, unwrapper } = await deployMultiSend(base.roles);
+    const { multisend, unwrapper } = await registerMultiSend(base.roles);
     const multisendAddress = multisend.address;
     const unwrapperAddress = unwrapper.address;
     const multiSendSelector = toFunctionSelector("multiSend(bytes)");
@@ -415,15 +416,18 @@ describe("Authorization", () => {
           exec,
         } = await loadFixture(setup);
 
-        const nextTarget = await viem.deployContract("TestAvatar");
+        const nextTarget = await deploySafe();
+        await nextTarget.enableModule(roles.address);
         await roles.write.setTarget([nextTarget.address]);
+        // `execCall` makes one Safe execute from the other, as its module
+        await nextTarget.enableModule(avatarAddress);
 
         const execSelector = toFunctionSelector(
-          "exec(address,uint256,bytes,uint8)",
+          "execTransactionFromModule(address,uint256,bytes,uint8)",
         );
         const execCall = encodeFunctionData({
           abi: avatar.abi,
-          functionName: "exec",
+          functionName: "execTransactionFromModule",
           args: [targetAddressA, 0n, DO_NOTHING, 0],
         });
 
@@ -476,15 +480,19 @@ describe("Authorization", () => {
           exec,
         } = await loadFixture(setup);
 
-        const nextTarget = await viem.deployContract("TestAvatar");
+        const nextTarget = await deploySafe();
+        await nextTarget.enableModule(roles.address);
         await roles.write.setTarget([nextTarget.address]);
+        // `execCall` makes either Safe execute, called by the target
+        await avatar.enableModule(nextTarget.address);
+        await nextTarget.enableModule(nextTarget.address);
 
         const execSelector = toFunctionSelector(
-          "exec(address,uint256,bytes,uint8)",
+          "execTransactionFromModule(address,uint256,bytes,uint8)",
         );
         const execCall = encodeFunctionData({
           abi: avatar.abi,
-          functionName: "exec",
+          functionName: "execTransactionFromModule",
           args: [targetAddressA, 0n, DO_NOTHING, 0],
         });
         const versionSelector = toFunctionSelector("VERSION()");
@@ -1949,7 +1957,8 @@ describe("Authorization", () => {
         encodeBatch,
       } = await loadFixture(setupMultiSend);
 
-      const nextTarget = await viem.deployContract("TestAvatar");
+      const nextTarget = await deploySafe();
+      await nextTarget.enableModule(roles.address);
       await roles.write.setTarget([nextTarget.address]);
 
       await roles.write.allowFunctionGlobally([roleKey, DO_NOTHING, "0x"]);

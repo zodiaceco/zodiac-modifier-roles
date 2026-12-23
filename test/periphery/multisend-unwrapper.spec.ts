@@ -10,6 +10,7 @@ import {
 } from "viem";
 import type { Hex } from "viem";
 
+import { multiSend } from "../safe.ts";
 import { encodeMultisendPayload, type MetaTransaction } from "../utils.ts";
 
 const connection = await network.create();
@@ -34,17 +35,15 @@ describe("MultiSendUnwrapper", () => {
   });
 
   async function setup() {
-    const multisend = await viem.deployContract("MultiSend");
     const unwrapper = await viem.deployContract("MultiSendUnwrapper");
 
     return {
-      multisend,
       unwrapper,
     };
   }
 
   it("reverts if wrong selector used", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const simpleCalldata = encodeFunctionData({
       abi: testAbi,
@@ -53,7 +52,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -90,7 +89,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if header offset incorrect", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const simpleCalldata = encodeFunctionData({
       abi: testAbi,
@@ -99,7 +98,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -138,7 +137,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if calldata length incorrect", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const simpleCalldata = encodeFunctionData({
       abi: testAbi,
@@ -147,7 +146,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -179,7 +178,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if value not zero", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData = encodeFunctionData({
       abi: testAbi,
@@ -188,7 +187,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -211,7 +210,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if operation not delegate call", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData = encodeFunctionData({
       abi: testAbi,
@@ -220,7 +219,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -243,10 +242,10 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if no transaction encoded", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: ["0x"],
     });
@@ -259,7 +258,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if single transaction length wrong", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const simpleCalldata = encodeFunctionData({
       abi: testAbi,
@@ -268,7 +267,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendWrongLength([
@@ -290,7 +289,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("unwraps a single transaction", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData = encodeFunctionData({
       abi: testAbi,
@@ -299,7 +298,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -333,7 +332,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("unwraps multiple transactions", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData1 = encodeFunctionData({
       abi: testAbi,
@@ -347,7 +346,7 @@ describe("MultiSendUnwrapper", () => {
     });
 
     const data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -396,7 +395,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if inner transaction operation incorrect", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData = encodeFunctionData({
       abi: testAbi,
@@ -406,7 +405,7 @@ describe("MultiSendUnwrapper", () => {
 
     // operation = 2 is invalid
     let data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -427,7 +426,7 @@ describe("MultiSendUnwrapper", () => {
 
     // operation = 1 (DelegateCall) is valid
     data = encodeFunctionData({
-      abi: multisend.abi,
+      abi: multiSend.abi,
       functionName: "multiSend",
       args: [
         encodeMultisendPayload([
@@ -444,7 +443,7 @@ describe("MultiSendUnwrapper", () => {
   });
 
   it("reverts if an entry's destination is the zero address", async () => {
-    const { unwrapper, multisend } = await loadFixture(setup);
+    const { unwrapper } = await loadFixture(setup);
 
     const txData = encodeFunctionData({
       abi: testAbi,
@@ -454,7 +453,7 @@ describe("MultiSendUnwrapper", () => {
 
     const encode = (destinations: Hex[]) =>
       encodeFunctionData({
-        abi: multisend.abi,
+        abi: multiSend.abi,
         functionName: "multiSend",
         args: [
           encodeMultisendPayload(

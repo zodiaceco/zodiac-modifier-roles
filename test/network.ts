@@ -1,10 +1,12 @@
 /**
- * A private anvil chain per test file, exposed with the shape the specs use:
+ * A private anvil chain per test file, starting with the contracts listed in
+ * `genesis.ts`, exposed with the shape the specs use:
  * `viem` (deploy and read contracts, wallet and public clients, assertions)
  * and `networkHelpers` (fixtures and time travel).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
+import { join } from "node:path";
 
 import {
   createPublicClient,
@@ -33,6 +35,8 @@ type ContractName = keyof Contracts;
 type AbiOf<N extends ContractName> = Contracts[N]["abi"];
 
 const chain = foundry;
+
+const genesisPath = join(import.meta.dirname, "genesis.json");
 
 // viem polls for receipts; its default 4s interval would make every
 // `waitForTransactionReceipt` take 4s.
@@ -359,8 +363,8 @@ async function spawnAnvil(anvilArgs: string[]): Promise<string> {
       "cancun",
       "--accounts",
       "20",
-      // anvil predeploys Nick's factory, which deployFactories has to deploy.
-      "--disable-default-create2-deployer",
+      "--init",
+      genesisPath,
       ...anvilArgs,
     ],
     { stdio: ["ignore", "ignore", "pipe"] },

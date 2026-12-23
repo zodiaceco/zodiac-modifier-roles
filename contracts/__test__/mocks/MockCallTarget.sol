@@ -1,24 +1,9 @@
 // SPDX-License-Identifier: BUSL-1.1
-// Copyright (c) 2026 Zodiac Labs GmbH
-// Zodiac Roles Modifier v3
-// Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-/// @dev Multi-purpose target for `Operator.Call` specs. Has no fallback so
-///      unknown selectors revert.
+/// @dev No fallback, so unknown selectors revert.
 contract MockCallTarget {
-    uint256 public stored;
-    mapping(uint256 => address) private _targets;
-    mapping(uint256 => uint256) private _values;
-
-    function setLookup(uint256 id, address target, uint256 val) external {
-        _targets[id] = target;
-        _values[id] = val;
-    }
-
-    function lookup(uint256 id) external view returns (address, uint256) {
-        return (_targets[id], _values[id]);
-    }
+    uint256 private _stored;
 
     function constantWord() external pure returns (uint256) {
         return 42;
@@ -26,14 +11,6 @@ contract MockCallTarget {
 
     function echoUint(uint256 x) external pure returns (uint256) {
         return x;
-    }
-
-    function echoInt(int256 x) external pure returns (int256) {
-        return x;
-    }
-
-    function echoAddress(address a) external pure returns (address) {
-        return a;
     }
 
     function echoBytes(
@@ -98,47 +75,19 @@ contract MockCallTarget {
         }
     }
 
-    function returnIndexedWords(uint256 count) external pure {
-        bytes32[] memory words = new bytes32[](count);
-        for (uint256 i; i < count; ++i) {
-            words[i] = bytes32(i + 1);
-        }
-        assembly {
-            return(add(words, 0x20), mul(count, 32))
-        }
-    }
-
     function alwaysReverts() external pure {
         revert("MockCallTarget: intentional revert");
     }
 
     function writeState(uint256 x) external returns (uint256) {
-        stored = x;
+        _stored = x;
         return x;
     }
 }
 
-/// @dev Returns `keccak256(msg.data)` and `msg.data.length` for any call, so
-///      specs can check the calldata it received byte for byte.
+/// @dev Returns the hash and length of the calldata it received.
 contract MockCalldataHasher {
-    fallback() external payable {
-        bytes32 hash = keccak256(msg.data);
-        uint256 length = msg.data.length;
-        assembly {
-            mstore(0, hash)
-            mstore(32, length)
-            return(0, 64)
-        }
-    }
-}
-
-/// @dev Minimal target with a fallback returning a fixed 32-byte word.
-contract MockCallFallback {
-    fallback() external payable {
-        bytes32 out = bytes32(uint256(0xfa11bac0));
-        assembly {
-            mstore(0, out)
-            return(0, 32)
-        }
+    fallback(bytes calldata input) external returns (bytes memory) {
+        return abi.encode(keccak256(input), input.length);
     }
 }

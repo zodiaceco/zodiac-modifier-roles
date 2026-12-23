@@ -63,7 +63,7 @@ describe("Operator - WithinAllowance", () => {
   describe("balance check (2 operands)", () => {
     it("passes at and below the balance, AllowanceExceeded above", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 42n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key);
 
@@ -93,7 +93,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("an amount above uint128 max is AllowanceExceeded, not a revert", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, maxUint128, 1n]);
+      await core.write.setAllowance([key, maxUint128]);
 
       const cfg = await oneWord(key);
 
@@ -111,8 +111,8 @@ describe("Operator - WithinAllowance", () => {
     it("supports a dynamic allowanceKey from a capture", async () => {
       const keyA = nextKey();
       const keyB = nextKey();
-      await core.write.setAllowance([keyA, 500n, 1n]);
-      await core.write.setAllowance([keyB, 100n, 2n]);
+      await core.write.setAllowance([keyA, 500n]);
+      await core.write.setAllowance([keyB, 100n]);
 
       const keyCap = capture();
       const amount = capture();
@@ -138,7 +138,7 @@ describe("Operator - WithinAllowance", () => {
   describe("call counting (literal amount of 1)", () => {
     it("each evaluation consumes 1, AllowanceExceeded once the balance is spent", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 2n, 7n]);
+      await core.write.setAllowance([key, 2n]);
 
       const cfg = await storeCondition({
         shape: buffer(),
@@ -167,7 +167,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("needs no capture: works on empty calldata and on any shape", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 5n, 3n]);
+      await core.write.setAllowance([key, 5n]);
 
       const opaqueCfg = await storeCondition({
         shape: buffer(),
@@ -194,8 +194,8 @@ describe("Operator - WithinAllowance", () => {
     it("And with an amount check on another key: both are consumed, or neither", async () => {
       const callKey = nextKey();
       const amountKey = nextKey();
-      await core.write.setAllowance([callKey, 1n, 10n]);
-      await core.write.setAllowance([amountKey, 1000n, 20n]);
+      await core.write.setAllowance([callKey, 1n]);
+      await core.write.setAllowance([amountKey, 1000n]);
 
       const amount = capture();
       const cfg = await storeCondition({
@@ -228,7 +228,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("inside Every it counts once per element, not once per call", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 3n, 5n]);
+      await core.write.setAllowance([key, 3n]);
 
       const xs = capture();
       const cfg = await storeCondition({
@@ -252,7 +252,7 @@ describe("Operator - WithinAllowance", () => {
   describe("consumption entries", () => {
     it("first use of a key appends an entry with Core's balance", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 42n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key);
       const res = await evaluateResult(cfg, call(FN_ONE, [250n]));
@@ -266,7 +266,7 @@ describe("Operator - WithinAllowance", () => {
     it("a key already in the list is read from the list, not from Core", async () => {
       const key = nextKey();
       // Deliberately diverge on Core to prove the incoming entry wins
-      await core.write.setAllowance([key, 9999n, 999n]);
+      await core.write.setAllowance([key, 9999n]);
 
       const incoming: Consumption[] = [
         { allowanceKey: key, balance: 500n, consumed: 200n },
@@ -290,7 +290,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("accumulates onto an entry passed in, AllowanceExceeded once it is used up", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 15n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key);
       const first = await evaluateResult(cfg, call(FN_ONE, [600n]));
@@ -343,7 +343,7 @@ describe("Operator - WithinAllowance", () => {
       const targetKey = nextKey();
       const afterKey = nextKey();
       const newKey = nextKey();
-      await core.write.setAllowance([newKey, 300n, 30n]);
+      await core.write.setAllowance([newKey, 300n]);
 
       const incoming: Consumption[] = [
         { allowanceKey: beforeKey, balance: 100n, consumed: 10n },
@@ -372,7 +372,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("a zero amount passes even on a zero balance and still records an entry", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 0n, 123n]);
+      await core.write.setAllowance([key, 0n]);
 
       const cfg = await oneWord(key);
       const res = await evaluateResult(cfg, call(FN_ONE, [0n]));
@@ -390,7 +390,7 @@ describe("Operator - WithinAllowance", () => {
     it("a failing evaluation returns an empty list", async () => {
       const key = nextKey();
       const otherKey = nextKey();
-      await core.write.setAllowance([key, 100n, 1n]);
+      await core.write.setAllowance([key, 100n]);
 
       const incoming: Consumption[] = [
         { allowanceKey: otherKey, balance: 500n, consumed: 50n },
@@ -408,7 +408,7 @@ describe("Operator - WithinAllowance", () => {
   describe("decimal scaling (4 operands)", () => {
     it("scales up when the balance has more decimals than the input", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n * 10n ** 18n, 1n]);
+      await core.write.setAllowance([key, 1000n * 10n ** 18n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 18,
@@ -427,7 +427,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("reads the decimals of either side from a capture", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 5000n, 1n]);
+      await core.write.setAllowance([key, 5000n]);
       const decimals = capture();
       const shape = calldata(tuple(word({ as: decimals })));
 
@@ -454,7 +454,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("scales down when the balance has fewer decimals", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n * 10n ** 6n, 1n]);
+      await core.write.setAllowance([key, 1000n * 10n ** 6n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 6,
@@ -475,7 +475,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("rounds dust up when scaling down (1 wei of input costs 1 unit)", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n * 10n ** 6n, 1n]);
+      await core.write.setAllowance([key, 1000n * 10n ** 6n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 6,
@@ -501,7 +501,7 @@ describe("Operator - WithinAllowance", () => {
     it("a spend that fits before rounding and exceeds after is AllowanceExceeded", async () => {
       const key = nextKey();
       // Balance = 1 unit (at 6 decimals)
-      await core.write.setAllowance([key, 1n, 1n]);
+      await core.write.setAllowance([key, 1n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 6,
@@ -519,7 +519,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("equal decimals change nothing", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 6,
@@ -536,7 +536,7 @@ describe("Operator - WithinAllowance", () => {
     it("converts the amount at the adapter price", async () => {
       const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key, { adapter: price.address });
 
@@ -555,7 +555,7 @@ describe("Operator - WithinAllowance", () => {
         5n * 10n ** 17n,
       ]);
       const key = nextKey();
-      await core.write.setAllowance([key, 2n, 1n]);
+      await core.write.setAllowance([key, 2n]);
 
       const cfg = await oneWord(key, { adapter: halfPrice.address });
 
@@ -587,7 +587,7 @@ describe("Operator - WithinAllowance", () => {
       ]);
       const key = nextKey();
       // $5000 USDC allowance (6 decimals)
-      await core.write.setAllowance([key, 5000n * 10n ** 6n, 1n]);
+      await core.write.setAllowance([key, 5000n * 10n ** 6n]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 6,
@@ -617,7 +617,7 @@ describe("Operator - WithinAllowance", () => {
       ]);
       const key = nextKey();
       // 2.5 ETH allowance (18 decimals)
-      await core.write.setAllowance([key, parseUnits("2.5", 18), 1n]);
+      await core.write.setAllowance([key, parseUnits("2.5", 18)]);
 
       const cfg = await oneWord(key, {
         balanceDecimals: 18,
@@ -642,7 +642,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("an omitted adapter and the zero address both mean a price of one", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       // Omitted adapter (one zero byte) via 6-operand rule with params set
       const emptyCfg = await oneWord(key, {
@@ -667,16 +667,13 @@ describe("Operator - WithinAllowance", () => {
 
     it("forwards params to getPrice (literal, capture, empty)", async () => {
       const adapter = await viem.deployContract("MockPricingParameterized");
-      const emptyParamsAdapter = await viem.deployContract(
-        "MockPricingEmptyParams",
-        [2n * 10n ** 18n],
-      );
+      await adapter.write.setPrice(["0x", 5n * 10n ** 18n]);
       await adapter.write.setPrice(["0xaa", 4n * 10n ** 18n]);
       await adapter.write.setPrice([w32(1), 2n * 10n ** 18n]);
       await adapter.write.setPrice([w32(2), 3n * 10n ** 18n]);
 
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       // Literal params
       const literalCfg = await oneWord(key, {
@@ -707,11 +704,11 @@ describe("Operator - WithinAllowance", () => {
 
       // Empty params (omitted)
       const emptyCfg = await oneWord(key, {
-        adapter: emptyParamsAdapter.address,
+        adapter: adapter.address,
       });
       const empRes = await evaluateResult(emptyCfg, call(FN_ONE, [100n]));
       assert.equal(empRes.status, Status.Ok);
-      assert.equal(empRes.consumptions[0].consumed, 200n);
+      assert.equal(empRes.consumptions[0].consumed, 500n);
     });
   });
 
@@ -719,7 +716,7 @@ describe("Operator - WithinAllowance", () => {
     it("reads the adapter from a captured word, Malformed on dirty upper bytes", async () => {
       const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const amount = capture();
       const adapter = capture();
@@ -741,7 +738,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("Malformed on an empty literal adapter", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await oneWord(key, { adapter: "0x" }, storeRejectedRule);
       assert.equal(await evaluate(cfg, call(FN_ONE, [500n])), Status.Malformed);
@@ -750,23 +747,20 @@ describe("Operator - WithinAllowance", () => {
 
   describe("adapter failures", () => {
     it("PricingAdapterNotAContract, Reverted, InvalidResult, ZeroPrice (even with zero amount)", async () => {
-      const noInterface = await viem.deployContract("MockPricingNoInterface");
-      const reverting = await viem.deployContract("MockPricingReverting");
+      const unconfigured = await viem.deployContract(
+        "MockPricingParameterized",
+      );
       const wrongReturn = await viem.deployContract("MockPricingWrongReturn");
       const zeroPrice = await viem.deployContract("MockPricing", [0n]);
       const eoa = "0x000000000000000000000000000000000000dead" as Address;
 
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cases: [string, Address, Status][] = [
         ["no code (EOA)", eoa, Status.PricingAdapterNotAContract],
-        [
-          "missing getPrice",
-          noInterface.address,
-          Status.PricingAdapterReverted,
-        ],
-        ["reverts", reverting.address, Status.PricingAdapterReverted],
+        ["missing getPrice", core.address, Status.PricingAdapterReverted],
+        ["reverts", unconfigured.address, Status.PricingAdapterReverted],
         [
           "wrong return length",
           wrongReturn.address,
@@ -794,7 +788,7 @@ describe("Operator - WithinAllowance", () => {
   describe("malformed operands", () => {
     it("a key that is not 32 bytes is Malformed", async () => {
       const validKey = nextKey();
-      await core.write.setAllowance([validKey, 500n, 1n]);
+      await core.write.setAllowance([validKey, 500n]);
 
       const keyBuf = capture();
       const amount = capture();
@@ -827,7 +821,7 @@ describe("Operator - WithinAllowance", () => {
     it("a zero capture as key, amount, decimals or params is Malformed (including params with an empty adapter)", async () => {
       const onePrice = await viem.deployContract("MockPricing", [10n ** 18n]);
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const missed = capture();
       const present = capture();
@@ -879,7 +873,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("a negative Int amount is Malformed", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
       const amount = capture();
       const cfg = await storeCondition({
         shape: calldata(tuple(word({ as: amount }))),
@@ -895,7 +889,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("an amount outside 1..32 bytes is Malformed", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 1n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const raw = capture();
       const cfg = await storeCondition({
@@ -924,7 +918,7 @@ describe("Operator - WithinAllowance", () => {
   describe("overflow", () => {
     it("reverts in decimal scaling", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, maxUint128, 1n]);
+      await core.write.setAllowance([key, maxUint128]);
 
       // Scaling amount up: amount * 10**20 overflows uint256
       const scaleUp = await oneWord(key, {
@@ -942,7 +936,7 @@ describe("Operator - WithinAllowance", () => {
         2n * 10n ** 18n,
       ]);
       const key = nextKey();
-      await core.write.setAllowance([key, maxUint128, 1n]);
+      await core.write.setAllowance([key, maxUint128]);
 
       const cfg = await oneWord(key, { adapter: doublePrice.address });
       await viem.assertions.revertWithPanic(
@@ -956,7 +950,7 @@ describe("Operator - WithinAllowance", () => {
         2n * 10n ** 18n,
       ]);
       const key = nextKey();
-      await core.write.setAllowance([key, maxUint128, 1n]);
+      await core.write.setAllowance([key, maxUint128]);
 
       const amount = capture();
       const flag = capture();
@@ -979,7 +973,7 @@ describe("Operator - WithinAllowance", () => {
     describe("And", () => {
       it("two checks on the same key accumulate", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 3000n, 5n]);
+        await core.write.setAllowance([key, 3000n]);
 
         const a = capture();
         const b = capture();
@@ -997,7 +991,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("cumulative overspend across children is AllowanceExceeded", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 3000n, 5n]);
+        await core.write.setAllowance([key, 3000n]);
 
         const a = capture();
         const b = capture();
@@ -1014,8 +1008,8 @@ describe("Operator - WithinAllowance", () => {
       it("different keys are tracked independently", async () => {
         const key1 = nextKey();
         const key2 = nextKey();
-        await core.write.setAllowance([key1, 1000n, 1n]);
-        await core.write.setAllowance([key2, 2000n, 2n]);
+        await core.write.setAllowance([key1, 1000n]);
+        await core.write.setAllowance([key2, 2000n]);
 
         const a = capture();
         const b = capture();
@@ -1035,8 +1029,8 @@ describe("Operator - WithinAllowance", () => {
       it("a later failing child discards what earlier children consumed", async () => {
         const key1 = nextKey();
         const key2 = nextKey();
-        await core.write.setAllowance([key1, 1000n, 1n]);
-        await core.write.setAllowance([key2, 2000n, 2n]);
+        await core.write.setAllowance([key1, 1000n]);
+        await core.write.setAllowance([key2, 2000n]);
 
         const a = capture();
         const b = capture();
@@ -1059,8 +1053,8 @@ describe("Operator - WithinAllowance", () => {
       it("a failed branch's consumption is discarded, the passing branch's is kept", async () => {
         const key1 = nextKey();
         const key2 = nextKey();
-        await core.write.setAllowance([key1, 1000n, 1n]);
-        await core.write.setAllowance([key2, 1000n, 2n]);
+        await core.write.setAllowance([key1, 1000n]);
+        await core.write.setAllowance([key2, 1000n]);
 
         const a = capture();
         const flag = capture();
@@ -1087,7 +1081,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("each branch starts from the incoming list, not from a sibling's", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 1000n, 4n]);
+        await core.write.setAllowance([key, 1000n]);
 
         const a = capture();
         const flag = capture();
@@ -1110,7 +1104,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("an entry passed in is not mutated by a failed branch", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 1000n, 9n]);
+        await core.write.setAllowance([key, 1000n]);
 
         const incoming: Consumption[] = [
           { allowanceKey: key, balance: 1000n, consumed: 400n },
@@ -1140,8 +1134,8 @@ describe("Operator - WithinAllowance", () => {
       it("OrViolation returns nothing consumed", async () => {
         const key1 = nextKey();
         const key2 = nextKey();
-        await core.write.setAllowance([key1, 1000n, 1n]);
-        await core.write.setAllowance([key2, 1000n, 2n]);
+        await core.write.setAllowance([key1, 1000n]);
+        await core.write.setAllowance([key2, 1000n]);
 
         const a = capture();
         const flag = capture();
@@ -1162,7 +1156,7 @@ describe("Operator - WithinAllowance", () => {
     describe("Every", () => {
       it("accumulates across elements", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 100n, 3n]);
+        await core.write.setAllowance([key, 100n]);
 
         const xs = capture();
         const x = capture();
@@ -1183,7 +1177,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("an empty array consumes nothing and passes", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 0n, 3n]);
+        await core.write.setAllowance([key, 0n]);
 
         const xs = capture();
         const x = capture();
@@ -1199,7 +1193,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("a failing element discards the earlier elements' consumption", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 100n, 3n]);
+        await core.write.setAllowance([key, 100n]);
 
         const xs = capture();
         const x = capture();
@@ -1244,7 +1238,7 @@ describe("Operator - WithinAllowance", () => {
     describe("Some", () => {
       it("only the matching element's consumption is kept", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 1000n, 8n]);
+        await core.write.setAllowance([key, 1000n]);
 
         const amounts = capture();
         const amt = capture();
@@ -1280,7 +1274,7 @@ describe("Operator - WithinAllowance", () => {
 
       it("SomeViolation returns nothing consumed", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 1000n, 8n]);
+        await core.write.setAllowance([key, 1000n]);
 
         const amounts = capture();
         const amt = capture();
@@ -1315,7 +1309,7 @@ describe("Operator - WithinAllowance", () => {
     describe("nesting", () => {
       it("Or inside And: the chosen branch's consumption carries to the next child", async () => {
         const key = nextKey();
-        await core.write.setAllowance([key, 1000n, 6n]);
+        await core.write.setAllowance([key, 1000n]);
 
         const extra = capture();
         const flag = capture();
@@ -1346,8 +1340,8 @@ describe("Operator - WithinAllowance", () => {
       it("And inside Or: a half-consumed failed And leaves nothing behind", async () => {
         const key1 = nextKey();
         const key2 = nextKey();
-        await core.write.setAllowance([key1, 1000n, 1n]);
-        await core.write.setAllowance([key2, 1000n, 2n]);
+        await core.write.setAllowance([key1, 1000n]);
+        await core.write.setAllowance([key2, 1000n]);
 
         const flag = capture();
         const cfg = await storeCondition({
@@ -1374,7 +1368,7 @@ describe("Operator - WithinAllowance", () => {
 
     it("Slice passes the child's consumptions out", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 0x0100n, 4n]);
+      await core.write.setAllowance([key, 0x0100n]);
 
       const raw = capture();
       const cfg = await storeCondition({
@@ -1402,7 +1396,7 @@ describe("Operator - WithinAllowance", () => {
     it("consumes an amount read from a return word", async () => {
       const target = await viem.deployContract("MockCallTarget");
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 11n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const amount = capture();
       const cfg = await storeCondition({
@@ -1430,7 +1424,7 @@ describe("Operator - WithinAllowance", () => {
     it("reads the allowance key from a return word", async () => {
       const target = await viem.deployContract("MockCallTarget");
       const key = nextKey();
-      await core.write.setAllowance([key, 500n, 12n]);
+      await core.write.setAllowance([key, 500n]);
 
       const amount = capture();
       const cfg = await storeCondition({
@@ -1457,7 +1451,7 @@ describe("Operator - WithinAllowance", () => {
       await adapter.write.setPrice([paramsWord, 2n * 10n ** 18n]);
 
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 13n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const amount = capture();
       const cfg = await storeCondition({
@@ -1490,7 +1484,7 @@ describe("Operator - WithinAllowance", () => {
       const registry = await viem.deployContract("MockCallTarget");
       const price = await viem.deployContract("MockPricing", [2n * 10n ** 18n]);
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 15n]);
+      await core.write.setAllowance([key, 1000n]);
 
       // The call echoes `found`, standing in for a registry lookup
       const amount = capture();
@@ -1522,7 +1516,7 @@ describe("Operator - WithinAllowance", () => {
     it("an amount index past the last return word is Malformed", async () => {
       const target = await viem.deployContract("MockCallTarget");
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 14n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await storeCondition({
         shape: buffer(),

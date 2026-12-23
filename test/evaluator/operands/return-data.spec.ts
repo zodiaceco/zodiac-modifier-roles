@@ -14,8 +14,6 @@ const { storeCondition, evaluate } = await setup(connection);
 const target = await viem.deployContract("MockCallTarget");
 
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
-const SEL_ECHO_INT = toFunctionSelector("function echoInt(int256)");
-const SEL_ECHO_ADDRESS = toFunctionSelector("function echoAddress(address)");
 const SEL_MULTI_WORDS = toFunctionSelector(
   "function multiWords(uint256,uint256,uint256)",
 );
@@ -160,7 +158,7 @@ describe("Operands - ReturnData", () => {
       shape: buffer(),
       rule: staticcall(
         target.address,
-        SEL_ECHO_INT,
+        SEL_ECHO_UINT,
         [int(-50n)],
         and(gt(int(ret(0)), -100n), lt(int(ret(0)), -10n)),
       ),
@@ -171,7 +169,7 @@ describe("Operands - ReturnData", () => {
       shape: buffer(),
       rule: staticcall(
         target.address,
-        SEL_ECHO_INT,
+        SEL_ECHO_UINT,
         [int(-50n)],
         gt(int(ret(0)), 0n),
       ),
@@ -212,7 +210,7 @@ describe("Operands - ReturnData", () => {
       shape,
       rule: staticcall(
         target.address,
-        SEL_ECHO_ADDRESS,
+        SEL_ECHO_UINT,
         [uint(addr)],
         eq(ret(0), buf),
       ),
@@ -226,7 +224,7 @@ describe("Operands - ReturnData", () => {
       shape,
       rule: staticcall(
         target.address,
-        SEL_ECHO_ADDRESS,
+        SEL_ECHO_UINT,
         [uint(addr)],
         eq(uint(ret(0)), uint(buf)),
       ),

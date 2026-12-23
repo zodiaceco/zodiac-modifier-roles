@@ -1,78 +1,20 @@
 // SPDX-License-Identifier: BUSL-1.1
-// Copyright (c) 2026 Zodiac Labs GmbH
-// Zodiac Roles Modifier v3
-// Converts to LGPL-3.0-or-later on 2030-03-01
 pragma solidity >=0.8.28 <0.9.0;
 
-import "../../interfaces/IEvaluator.sol";
+import {Consumption, IEvaluator} from "../../interfaces/IEvaluator.sol";
 
-import {Status} from "../../evaluator/EvaluatorTypes.sol";
-
-/// @dev Malicious/permissive evaluator that always approves every call.
-contract TestAlwaysAllowEvaluator is IEvaluator {
-    function evaluate(
-        address,
-        address,
-        uint256,
-        bytes calldata,
-        Consumption[] calldata consumptions
-    ) external pure override returns (uint8, Consumption[] memory) {
-        return (0, consumptions);
-    }
-}
-
-/// @dev Replacement evaluator that always rejects with a fixed violation.
-contract TestAlwaysDenyEvaluator is IEvaluator {
-    function evaluate(
-        address,
-        address,
-        uint256,
-        bytes calldata,
-        Consumption[] calldata
-    ) external pure override returns (uint8, Consumption[] memory) {
-        return (uint8(Status.NotEqual), new Consumption[](0));
-    }
-}
-
-/// @dev Simulates a future Evaluator that defines new Encoding, Operator, and
-///      Status codes beyond the v3 enums.
-contract TestFutureEvaluator is IEvaluator {
-    uint8 public constant FUTURE_STATUS = 200;
-
-    function evaluate(
-        address,
-        address,
-        uint256,
-        bytes calldata,
-        Consumption[] calldata
-    ) external pure override returns (uint8, Consumption[] memory) {
-        return (FUTURE_STATUS, new Consumption[](0));
-    }
-}
-
-/// @dev Malicious evaluator that attempts to mutate storage during evaluation.
-///      Must revert because Core invokes the evaluator via STATICCALL.
-contract TestMutatingEvaluator {
-    uint256 public counter;
-
-    function evaluate(
-        address,
-        address,
-        uint256,
-        bytes calldata,
-        Consumption[] calldata consumptions
-    ) external returns (uint8, Consumption[] memory) {
-        counter += 1;
-        return (0, consumptions);
-    }
-}
-
-/// @dev Malicious evaluator returning arbitrary caller-configured consumptions
-///      (e.g. forged balance, overspend, or duplicate keys).
-contract TestForgingConsumptionEvaluator is IEvaluator {
+/// @dev Returns a fixed status and passes through consumptions unless forged.
+contract TestEvaluator is IEvaluator {
+    uint8 private immutable _status;
+    bool private _hasForged;
     Consumption[] private _forged;
 
+    constructor(uint8 status) {
+        _status = status;
+    }
+
     function setForged(Consumption[] calldata forged) external {
+        _hasForged = true;
         delete _forged;
         for (uint256 i; i < forged.length; ++i) {
             _forged.push(forged[i]);
@@ -84,13 +26,29 @@ contract TestForgingConsumptionEvaluator is IEvaluator {
         address,
         uint256,
         bytes calldata,
-        Consumption[] calldata
+        Consumption[] calldata consumptions
     ) external view override returns (uint8, Consumption[] memory) {
-        return (0, _forged);
+        if (_hasForged) return (_status, _forged);
+        return (_status, consumptions);
     }
 }
 
-/// @dev Evaluator that reverts during evaluation.
+/// @dev Writes to storage, which must revert under STATICCALL.
+contract TestMutatingEvaluator {
+    uint256 private _counter;
+
+    function evaluate(
+        address,
+        address,
+        uint256,
+        bytes calldata,
+        Consumption[] calldata consumptions
+    ) external returns (uint8, Consumption[] memory) {
+        ++_counter;
+        return (0, consumptions);
+    }
+}
+
 contract TestRevertingEvaluator is IEvaluator {
     error IntentionalEvaluatorRevert();
 
@@ -105,7 +63,7 @@ contract TestRevertingEvaluator is IEvaluator {
     }
 }
 
-/// @dev Evaluator that returns invalid/unparseable bytes.
+/// @dev Returns only the status word, omitting the consumption array.
 contract TestMalformedReturnEvaluator {
     function evaluate(
         address,
@@ -113,10 +71,7 @@ contract TestMalformedReturnEvaluator {
         uint256,
         bytes calldata,
         Consumption[] calldata
-    ) external pure {
-        assembly {
-            mstore(0x00, 0xdeadbeef)
-            return(0x00, 0x04)
-        }
+    ) external pure returns (uint8) {
+        return 0;
     }
 }

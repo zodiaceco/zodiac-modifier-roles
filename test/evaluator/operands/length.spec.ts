@@ -409,7 +409,7 @@ describe("Operands - Length", () => {
 
     it("works as WithinAllowance amount (rate-limiting by batch size)", async () => {
       const key = w32(0x42n);
-      await core.write.setAllowance([key, 3n, 0n]);
+      await core.write.setAllowance([key, 3n]);
 
       const items = capture();
       const permission = await storeCondition({

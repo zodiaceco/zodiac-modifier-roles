@@ -48,7 +48,7 @@ const connection = await network.create([
   "--gas-limit",
   "3000000000",
 ]);
-const integrity = await connection.viem.deployContract("TestIntegrity");
+const integrity = await connection.viem.deployContract("TestPacker");
 after(() => connection.close());
 
 // Integrity runs before serialization. Send the external Condition struct,

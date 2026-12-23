@@ -42,13 +42,10 @@ const { core, storeCondition, storeRejectedRule, evaluate, evaluateResult } =
   await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
-const target2 = await viem.deployContract("MockCallTarget");
-const fallbackTarget = await viem.deployContract("MockCallFallback");
 const hasher = await viem.deployContract("MockCalldataHasher");
 
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
-const SEL_ECHO_INT = toFunctionSelector("function echoInt(int256)");
 const SEL_ECHO_BYTES = toFunctionSelector("function echoBytes(bytes)");
 const SEL_ECHO_TWO_BYTES = toFunctionSelector(
   "function echoTwoBytes(bytes,bytes)",
@@ -64,11 +61,7 @@ const SEL_MULTI_WORDS = toFunctionSelector(
 );
 const SEL_RETURN_DYNAMIC = toFunctionSelector("function returnDynamic(bytes)");
 const SEL_IS_EVEN = toFunctionSelector("function isEven(uint256)");
-const SEL_LOOKUP = toFunctionSelector("function lookup(uint256)");
 const SEL_RETURN_RAW = toFunctionSelector("function returnRawBytes(bytes)");
-const SEL_RETURN_INDEXED = toFunctionSelector(
-  "function returnIndexedWords(uint256)",
-);
 const SEL_ALWAYS_REVERTS = toFunctionSelector("function alwaysReverts()");
 const SEL_WRITE_STATE = toFunctionSelector("function writeState(uint256)");
 
@@ -144,9 +137,9 @@ describe("Operator - Call", () => {
       const permission = await storeCondition({
         shape: buffer(),
         rule: staticcall(
-          fallbackTarget.address,
+          hasher.address,
           "0x",
-          eq(uint(ret(0)), 0xfa11bac0n),
+          and(eq(ret(0), keccak256("0x")), eq(uint(ret(1)), 0n)),
         ),
       });
       assert.equal(await evaluate(permission, "0x"), Status.Ok);
@@ -204,7 +197,7 @@ describe("Operator - Call", () => {
         shape: buffer(),
         rule: staticcall(
           target.address,
-          SEL_ECHO_INT,
+          SEL_ECHO_UINT,
           [int("0xff")],
           eq(int(ret(0)), -1n),
         ),
@@ -216,7 +209,7 @@ describe("Operator - Call", () => {
         shape: calldata(tuple(word({ as: x }))),
         rule: staticcall(
           target.address,
-          SEL_ECHO_INT,
+          SEL_ECHO_UINT,
           [int(x)],
           eq(int(ret(0)), -500n),
         ),
@@ -494,7 +487,7 @@ describe("Operator - Call", () => {
         shape,
         rule: staticcall(
           target.address,
-          SEL_ECHO_INT,
+          SEL_ECHO_UINT,
           [int(buf)],
           eq(int(ret(0)), 0n),
         ),
@@ -701,7 +694,7 @@ describe("Operator - Call", () => {
         Status.Ok,
       );
       assert.equal(
-        await evaluate(permission, "0x", { to: fallbackTarget.address }),
+        await evaluate(permission, "0x", { to: hasher.address }),
         Status.NotEqual,
       );
     });
@@ -854,7 +847,7 @@ describe("Operator - Call", () => {
     it("the child does not run when the call fails", async () => {
       // Child would fail with AllowanceExceeded or NotEqual if evaluated
       const key = nextKey();
-      await core.write.setAllowance([key, 0n, 1n]);
+      await core.write.setAllowance([key, 0n]);
 
       const cfg = await storeCondition({
         shape: buffer(),
@@ -978,8 +971,8 @@ describe("Operator - Call", () => {
         shape: buffer(),
         rule: staticcall(
           target.address,
-          SEL_RETURN_INDEXED,
-          [uint(256n)],
+          SEL_RETURN_RAW,
+          [raw(concat(Array.from({ length: 256 }, (_, i) => w32(i + 1))))],
           and(eq(uint(ret(0)), 1n), eq(uint(ret(255)), 256n)),
         ),
       });
@@ -1010,19 +1003,17 @@ describe("Operator - Call", () => {
     });
 
     it("nested: the inner Call's operands read the outer return (both target and argument)", async () => {
-      await target.write.setLookup([7n, target2.address, 555n]);
-
       const cfg = await storeCondition({
         shape: buffer(),
         rule: staticcall(
           target.address,
-          SEL_LOOKUP,
-          [uint(7n)],
+          SEL_MULTI_WORDS,
+          [uint(hasher.address), uint(555n), uint(0n)],
           staticcall(
             ret(0),
             SEL_ECHO_UINT,
             [uint(ret(1))],
-            eq(uint(ret(0)), 555n),
+            eq(ret(0), keccak256(call("function echoUint(uint256)", [555n]))),
           ),
         ),
       });
@@ -1284,7 +1275,7 @@ describe("Operator - Call", () => {
   describe("consumptions", () => {
     it("passes the child's consumptions out", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 1000n, 5n]);
+      await core.write.setAllowance([key, 1000n]);
 
       const cfg = await storeCondition({
         shape: buffer(),
@@ -1304,7 +1295,7 @@ describe("Operator - Call", () => {
 
     it("forwards incoming consumptions into the child and accumulates them", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 100n, 7n]);
+      await core.write.setAllowance([key, 100n]);
 
       const amount = capture();
       const cfg = await storeCondition({
@@ -1334,8 +1325,8 @@ describe("Operator - Call", () => {
     it("a failing call returns the incoming list untouched", async () => {
       const key1 = nextKey();
       const key2 = nextKey();
-      await core.write.setAllowance([key1, 500n, 1n]);
-      await core.write.setAllowance([key2, 500n, 2n]);
+      await core.write.setAllowance([key1, 500n]);
+      await core.write.setAllowance([key2, 500n]);
 
       const incoming = [{ allowanceKey: key1, balance: 500n, consumed: 100n }];
       // Failing Call inside Or; second branch passes and preserves incoming list
@@ -1357,7 +1348,7 @@ describe("Operator - Call", () => {
 
     it("a failing child after consuming inside a Call discards the consumption", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 100n, 3n]);
+      await core.write.setAllowance([key, 100n]);
 
       const cfg = await storeCondition({
         shape: buffer(),
@@ -1381,7 +1372,7 @@ describe("Operator - Call", () => {
 
     it("a failing Call after an allowance check in an And discards the consumption", async () => {
       const key = nextKey();
-      await core.write.setAllowance([key, 100n, 4n]);
+      await core.write.setAllowance([key, 100n]);
 
       const cfg = await storeCondition({
         shape: buffer(),

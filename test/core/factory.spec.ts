@@ -8,17 +8,14 @@ import {
   zeroAddress,
   zeroHash,
 } from "viem";
-import {
-  deployFactories,
-  deployProxy,
-} from "@zodiaceco/core-contracts/tooling";
+import { deployProxy } from "@zodiaceco/core-contracts/tooling";
 
 import { createSetup } from "../setup.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers, provider } = connection;
 const { loadFixture } = networkHelpers;
-const { deployEvaluator } = createSetup(connection);
+const { deployEvaluator, deployRolesMastercopy } = createSetup(connection);
 
 /**
  * Factory tests
@@ -39,7 +36,7 @@ describe("Module works with factory", () => {
     const evaluator = await deployEvaluator();
     const evaluatorAddress = evaluator.address;
 
-    const masterCopy = await viem.deployContract("Roles");
+    const masterCopy = await deployRolesMastercopy();
     return { masterCopy, evaluatorAddress, eip1193Provider: provider };
   }
 
@@ -67,7 +64,6 @@ describe("Module works with factory", () => {
     const { masterCopy, evaluatorAddress, eip1193Provider } =
       await loadFixture(setup);
     const [avatar, owner, target] = await viem.getWalletClients();
-    await deployFactories({ provider: eip1193Provider });
     const { address: deployProxyAddress } = await deployProxy({
       mastercopy: masterCopy.address,
       setupArgs: {

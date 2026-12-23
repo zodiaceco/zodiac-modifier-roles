@@ -22,7 +22,7 @@ import { and, withinAllowance } from "../evaluator/rule.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployRolesMod, deployMultiSend, packCondition } =
+const { deployRolesMod, registerMultiSend, packCondition, deploySafe } =
   createSetup(connection);
 
 const abi = parseAbi([
@@ -63,7 +63,7 @@ describe("AllowanceTracking", () => {
   async function setup() {
     const [owner, member] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const roles = await deployRolesMod(
@@ -71,6 +71,7 @@ describe("AllowanceTracking", () => {
       avatarAddress,
       avatarAddress,
     );
+    await avatar.enableModule(roles.address);
 
     const testContract = await viem.deployContract("TestContract");
     const testContractAddress = testContract.address;
@@ -138,7 +139,7 @@ describe("AllowanceTracking", () => {
   async function setupBatch() {
     const base = await setup();
 
-    const { multisend } = await deployMultiSend(base.roles);
+    const { multisend } = await registerMultiSend(base.roles);
     const multisendAddress = multisend.address;
 
     /** The member delegatecalls MultiSend with `txs`. */

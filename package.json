@@ -28,6 +28,7 @@
     "clean": "rm -rf dist artifacts",
     "compile": "bun scripts/compile.ts",
     "build": "bun run compile && rm -rf dist && tsc -p tsconfig.build.json && cp artifacts/abis.js artifacts/abis.d.ts dist/",
+    "build:genesis": "bun scripts/build-genesis.ts",
     "test": "bun run build && bun test --parallel",
     "check:types": "bun run build && bun check",
     "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",

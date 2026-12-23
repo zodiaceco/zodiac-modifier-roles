@@ -34,7 +34,6 @@ const { evaluator, core, storePackedCondition, storeCondition, evaluate } =
 const callTarget = await viem.deployContract("MockCallTarget");
 const SEL_CONSTANT = toFunctionSelector("function constantWord()");
 const SEL_ECHO_UINT = toFunctionSelector("function echoUint(uint256)");
-const SEL_ECHO_INT = toFunctionSelector("function echoInt(int256)");
 const SEL_MULTI_WORDS = toFunctionSelector(
   "function multiWords(uint256,uint256,uint256)",
 );
@@ -337,7 +336,7 @@ describe("Operands - packed form", () => {
         gt(int(len(rawAddr)), int(signedBuf)),
         staticcall(
           callTarget.address,
-          SEL_ECHO_INT,
+          SEL_ECHO_UINT,
           [int(-5n)],
           and(
             eq(
@@ -962,9 +961,9 @@ describe("Operands - packed form", () => {
     const key2 = w32(101);
     const key4 = w32(102);
     const key6 = w32(103);
-    await core.write.setAllowance([key2, 1000n, 10n]);
-    await core.write.setAllowance([key4, 1000n * 10n ** 6n, 20n]);
-    await core.write.setAllowance([key6, 2000n * 10n ** 6n, 30n]);
+    await core.write.setAllowance([key2, 1000n]);
+    await core.write.setAllowance([key4, 1000n * 10n ** 6n]);
+    await core.write.setAllowance([key6, 2000n * 10n ** 6n]);
 
     const a = capture();
     const b = capture();

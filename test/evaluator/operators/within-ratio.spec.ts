@@ -25,7 +25,10 @@ import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const { storeCondition, storeRejectedRule, evaluate } = await setup(connection);
+const { core, storeCondition, storeRejectedRule, evaluate } =
+  await setup(connection);
+// An adapter with no prices configured reverts for every input.
+const unconfigured = await viem.deployContract("MockPricingParameterized");
 
 const FN_ONE = "function fn(uint256)";
 const FN_TWO = "function fn(uint256, uint256)";
@@ -465,22 +468,18 @@ describe("Operator - WithinRatio", () => {
     });
 
     it("forwards params to getPrice (literal, capture, empty)", async () => {
-      const paramAdapter = await viem.deployContract(
-        "MockPricingParameterized",
-      );
-      const emptyAdapter = await viem.deployContract("MockPricingEmptyParams", [
-        10n ** 18n,
-      ]);
-      await paramAdapter.write.setPrice(["0xaa", 2n * 10n ** 18n]);
-      await paramAdapter.write.setPrice(["0xbb", 3n * 10n ** 18n]);
+      const adapter = await viem.deployContract("MockPricingParameterized");
+      await adapter.write.setPrice(["0x", 10n ** 18n]);
+      await adapter.write.setPrice(["0xaa", 2n * 10n ** 18n]);
+      await adapter.write.setPrice(["0xbb", 3n * 10n ** 18n]);
 
       // Literal refParams + empty relParams
       const litCfg = await twoWords({
         minBps: 10000,
         maxBps: 10000,
-        refAdapter: paramAdapter.address,
+        refAdapter: adapter.address,
         refParams: "0xaa",
-        relAdapter: emptyAdapter.address,
+        relAdapter: adapter.address,
       });
       assert.equal(
         await evaluate(litCfg, call(FN_TWO, [500n, 1000n])),
@@ -491,9 +490,9 @@ describe("Operator - WithinRatio", () => {
       const bothParams = await twoWords({
         minBps: 10000,
         maxBps: 10000,
-        refAdapter: paramAdapter.address,
+        refAdapter: adapter.address,
         refParams: "0xaa", // 2x
-        relAdapter: paramAdapter.address,
+        relAdapter: adapter.address,
         relParams: "0xbb", // 3x
       });
       assert.equal(
@@ -516,7 +515,7 @@ describe("Operator - WithinRatio", () => {
         rule: withinRatio(ref, rel, {
           minBps: 10000,
           maxBps: 10000,
-          refAdapter: paramAdapter.address,
+          refAdapter: adapter.address,
           refParams: p,
         }),
       });
@@ -680,13 +679,10 @@ describe("Operator - WithinRatio", () => {
     });
 
     it("PricingAdapterReverted when getPrice is missing or reverts", async () => {
-      const noInterface = await viem.deployContract("MockPricingNoInterface");
-      const reverting = await viem.deployContract("MockPricingReverting");
-
       const missingCfg = await twoWords({
         minBps: 9000,
         maxBps: 11000,
-        refAdapter: noInterface.address,
+        refAdapter: core.address, // No getPrice selector or fallback
       });
       assert.equal(
         await evaluate(missingCfg, call(FN_TWO, [100n, 100n])),
@@ -696,7 +692,7 @@ describe("Operator - WithinRatio", () => {
       const revertCfg = await twoWords({
         minBps: 9000,
         maxBps: 11000,
-        relAdapter: reverting.address,
+        relAdapter: unconfigured.address,
       });
       assert.equal(
         await evaluate(revertCfg, call(FN_TWO, [100n, 100n])),
@@ -766,13 +762,12 @@ describe("Operator - WithinRatio", () => {
     });
 
     it("reports the reference adapter first when both fail", async () => {
-      const reverting = await viem.deployContract("MockPricingReverting");
       const eoa = "0x000000000000000000000000000000000000dead" as Address;
 
       const cfg = await twoWords({
         minBps: 9000,
         maxBps: 11000,
-        refAdapter: reverting.address,
+        refAdapter: unconfigured.address,
         relAdapter: eoa,
       });
       assert.equal(
@@ -784,7 +779,6 @@ describe("Operator - WithinRatio", () => {
 
   describe("malformed operands", () => {
     it("a zero capture as an amount, bound or decimals is Malformed", async () => {
-      const reverting = await viem.deployContract("MockPricingReverting");
       const missed = capture();
       const present = capture();
       const shape = buffer(
@@ -818,7 +812,7 @@ describe("Operator - WithinRatio", () => {
           withinRatio(missed, present, {
             minBps: 9000,
             maxBps: 11000,
-            refAdapter: reverting.address,
+            refAdapter: unconfigured.address,
           }),
         ],
       ];

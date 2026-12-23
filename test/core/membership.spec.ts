@@ -13,7 +13,7 @@ import {
   toHex,
   zeroHash,
 } from "viem";
-import type { Address, Hex } from "viem";
+import type { Hex } from "viem";
 
 import { createSetup } from "../setup.ts";
 import { encodeMultisendPayload, type RolesContract } from "../utils.ts";
@@ -21,7 +21,8 @@ import { encodeMultisendPayload, type RolesContract } from "../utils.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployRolesMod, deployMultiSend } = createSetup(connection);
+const { deployRolesMod, registerMultiSend, deploySafe } =
+  createSetup(connection);
 
 /**
  * Membership tests
@@ -45,7 +46,7 @@ describe("Membership", () => {
   async function setup() {
     const [owner, member, other] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const roles = await deployRolesMod(
@@ -53,6 +54,7 @@ describe("Membership", () => {
       avatarAddress,
       avatarAddress,
     );
+    await avatar.enableModule(roles.address);
 
     const testContract = await viem.deployContract("TestContract");
     const testContractAddress = testContract.address;
@@ -443,7 +445,7 @@ describe("Membership", () => {
         async function setupBatch(n: number) {
           const fixture = await setup();
           const { roles, testContractAddress } = fixture;
-          const { multisend } = await deployMultiSend(roles);
+          const { multisend } = await registerMultiSend(roles);
           const batch = encodeFunctionData({
             abi: multisend.abi,
             functionName: "multiSend",
@@ -661,16 +663,14 @@ describe("Membership", () => {
               await loadFixture(setupSelfManaged);
             const now = BigInt(await time.latest());
             // the avatar owns Roles now: it grants as the owner
-            await avatar.write.exec([
+            await avatar.exec(
               roles.address,
-              0n,
               encodeFunctionData({
                 abi: roles.abi,
                 functionName: "grantRole",
                 args: [ROLE_KEY, member.account.address, ...before(now)],
               }),
-              0,
-            ]);
+            );
 
             const change = during(now);
             const data =
@@ -715,24 +715,22 @@ describe("Membership", () => {
             "0x",
             0,
           ]);
-          const asModule = (to: Address, data: Hex) =>
-            avatar.write.exec([
-              roles.address,
-              0n,
-              encodeFunctionData({
-                abi: roles.abi,
-                functionName: "execTransactionFromModule",
-                args: [to, 0n, data, 0],
-              }),
-              0,
-            ]);
 
-          const hash = await asModule(
+          const hash = await avatar.exec(
             roles.address,
             encodeFunctionData({
               abi: roles.abi,
-              functionName: "renounceRole",
-              args: [ROLE_KEY],
+              functionName: "execTransactionFromModule",
+              args: [
+                roles.address,
+                0n,
+                encodeFunctionData({
+                  abi: roles.abi,
+                  functionName: "renounceRole",
+                  args: [ROLE_KEY],
+                }),
+                0,
+              ],
             }),
           );
           await viem.assertions.emitWithArgs(hash, roles, "RevokeRole", [
@@ -746,7 +744,11 @@ describe("Membership", () => {
             [false, 0n, 0n, 0n],
           );
           await viem.assertions.revertWithCustomError(
-            asModule(testContractAddress, "0x"),
+            // simulated: a Safe does not pass on why its call failed
+            roles.simulate.execTransactionFromModule(
+              [testContractAddress, 0n, "0x", 0],
+              { account: avatarAddress },
+            ),
             roles,
             "NoMembership",
           );

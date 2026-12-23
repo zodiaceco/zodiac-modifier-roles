@@ -24,7 +24,7 @@ import { eq, uint } from "../evaluator/rule.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployEvaluator, deployRolesMod, packCondition } =
+const { deployEvaluator, deployRolesMod, packCondition, deploySafe } =
   createSetup(connection);
 
 /** The first parameter, as a uint256, equals `expected`. */
@@ -65,7 +65,7 @@ describe("Configuration", () => {
   async function setup() {
     const [owner, member] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const evaluator = await deployEvaluator();
@@ -75,6 +75,7 @@ describe("Configuration", () => {
       avatarAddress,
       evaluator.address,
     );
+    await avatar.enableModule(roles.address);
 
     const testContract = await viem.deployContract("TestContract");
     const testContractAddress = testContract.address;

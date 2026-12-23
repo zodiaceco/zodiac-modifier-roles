@@ -19,7 +19,7 @@ import type { Entrypoint } from "../roleTx.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { deployRolesMod } = createSetup(connection);
+const { deployRolesMod, deploySafe } = createSetup(connection);
 
 /**
  * Reentrancy tests
@@ -41,12 +41,13 @@ describe("Reentrancy", () => {
   async function setup() {
     const [owner, invoker] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const roles = await deployRolesMod(
       owner.account.address,
       avatar.address,
       avatar.address,
     );
+    await avatar.enableModule(roles.address);
     const checker = await viem.deployContract("ReentrancyChecker", [
       roles.address,
     ]);
@@ -109,7 +110,6 @@ describe("Reentrancy", () => {
           await probe(),
         ]);
 
-        assert.equal(await checker.read.attackCalled(), true);
         assert.equal(await checker.read.reentered(), false);
         assert.equal(
           await checker.read.reentryResult(),

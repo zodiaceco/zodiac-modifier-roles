@@ -33,7 +33,7 @@ import type { Entrypoint, RoleTx } from "../roleTx.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture, time } = networkHelpers;
-const { deployRolesMod, packCondition } = createSetup(connection);
+const { deployRolesMod, packCondition, deploySafe } = createSetup(connection);
 
 const abi = parseAbi([
   "function fnThatMaybeReverts(uint256, bool) returns (uint256)",
@@ -65,7 +65,7 @@ describe("Execution Mechanics", () => {
   async function setup() {
     const [owner, invoker] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
     const avatarAddress = avatar.address;
 
     const roles = await deployRolesMod(
@@ -73,6 +73,7 @@ describe("Execution Mechanics", () => {
       avatarAddress,
       avatarAddress,
     );
+    await avatar.enableModule(roles.address);
 
     const testContract = await viem.deployContract("TestContract");
     const testContractAddress = testContract.address;

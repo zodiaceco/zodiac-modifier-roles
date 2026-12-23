@@ -9,7 +9,7 @@ import { createSetup } from "../setup.ts";
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
-const { deployRolesMod } = createSetup(connection);
+const { deployRolesMod, deploySafe } = createSetup(connection);
 
 /**
  * onlyOwner tests
@@ -31,7 +31,7 @@ describe("onlyOwner", () => {
   async function setup() {
     const [owner, nonOwner] = await viem.getWalletClients();
 
-    const avatar = await viem.deployContract("TestAvatar");
+    const avatar = await deploySafe();
 
     const roles = await deployRolesMod(
       owner.account.address,
