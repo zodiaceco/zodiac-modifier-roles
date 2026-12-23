@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { concatHex, toFunctionSelector, type Address, type Hex } from "viem";
+import {
+  concatHex,
+  decodeFunctionResult,
+  encodeFunctionData,
+  size,
+  toFunctionSelector,
+  type Address,
+  type Hex,
+} from "viem";
 
 import { network } from "../../network.ts";
-import { Status, call, flattenCondition, setup, w32 } from "../helpers.ts";
+import {
+  Status,
+  call,
+  flattenCondition,
+  setup,
+  w32,
+  type Condition,
+} from "../helpers.ts";
 import {
   Operator,
   and,
@@ -273,6 +288,68 @@ describe("Operands - packed form", () => {
       evaluator,
       "IllFormedRule",
     );
+  });
+
+  async function packWithin30M(condition: Condition) {
+    // `read.pack` does not take a gas limit
+    const publicClient = await viem.getPublicClient();
+    const { data } = await publicClient.call({
+      to: evaluator.address,
+      data: encodeFunctionData({
+        abi: evaluator.abi,
+        functionName: "pack",
+        args: [flattenCondition(condition)],
+      }),
+      gas: 30_000_000n,
+    });
+    return decodeFunctionResult({
+      abi: evaluator.abi,
+      functionName: "pack",
+      data: data!,
+    });
+  }
+
+  it("a condition close to the contract size limit packs within 30M gas", async () => {
+    const x = capture();
+    const [first, ...rest] = Array.from({ length: 500 }, (_, i) =>
+      eq(x, w32(i + 1)),
+    );
+    const packed = await packWithin30M({
+      shape: calldata(tuple(word({ as: x }))),
+      rule: or(first, ...rest),
+    });
+    // header, 3 shapes, 501 rules, 1000 operands, 500 literals
+    assert.equal(size(packed), 8 + 3 * 9 + 501 * 8 + 1000 * 3 + 500 * (2 + 32));
+
+    const permission = await storePackedCondition(packed);
+    const fn = "function fn(uint256)";
+    assert.equal(await evaluate(permission, call(fn, [500n])), Status.Ok);
+    assert.equal(
+      await evaluate(permission, call(fn, [501n])),
+      Status.OrViolation,
+    );
+  });
+
+  it("1,431 pairwise comparisons without literals pack within 30M gas", async () => {
+    const fields = Array.from({ length: 54 }, capture);
+    const [first, ...rest] = fields.map((as) => word({ as }));
+    const comparisons = fields.flatMap((a, i) =>
+      fields.slice(i + 1).map((b) => eq(a, b)),
+    );
+    const packed = await packWithin30M({
+      shape: calldata(tuple(first, ...rest)),
+      rule: or(...comparisons),
+    });
+    const permission = await storePackedCondition(packed);
+    const values = fields.map((_, i) => BigInt(i));
+    const fn = "function fn(uint256[54])";
+    assert.equal(
+      await evaluate(permission, call(fn, [values])),
+      Status.OrViolation,
+    );
+    // Only the last pair matches.
+    values[53] = values[52];
+    assert.equal(await evaluate(permission, call(fn, [values])), Status.Ok);
   });
 
   it("Slice with 2 and with 3 operands (literal and capture bounds) evaluates as written, and rules after it are read at the right offset", async () => {

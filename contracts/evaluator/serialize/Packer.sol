@@ -91,6 +91,8 @@ library Packer {
     uint8 private constant SHAPE_HAS_SELF_CAPTURE = 0x02;
     uint8 private constant SHAPE_HAS_INNER_CAPTURE = 0x04;
 
+    uint256 private constant SHAPE_BYTES = 9;
+    uint256 private constant RULE_BYTES = 8;
     uint256 private constant OPERAND_BYTES = 3;
 
     function pack(
@@ -139,6 +141,7 @@ library Packer {
     ) private pure returns (bytes memory out) {
         Entry[] memory entries = _shapeEntries(shapes, captured);
 
+        out = new bytes(shapes.length * SHAPE_BYTES);
         uint256 nextChild = 1;
         for (uint256 i; i < shapes.length; ++i) {
             Entry memory entry = entries[i];
@@ -148,13 +151,16 @@ library Packer {
             if (captured[i]) flags |= SHAPE_HAS_SELF_CAPTURE;
             if (entry.hasInnerCapture) flags |= SHAPE_HAS_INNER_CAPTURE;
 
-            out = abi.encodePacked(
+            _write(
                 out,
-                uint8((flags << 4) | uint8(shapes[i].encoding)),
-                shapes[i].leadingBytes,
-                uint16(entry.headWords),
-                uint16(entry.childCount),
-                uint16(entry.childCount > 0 ? nextChild - i : 0)
+                i * SHAPE_BYTES,
+                abi.encodePacked(
+                    uint8((flags << 4) | uint8(shapes[i].encoding)),
+                    shapes[i].leadingBytes,
+                    uint16(entry.headWords),
+                    uint16(entry.childCount),
+                    uint16(entry.childCount > 0 ? nextChild - i : 0)
+                )
             );
             nextChild += entry.childCount;
         }
@@ -205,6 +211,7 @@ library Packer {
             ++childCounts[rules[i].parent];
         }
 
+        out = new bytes(rules.length * RULE_BYTES);
         uint256 nextChild = 1;
         uint256 nextOperand;
         for (uint256 i; i < rules.length; ++i) {
@@ -218,13 +225,16 @@ library Packer {
             uint256 childCount = childCounts[i];
             uint256 operandCount = rules[i].operands.length;
 
-            out = abi.encodePacked(
+            _write(
                 out,
-                uint8(operator),
-                uint16(childCount),
-                uint16(childCount > 0 ? nextChild - i : 0),
-                uint8(operandCount),
-                uint16(operandCount > 0 ? nextOperand : 0)
+                i * RULE_BYTES,
+                abi.encodePacked(
+                    uint8(operator),
+                    uint16(childCount),
+                    uint16(childCount > 0 ? nextChild - i : 0),
+                    uint8(operandCount),
+                    uint16(operandCount > 0 ? nextOperand : 0)
+                )
             );
             nextChild += childCount;
             nextOperand += operandCount;
@@ -248,8 +258,13 @@ library Packer {
             uint8 headerFlags
         )
     {
+        (uint256 operandBytes, uint256 literalBytes) = _operandSizes(rules);
+        operands = new bytes(operandBytes);
+        literals = new bytes(literalBytes);
         captured = new bool[](shapeCount);
 
+        uint256 nextOperand;
+        uint256 nextLiteral;
         for (uint256 i; i < rules.length; ++i) {
             Operand[] memory ruleOperands = rules[i].operands;
             for (uint256 j; j < ruleOperands.length; ++j) {
@@ -263,11 +278,14 @@ library Packer {
                 } else if (source == Source.ReturnData) {
                     indexOrOffset = operand.index;
                 } else if (source == Source.Literal) {
-                    indexOrOffset = uint16(literals.length);
-                    literals = abi.encodePacked(
+                    indexOrOffset = uint16(nextLiteral);
+                    nextLiteral = _write(
                         literals,
-                        uint16(operand.literal.length),
-                        operand.literal
+                        nextLiteral,
+                        abi.encodePacked(
+                            uint16(operand.literal.length),
+                            operand.literal
+                        )
                     );
                 } else if (source == Source.From) {
                     headerFlags |= HAS_FROM;
@@ -277,12 +295,52 @@ library Packer {
                     headerFlags |= HAS_VALUE;
                 }
 
-                operands = abi.encodePacked(
+                nextOperand = _write(
                     operands,
-                    uint8((uint8(source) << 4) | uint8(operand.interpretation)),
-                    indexOrOffset
+                    nextOperand,
+                    abi.encodePacked(
+                        uint8(
+                            (uint8(source) << 4) | uint8(operand.interpretation)
+                        ),
+                        indexOrOffset
+                    )
                 );
             }
+        }
+    }
+
+    /// @dev Byte lengths of the operands and literals sections.
+    function _operandSizes(
+        Rule[] memory rules
+    ) private pure returns (uint256 operandBytes, uint256 literalBytes) {
+        for (uint256 i; i < rules.length; ++i) {
+            Operand[] memory operands = rules[i].operands;
+            operandBytes += operands.length * OPERAND_BYTES;
+            for (uint256 j; j < operands.length; ++j) {
+                if (operands[j].source == Source.Literal) {
+                    literalBytes += 2 + operands[j].literal.length;
+                }
+            }
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                 OUTPUT
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev Writes `entry` at `offset` and returns the offset after it.
+    ///      Sections are allocated once and filled in place. Appending with
+    ///      `abi.encodePacked` would copy the section for every entry, and
+    ///      large conditions would exceed the gas cap of an `eth_call`.
+    function _write(
+        bytes memory out,
+        uint256 offset,
+        bytes memory entry
+    ) private pure returns (uint256 end) {
+        end = offset + entry.length;
+        assert(end <= out.length);
+        assembly {
+            mcopy(add(add(out, 0x20), offset), add(entry, 0x20), mload(entry))
         }
     }
 }
