@@ -45,7 +45,7 @@ For changes that address core functionality or would require breaking changes (e
 
 Before being merged into `main`/`master`, PRs that touch any solidity files MUST include:
 
-1. 100% test coverage.
+1. Tests covering every changed behavior.
 2. Singleton deployment to all supported networks (if the resulting bytecode changes).
 3. An audit from a reputable auditor (if any security relevant solidity code changes).
 

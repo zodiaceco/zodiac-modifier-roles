@@ -1,0 +1,8 @@
+# Generated outputs.
+artifacts
+dist
+.claude
+
+# Not owned by this codebase.
+LICENSE.md
+.github/ISSUE_TEMPLATE

@@ -1,29 +1,51 @@
 {
-  "name": "zodiac-roles-monorepo",
-  "private": true,
-  "description": "Zodiac Roles monorepo",
-  "workspaces": [
-    "packages/*"
-  ],
-  "scripts": {
-    "pre-commit": "yarn workspaces foreach run pre-commit",
-    "test": "turbo test",
-    "build": "turbo build",
-    "build:evm": "turbo build --filter=@gnosis-guild/zodiac-core-modifier-roles",
-    "build:sdk": "turbo build --filter=zodiac-roles-sdk",
-    "build:app": "turbo build --filter=zodiac-roles-app",
-    "build:docs": "turbo build --filter=zodiac-roles-docs",
-    "coverage": "yarn workspace @gnosis-guild/zodiac-core-modifier-roles run coverage",
-    "dev": "turbo run dev"
-  },
+  "name": "@zodiaceco/roles-core",
+  "version": "3.0.0",
+  "type": "module",
+  "description": "A Zodiac modifier that allows avatars to enforce granular, role-based, permissions for attached modules.",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gnosisguild/zodiac-modifier-roles.git"
+    "url": "https://github.com/zodiaceco/zodiac-modifier-roles.git"
   },
-  "author": "",
-  "license": "LGPL-3.0+",
-  "packageManager": "yarn@3.7.0",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./contracts/*": "./contracts/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "contracts",
+    "!contracts/__test__"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist artifacts",
+    "compile": "bun scripts/compile.ts",
+    "build": "bun run compile && rm -rf dist && tsc -p tsconfig.build.json && cp artifacts/abis.js artifacts/abis.d.ts dist/",
+    "test": "bun run build && bun test --parallel",
+    "check:types": "bun run build && bun check",
+    "deploy:mastercopy": "bun scripts/deploy-mastercopy.ts",
+    "verify:mastercopy": "bun scripts/verify-mastercopy.ts",
+    "prepack": "bun run build",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check"
+  },
   "dependencies": {
-    "turbo": "^2.5.6"
-  }
+    "@zodiaceco/core-contracts": "file:../core-contracts",
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-solidity": "2.5.0",
+    "solc": "0.8.39",
+    "typescript": "7.1.2"
+  },
+  "packageManager": "bun@1.5.0"
 }
