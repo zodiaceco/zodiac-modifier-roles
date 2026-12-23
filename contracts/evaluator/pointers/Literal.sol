@@ -54,4 +54,16 @@ library LiteralLib {
             }
         }
     }
+
+    /// @dev Hashes the literal's payload in place, excluding its length prefix.
+    function hash(
+        Literal self,
+        uint256 offset
+    ) internal pure returns (bytes32 result) {
+        assembly {
+            let entry := add(self, offset)
+            let length := shr(240, mload(entry))
+            result := keccak256(add(entry, 2), length)
+        }
+    }
 }

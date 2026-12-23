@@ -5,7 +5,7 @@ import type { Hex } from "viem";
 
 import { network } from "../../network.ts";
 import { Status, call, encode, setup, w32 } from "../helpers.ts";
-import { eq, int, uint } from "../rule.ts";
+import { and, eq, int, uint } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
@@ -257,6 +257,29 @@ describe("Operator - Equal", () => {
         rule: eq(buf, payload),
       });
       assert.equal(await run(permission, payload), Status.Ok);
+    });
+
+    it("ignores stale bytes when reusing hash scratch space", async () => {
+      const first = capture();
+      const second = capture();
+      const long = `0x${"ff".repeat(512)}` as Hex;
+      const shape = calldata(
+        tuple(buffer({ as: first }), buffer({ as: second })),
+      );
+      const runPair = async (expected: Hex, actual: Hex) => {
+        const permission = await storeCondition({
+          shape,
+          rule: and(eq(first, long), eq(second, expected)),
+        });
+        return evaluate(
+          permission,
+          call("function fn(bytes,bytes)", [long, actual]),
+        );
+      };
+
+      assert.equal(await runPair("0xab00", "0xab00"), Status.Ok);
+      assert.equal(await runPair("0xab00", "0xab"), Status.NotEqual);
+      assert.equal(await runPair("0xabff", "0xab"), Status.NotEqual);
     });
 
     it("fails when the payload matches but compValue is one byte shorter", async () => {

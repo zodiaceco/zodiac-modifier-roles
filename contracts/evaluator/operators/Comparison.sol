@@ -51,11 +51,11 @@ library Comparison {
          */
         Interpretation i = left.interpretation();
         if (i == Interpretation.Raw) {
-            (bool xOk, bytes memory x) = left.asBytes(captures);
-            (bool yOk, bytes memory y) = right.asBytes(captures);
+            (bool xOk, bytes32 x) = left.asHash(captures);
+            (bool yOk, bytes32 y) = right.asHash(captures);
             if (!xOk || !yOk) return Status.Malformed;
 
-            return _status(operator, keccak256(x) == keccak256(y));
+            return _status(operator, x == y);
         }
 
         (bool aOk, bytes32 a) = left.asWord(captures);

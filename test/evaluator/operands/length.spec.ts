@@ -320,24 +320,16 @@ describe("Operands - Length", () => {
         buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
         buffer({ leadingBytes: 4 }, tuple(word(), array({ as: dead }, word()))),
       );
-      const permission = await storeCondition({
-        shape,
-        rule: eq(len(dead), 0),
-      });
-      assert.equal(
-        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
-        Status.Malformed,
-      );
-
-      // Also via asBytes (`Raw` equality / `Bitmask`)
-      const rawPermission = await storeCondition({
-        shape,
-        rule: eq(raw(len(dead)), w32(0)),
-      });
-      assert.equal(
-        await evaluate(rawPermission, concat(["0xaabbccdd", w32(7)])),
-        Status.Malformed,
-      );
+      const data = concat(["0xaabbccdd", w32(7)]);
+      // Reading, hashing and copying must all distinguish missing from zero.
+      for (const rule of [
+        eq(len(dead), 0),
+        eq(raw(len(dead)), w32(0)),
+        bitmask(len(dead), w32(1), w32(0)),
+      ]) {
+        const permission = await storeCondition({ shape, rule });
+        assert.equal(await evaluate(permission, data), Status.Malformed);
+      }
     });
   });
 

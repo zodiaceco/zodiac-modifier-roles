@@ -40,19 +40,17 @@ library WithinAllowance {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
 
-        (bool ok, bytes32 allowanceKey) = operands.asWord(captures);
-        if (!ok) return Status.Malformed;
+        (bool keyOk, bytes32 allowanceKey) = operands.asWord(captures);
+        (bool amountOk, uint256 amount) = operands.atIndex(1).asUint(captures);
+        if (!keyOk || !amountOk) return Status.Malformed;
 
-        uint256 amount;
-        (ok, amount) = operands.atIndex(1).asUint(captures);
-        if (!ok) return Status.Malformed;
-
+        // In the balance's unit, the spend is `amount / denominator`
         Status status;
         uint256 denominator;
         (status, amount, denominator) = Units.align(
             amount,
             1,
-            operands.advance(2),
+            operands.atIndex(2),
             operandCount - 2,
             captures
         );

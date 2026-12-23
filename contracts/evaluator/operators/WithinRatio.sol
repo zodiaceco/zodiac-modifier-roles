@@ -38,25 +38,18 @@ library WithinRatio {
         (Operand operands, uint256 operandCount) = rule.operands(ctx.operands);
         Captures memory captures = ctx.captures;
 
-        (bool ok, uint256 referenceAmount) = operands.asUint(captures);
-        if (!ok) return Status.Malformed;
-
-        uint256 relativeAmount;
-        (ok, relativeAmount) = operands.atIndex(1).asUint(captures);
-        if (!ok) return Status.Malformed;
-
-        uint256 minRatio;
-        (ok, minRatio) = operands.atIndex(2).asUint(captures);
-        if (!ok) return Status.Malformed;
-
-        uint256 maxRatio;
-        (ok, maxRatio) = operands.atIndex(3).asUint(captures);
-        if (!ok) return Status.Malformed;
+        (bool refOk, uint256 referenceAmount) = operands.asUint(captures);
+        (bool relOk, uint256 relativeAmount) = operands.atIndex(1).asUint(
+            captures
+        );
+        (bool minOk, uint256 minRatio) = operands.atIndex(2).asUint(captures);
+        (bool maxOk, uint256 maxRatio) = operands.atIndex(3).asUint(captures);
+        if (!refOk || !relOk || !minOk || !maxOk) return Status.Malformed;
 
         (status, referenceAmount, relativeAmount) = Units.align(
             referenceAmount,
             relativeAmount,
-            operands.advance(4),
+            operands.atIndex(4),
             operandCount - 4,
             captures
         );
