@@ -189,11 +189,10 @@ describe("Operands - To", () => {
   });
 
   it("fails as Malformed against a zero capture", async () => {
-    const live = capture();
     const dead = capture();
     const permission = await storeCondition({
       shape: buffer(
-        buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+        buffer({ leadingBytes: 4 }, tuple(word())),
         buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
       ),
       rule: eq(dead, to),

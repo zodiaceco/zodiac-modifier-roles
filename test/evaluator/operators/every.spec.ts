@@ -86,15 +86,11 @@ describe("Operator - Every", () => {
     it("static tuples ((uint256, address)[])", async () => {
       const fn = "function fn((uint256,address)[])";
       const items = capture();
-      const pair = capture();
       const amount = capture();
       const addr = capture();
       const shape = calldata(
         tuple(
-          array(
-            { as: items },
-            tuple({ as: pair }, word({ as: amount }), word({ as: addr })),
-          ),
+          array({ as: items }, tuple(word({ as: amount }), word({ as: addr }))),
         ),
       );
       const rule = every(
@@ -389,12 +385,8 @@ describe("Operator - Every", () => {
       const xs = capture();
       const x = capture();
       const ys = capture();
-      const y = capture();
       let shape = calldata(
-        tuple(
-          array({ as: xs }, word({ as: x })),
-          array({ as: ys }, word({ as: y })),
-        ),
+        tuple(array({ as: xs }, word({ as: x })), array({ as: ys }, word())),
       );
       let permission = await storeCondition({
         shape,
@@ -412,12 +404,11 @@ describe("Operator - Every", () => {
       // Third array differs
       const fn3 = "function fn(uint256[],uint256[],uint256[])";
       const zs = capture();
-      const z = capture();
       shape = calldata(
         tuple(
           array({ as: xs }, word({ as: x })),
-          array({ as: ys }, word({ as: y })),
-          array({ as: zs }, word({ as: z })),
+          array({ as: ys }, word()),
+          array({ as: zs }, word()),
         ),
       );
       permission = await storeCondition({
@@ -573,13 +564,12 @@ describe("Operator - Every", () => {
     it("fails with Malformed on a zero array capture (never vacuous Ok), single and zipped", async () => {
       const items = capture();
       const item = capture();
-      const fallback = capture();
       let shape = buffer(
         buffer(
           { leadingBytes: 4 },
           tuple(array({ as: items }, word({ as: item }))),
         ),
-        buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
+        buffer({ leadingBytes: 4 }, tuple(word())),
       );
       let permission = await storeCondition({
         shape,
@@ -592,16 +582,15 @@ describe("Operator - Every", () => {
 
       // Zipped: first array captured, second array in a missed variant branch
       const otherItems = capture();
-      const otherItem = capture();
       shape = calldata(
         tuple(
           array({ as: items }, word({ as: item })),
           buffer(
             buffer(
               { leadingBytes: 0 },
-              tuple(array({ as: otherItems }, word({ as: otherItem }))),
+              tuple(array({ as: otherItems }, word())),
             ),
-            buffer({ leadingBytes: 0 }, tuple(word({ as: fallback }))),
+            buffer({ leadingBytes: 0 }, tuple(word())),
           ),
         ),
       );
@@ -622,18 +611,13 @@ describe("Operator - Every", () => {
       const fn = "function fn(bytes[])";
       const items = capture();
       const a1 = capture();
-      const a2 = capture();
-      const b1 = capture();
       const shape = calldata(
         tuple(
           array(
             { as: items },
             buffer(
-              buffer(
-                { leadingBytes: 4 },
-                tuple(word({ as: a1 }), word({ as: a2 })),
-              ),
-              buffer({ leadingBytes: 4 }, tuple(word({ as: b1 }))),
+              buffer({ leadingBytes: 4 }, tuple(word({ as: a1 }), word())),
+              buffer({ leadingBytes: 4 }, tuple(word())),
             ),
           ),
         ),
@@ -661,17 +645,13 @@ describe("Operator - Every", () => {
       const fn = "function fn(bytes[])";
       const items = capture();
       const a1 = capture();
-      const a2 = capture();
       const b1 = capture();
       const shape = calldata(
         tuple(
           array(
             { as: items },
             buffer(
-              buffer(
-                { leadingBytes: 4 },
-                tuple(word({ as: a1 }), word({ as: a2 })),
-              ),
+              buffer({ leadingBytes: 4 }, tuple(word({ as: a1 }), word())),
               buffer({ leadingBytes: 4 }, tuple(word({ as: b1 }))),
             ),
           ),

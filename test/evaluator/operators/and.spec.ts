@@ -67,14 +67,10 @@ describe("Operator - And", () => {
   it("reports Malformed from a child reading a zero capture", async () => {
     // The second branch needs two words, and gets one
     const first = capture();
-    const secondA = capture();
     const secondB = capture();
     const shape = buffer(
       buffer({ leadingBytes: 4 }, tuple(word({ as: first }))),
-      buffer(
-        { leadingBytes: 4 },
-        tuple(word({ as: secondA }), word({ as: secondB })),
-      ),
+      buffer({ leadingBytes: 4 }, tuple(word(), word({ as: secondB }))),
     );
     const rule = and(eq(first, w32(7)), eq(secondB, w32(7)));
     const permission = await storeCondition({ shape, rule });

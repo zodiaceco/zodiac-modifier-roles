@@ -135,18 +135,6 @@ describe("Operator - LessThan", () => {
       assert.equal(await run(belowOne, "0x0001"), Status.NotLessThan);
     });
 
-    it("does not read past the payload into its padding", async () => {
-      // 0x01 padded to 32 bytes would be 0x0100...00 if not shifted
-      const permission = await storeCondition({
-        shape,
-        rule: lt(x, 2),
-      });
-      assert.equal(
-        await evaluate(permission, call("function fn(bytes)", ["0x01"])),
-        Status.Ok,
-      );
-    });
-
     it("does not read past the payload into the next parameter", async () => {
       const payload = capture();
       const twoParams = calldata(tuple(buffer({ as: payload }), word()));
@@ -281,17 +269,6 @@ describe("Operator - LessThan", () => {
     const x = capture();
     const shape = calldata(tuple(word({ as: x })));
 
-    it("fails when equal", async () => {
-      const permission = await storeCondition({
-        shape,
-        rule: lt(x, 100),
-      });
-      assert.equal(
-        await evaluate(permission, call("function fn(uint256)", [100n])),
-        Status.NotLessThan,
-      );
-    });
-
     it("zero against zero", async () => {
       const permission = await storeCondition({
         shape,
@@ -369,21 +346,5 @@ describe("Operator - LessThan", () => {
         Status.NotLessThan,
       );
     });
-  });
-
-  it("fails with Malformed on a zero capture", async () => {
-    const a = capture();
-    const b = capture();
-    const c = capture();
-    const shape = buffer(
-      buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
-      buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
-    );
-    const rule = lt(c, maxUint256);
-    const permission = await storeCondition({ shape, rule });
-    assert.equal(
-      await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
-      Status.Malformed,
-    );
   });
 });

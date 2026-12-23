@@ -333,10 +333,9 @@ describe("AbiScanner - buffer forms", () => {
 
     it("reads the root as a variant", async () => {
       const a = capture();
-      const b = capture();
       const c = capture();
       const shape = buffer(
-        buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word({ as: b }))),
+        buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word())),
         buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
       );
       const data = concat(["0xaabbccdd", w32(7)]);

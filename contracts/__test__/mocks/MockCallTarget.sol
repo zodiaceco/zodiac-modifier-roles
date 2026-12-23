@@ -116,17 +116,6 @@ contract MockCallTarget {
         stored = x;
         return x;
     }
-
-    function echoOrBurnGas(
-        uint256 x,
-        uint256 burnIterations
-    ) external pure returns (uint256) {
-        uint256 acc = x;
-        for (uint256 i; i < burnIterations; ++i) {
-            acc = uint256(keccak256(abi.encode(acc)));
-        }
-        return burnIterations == 0 ? x : acc;
-    }
 }
 
 /// @dev Returns `keccak256(msg.data)` and `msg.data.length` for any call, so

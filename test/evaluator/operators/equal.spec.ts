@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { concat, maxUint256, numberToHex, pad, zeroAddress } from "viem";
+import { maxUint256, numberToHex, pad, zeroAddress } from "viem";
 import type { Hex } from "viem";
 
 import { network } from "../../network.ts";
@@ -435,24 +435,6 @@ describe("Operator - Equal", () => {
       assert.equal(
         await evaluate(permission, call("function fn(int8)", [-3])),
         Status.Ok,
-      );
-    });
-  });
-
-  describe("Zero capture", () => {
-    it("fails with Malformed", async () => {
-      const a = capture();
-      const b = capture();
-      const c = capture();
-      const shape = buffer(
-        buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
-        buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
-      );
-      const rule = eq(c, w32(0));
-      const permission = await storeCondition({ shape, rule });
-      assert.equal(
-        await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
-        Status.Malformed,
       );
     });
   });

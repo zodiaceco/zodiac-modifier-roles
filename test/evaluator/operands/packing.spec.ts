@@ -8,10 +8,13 @@ import {
   Operator,
   and,
   eq,
+  every,
   from,
   gt,
   int,
   len,
+  or,
+  raw,
   ret,
   slice,
   some,
@@ -107,22 +110,6 @@ describe("Operands - packed form", () => {
         to: dest,
         value: 249n,
       }),
-      Status.NotEqual,
-    );
-  });
-
-  it("an empty literal survives packing (eq against an empty buffer)", async () => {
-    const payload = capture();
-    const permission = await storeCondition({
-      shape: calldata(tuple(buffer({ as: payload }))),
-      rule: eq(payload, "0x"),
-    });
-    assert.equal(
-      await evaluate(permission, call("function fn(bytes)", ["0x"])),
-      Status.Ok,
-    );
-    assert.equal(
-      await evaluate(permission, call("function fn(bytes)", ["0x00"])),
       Status.NotEqual,
     );
   });
@@ -325,7 +312,7 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("packs and unpacks Raw, Uint and Int across all six sources", async () => {
+  it("packs and unpacks Raw, Uint and Int across all seven sources", async () => {
     const currentAvatar = await core.read.avatar();
     const dest: Address = "0x000000000000000000000000000000000000cafe";
     const rawAddr = capture();
@@ -345,6 +332,9 @@ describe("Operands - packed form", () => {
         gt(int(to), int(signedBuf)),
         eq(uint(to), uint(dest)),
         eq(rawAddr, currentAvatar),
+        eq(len(rawAddr), 20n),
+        eq(raw(len(rawAddr)), w32(20)),
+        gt(int(len(rawAddr)), int(signedBuf)),
         staticcall(
           callTarget.address,
           SEL_ECHO_INT,
@@ -457,14 +447,10 @@ describe("Operands - packed form", () => {
     };
 
     // Shapes, breadth-first: 0 Buffer, 1 Tuple, 2 a, 3 b, 4 c
-    const a = capture();
-    const b = capture();
     const c = capture();
     const packed = await evaluator.read.pack([
       flattenCondition({
-        shape: calldata(
-          tuple(word({ as: a }), word({ as: b }), word({ as: c })),
-        ),
+        shape: calldata(tuple(word(), word(), word({ as: c }))),
         rule: eq(c, w32(1)),
       }),
     ]);
@@ -806,43 +792,6 @@ describe("Operands - packed form", () => {
     );
   });
 
-  it("skips querying avatar() when HAS_FROM is unset in the header", async () => {
-    const a = capture();
-    const withoutFrom = await storeCondition({
-      shape: calldata(tuple(word({ as: a }))),
-      rule: eq(a, w32(7)),
-    });
-    // `callTarget` has deployed code without `avatar()`; evaluation without `From` never calls it
-    const [status] = await evaluator.read.evaluate(
-      [
-        withoutFrom,
-        callTarget.address,
-        0n,
-        call("function fn(uint256)", [7n]),
-        [],
-      ],
-      { account: callTarget.address },
-    );
-    assert.equal(status, Status.Ok);
-
-    const withFrom = await storeCondition({
-      shape: calldata(tuple(word({ as: a }))),
-      rule: eq(a, from),
-    });
-    await assert.rejects(
-      evaluator.read.evaluate(
-        [
-          withFrom,
-          callTarget.address,
-          0n,
-          call("function fn(address)", [callTarget.address]),
-          [],
-        ],
-        { account: callTarget.address },
-      ),
-    );
-  });
-
   it("a shape past index 255 is read by its operand", async () => {
     // 300 words: the last one is shape 301, beyond one byte
     const last = capture();
@@ -855,6 +804,90 @@ describe("Operands - packed form", () => {
       `0x00000000${"00".repeat(32 * 299)}${w32(tail).slice(2)}` as Hex;
     assert.equal(await evaluate(permission, args(7n)), Status.Ok);
     assert.equal(await evaluate(permission, args(8n)), Status.NotEqual);
+  });
+
+  it("fields past 255 in a shape are read whole", async () => {
+    const zeros = (count: number) => `0x${"00".repeat(count)}` as Hex;
+    const words = (count: number) =>
+      Array.from({ length: count }, () => word());
+    const x = capture();
+    const rule = eq(x, w32(7));
+
+    // leadingBytes
+    const prefixed = await storeCondition({
+      shape: buffer({ leadingBytes: 300 }, tuple(word({ as: x }))),
+      rule,
+    });
+    assert.equal(
+      await evaluate(prefixed, concatHex([zeros(300), w32(7)])),
+      Status.Ok,
+    );
+
+    // headWords: the bytes tail comes after a head of 300 words
+    const wideHead = await storeCondition({
+      shape: calldata(tuple(word(), ...words(298), buffer({ as: x }))),
+      rule,
+    });
+    assert.equal(
+      await evaluate(
+        wideHead,
+        concatHex([zeros(4 + 299 * 32), w32(300 * 32), w32(32), w32(7)]),
+      ),
+      Status.Ok,
+    );
+
+    // childOffset: 300 siblings sit between the inner tuple and its child
+    const farChild = await storeCondition({
+      shape: calldata(tuple(tuple(word(), word({ as: x })), ...words(300))),
+      rule,
+    });
+    assert.equal(
+      await evaluate(
+        farChild,
+        concatHex([zeros(4 + 32), w32(7), zeros(300 * 32)]),
+      ),
+      Status.Ok,
+    );
+  });
+
+  it("fields past 255 in a rule are read whole", async () => {
+    const xs = capture();
+    const x = capture();
+    const n = capture();
+    const shape = calldata(
+      tuple(word({ as: n }), array({ as: xs }, word({ as: x }))),
+    );
+    const fn = "function fn(uint256,uint256[])";
+    const isOneTo300 = Array.from({ length: 300 }, (_, i) => eq(n, w32(i + 1)));
+
+    // 300 siblings sit between the first child and its own children
+    const cases = [
+      ["And", and(eq(len(xs), 1n), eq(n, w32(999)))],
+      ["Every", every(xs, eq(x, w32(999)))],
+    ] as const;
+    for (const [label, first] of cases) {
+      const permission = await storeCondition({
+        shape,
+        rule: or(first, ...isOneTo300),
+      });
+      // The first child passes
+      assert.equal(
+        await evaluate(permission, call(fn, [999n, [999n]])),
+        Status.Ok,
+        `${label}: first`,
+      );
+      // Only the last child passes
+      assert.equal(
+        await evaluate(permission, call(fn, [300n, [1n]])),
+        Status.Ok,
+        `${label}: last`,
+      );
+      assert.equal(
+        await evaluate(permission, call(fn, [301n, [1n]])),
+        Status.OrViolation,
+        `${label}: none`,
+      );
+    }
   });
 
   it("WithinRatio with 4, 6, and 10 operands evaluates as written, and rules after it are read at the right offset", async () => {

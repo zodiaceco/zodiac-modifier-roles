@@ -9,7 +9,7 @@ import {
 
 import { network } from "../../network.ts";
 import { Status, call, encode, setup, w32 } from "../helpers.ts";
-import { and, eq, every, from, to, uint, value } from "../rule.ts";
+import { and, eq, every, from, len, or, to, uint, value } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
@@ -347,6 +347,30 @@ describe("AbiScanner - captures", () => {
       );
     });
 
+    it("captures a payload longer than 65,535 bytes, and one that starts after it", async () => {
+      const long = capture();
+      const after = capture();
+      const permission = await storeCondition({
+        shape: calldata(tuple(buffer({ as: long }), buffer({ as: after }))),
+        rule: and(eq(len(long), 70_000n), eq(after, "0xbb")),
+      });
+      const longFn = "function fn(bytes,bytes)";
+      const filler = (size: number) => `0x${"cc".repeat(size)}` as const;
+      assert.equal(
+        await evaluate(permission, call(longFn, [filler(70_000), "0xbb"])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(permission, call(longFn, [filler(70_000), "0xcc"])),
+        Status.NotEqual,
+      );
+      // 65,536 bytes fewer
+      assert.equal(
+        await evaluate(permission, call(longFn, [filler(4_464), "0xbb"])),
+        Status.NotEqual,
+      );
+    });
+
     it("captures a string", async () => {
       const rule = eq(payload, stringToHex("hello"));
       const permission = await storeCondition({ shape, rule });
@@ -599,7 +623,7 @@ describe("AbiScanner - captures", () => {
           buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
           buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
         ),
-        rule: eq(live, w32(42)),
+        rule: or(eq(dead, w32(42)), eq(live, w32(42))),
       });
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [42n])),
@@ -607,7 +631,7 @@ describe("AbiScanner - captures", () => {
       );
       assert.equal(
         await evaluate(permission, call("function fn(uint256)", [43n])),
-        Status.NotEqual,
+        Status.OrViolation,
       );
     });
   });

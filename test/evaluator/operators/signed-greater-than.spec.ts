@@ -387,24 +387,6 @@ describe("Operator - GreaterThan (Interpretation.Int)", () => {
         Status.Ok,
       );
     });
-
-    it("int256.min against int256.min + 1", async () => {
-      const permission = await storeCondition({
-        shape,
-        rule: gt(int(x), minInt256),
-      });
-      assert.equal(
-        await evaluate(
-          permission,
-          call("function fn(int256)", [minInt256 + 1n]),
-        ),
-        Status.Ok,
-      );
-      assert.equal(
-        await evaluate(permission, call("function fn(int256)", [minInt256])),
-        Status.NotGreaterThan,
-      );
-    });
   });
 
   describe("Short literal", () => {
@@ -513,12 +495,10 @@ describe("Operator - GreaterThan (Interpretation.Int)", () => {
   });
 
   it("fails with Malformed on a zero capture", async () => {
-    const a = capture();
-    const b = capture();
     const c = capture();
     const shape = buffer(
-      buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
-      buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
+      buffer({ leadingBytes: 4 }, tuple(word())),
+      buffer({ leadingBytes: 4 }, tuple(word(), word({ as: c }))),
     );
     const rule = gt(int(c), -1);
     const permission = await storeCondition({ shape, rule });

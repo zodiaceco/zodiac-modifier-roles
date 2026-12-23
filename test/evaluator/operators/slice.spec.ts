@@ -1399,11 +1399,10 @@ describe("Operator - Slice", () => {
       const deadBuf = capture();
       const deadArr = capture();
       const deadElem = capture();
-      const live = capture();
 
       const bufPermission = await storeCondition({
         shape: buffer(
-          buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+          buffer({ leadingBytes: 4 }, tuple(word())),
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: deadBuf }))),
         ),
         rule: slice(deadBuf, 0, 0, eq(deadBuf, "0x")),
@@ -1415,7 +1414,7 @@ describe("Operator - Slice", () => {
 
       const arrPermission = await storeCondition({
         shape: buffer(
-          buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+          buffer({ leadingBytes: 4 }, tuple(word())),
           buffer(
             { leadingBytes: 4 },
             tuple(word(), array({ as: deadArr }, word({ as: deadElem }))),

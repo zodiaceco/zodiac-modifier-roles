@@ -309,12 +309,10 @@ describe("Comparison widths & interpretations", () => {
 
   describe("Zero capture", () => {
     it("all interpretation and operator combinations fail with Malformed on a branch that did not match", async () => {
-      const a = capture();
-      const b = capture();
       const c = capture();
       const shape = buffer(
-        buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
-        buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
+        buffer({ leadingBytes: 4 }, tuple(word())),
+        buffer({ leadingBytes: 4 }, tuple(word(), word({ as: c }))),
       );
       const data = concat(["0xaabbccdd", w32(7)]);
       const rules = [

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import {
   concat,
-  encodeFunctionData,
   keccak256,
+  maxUint256,
   pad,
   size,
   toFunctionSelector,
@@ -31,20 +31,15 @@ import {
   uint,
   value,
   withinAllowance,
+  withinRatio,
   type OperandInput,
 } from "../rule.ts";
 import { array, buffer, calldata, capture, tuple, word } from "../shape.ts";
 
 const connection = await network.create();
 const { viem } = connection;
-const {
-  evaluator,
-  core,
-  storeCondition,
-  storeRejectedRule,
-  evaluate,
-  evaluateResult,
-} = await setup(connection);
+const { core, storeCondition, storeRejectedRule, evaluate, evaluateResult } =
+  await setup(connection);
 
 const target = await viem.deployContract("MockCallTarget");
 const target2 = await viem.deployContract("MockCallTarget");
@@ -76,11 +71,9 @@ const SEL_RETURN_INDEXED = toFunctionSelector(
 );
 const SEL_ALWAYS_REVERTS = toFunctionSelector("function alwaysReverts()");
 const SEL_WRITE_STATE = toFunctionSelector("function writeState(uint256)");
-const SEL_ECHO_OR_BURN = toFunctionSelector(
-  "function echoOrBurnGas(uint256,uint256)",
-);
 
 const FN_UINT = "function fn(uint256)";
+const FN_TWO_UINTS = "function fn(uint256,uint256)";
 const FN_INT = "function fn(int256)";
 const FN_BYTES = "function fn(bytes)";
 const FN_TWO_BYTES = "function fn(bytes,bytes)";
@@ -159,12 +152,11 @@ describe("Operator - Call", () => {
       assert.equal(await evaluate(permission, "0x"), Status.Ok);
     });
 
-    it("an uncaptured calldata operand is Malformed", async () => {
-      const live = capture();
+    it("a zero capture as the calldata is Malformed", async () => {
       const dead = capture();
       const permission = await storeCondition({
         shape: buffer(
-          buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+          buffer({ leadingBytes: 4 }, tuple(word())),
           buffer({ leadingBytes: 4 }, tuple(word(), buffer({ as: dead }))),
         ),
         rule: staticcall(target.address, dead, eq(uint(ret(0)), 42n)),
@@ -517,25 +509,32 @@ describe("Operator - Call", () => {
       );
     });
 
-    it("an uncaptured argument is Malformed", async () => {
-      const live = capture();
-      const dead = capture();
-      const permission = await storeCondition({
-        shape: buffer(
-          buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
-          buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
-        ),
-        rule: staticcall(
-          target.address,
-          SEL_ECHO_UINT,
-          [uint(dead)],
-          eq(uint(ret(0)), 0n),
-        ),
-      });
-      assert.equal(
-        await evaluate(permission, call(FN_UINT, [1n])),
-        Status.Malformed,
+    it("a zero capture as a Uint or Raw argument is Malformed", async () => {
+      const missed = capture();
+      const shape = buffer(
+        buffer({ leadingBytes: 4 }, tuple(word())),
+        buffer({ leadingBytes: 4 }, tuple(word(), word({ as: missed }))),
       );
+      // The target ignores its arguments, so the call passes if it is made
+      for (const arg of [uint(missed), raw(missed)]) {
+        const permission = await storeCondition({
+          shape,
+          rule: staticcall(
+            target.address,
+            SEL_CONSTANT,
+            [arg],
+            eq(uint(ret(0)), 42n),
+          ),
+        });
+        assert.equal(
+          await evaluate(permission, call(FN_TWO_UINTS, [1n, 2n])),
+          Status.Ok,
+        );
+        assert.equal(
+          await evaluate(permission, call(FN_UINT, [1n])),
+          Status.Malformed,
+        );
+      }
     });
   });
 
@@ -740,12 +739,11 @@ describe("Operator - Call", () => {
       }
     });
 
-    it("an uncaptured target is Malformed", async () => {
-      const live = capture();
+    it("a zero capture as the target is Malformed", async () => {
       const dead = capture();
       const permission = await storeCondition({
         shape: buffer(
-          buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+          buffer({ leadingBytes: 4 }, tuple(word())),
           buffer({ leadingBytes: 4 }, tuple(word(), word({ as: dead }))),
         ),
         rule: staticcall(dead, SEL_CONSTANT, eq(uint(ret(0)), 42n)),
@@ -1228,71 +1226,38 @@ describe("Operator - Call", () => {
       );
     });
 
-    it("Some stops calling at the first matching element", async () => {
+    it("Some stops at the first matching element", async () => {
       const xs = capture();
       const x = capture();
-      const burns = capture();
-      const burn = capture();
-
+      // Echoing maxUint256 overflows the ratio, which reverts the evaluation
       const cfg = await storeCondition({
-        shape: calldata(
-          tuple(
-            array({ as: xs }, word({ as: x })),
-            array({ as: burns }, word({ as: burn })),
-          ),
-        ),
+        shape: calldata(tuple(array({ as: xs }, word({ as: x })))),
         rule: some(
-          [xs, burns],
+          xs,
           staticcall(
             target.address,
-            SEL_ECHO_OR_BURN,
-            [uint(x), uint(burn)],
-            eq(uint(ret(0)), 7n),
+            SEL_ECHO_UINT,
+            [uint(x)],
+            withinRatio(ret(0), 7n, { minBps: 10000, maxBps: 10000 }),
           ),
         ),
       });
+      const fn = "function fn(uint256[])";
 
-      const fn = "function fn(uint256[],uint256[])";
-      const publicClient = await viem.getPublicClient();
-      const gasOf = (data: Hex) =>
-        publicClient.estimateGas({
-          to: core.address,
-          data: encodeFunctionData({
-            abi: core.abi,
-            functionName: "evaluate",
-            args: [evaluator.address, cfg, zeroAddress, 0n, data, []],
-          }),
-        });
-
-      // Element 0 matches. Element 1 would burn gas if it were called
-      const stopsBeforeBurn = call(fn, [
-        [7n, 8n],
-        [0n, 400n],
-      ]);
-      // Same, with nothing to burn on element 1
-      const stopsBeforeCheap = call(fn, [
-        [7n, 8n],
-        [0n, 0n],
-      ]);
-      // Element 0 misses and burns. Element 1 matches
-      const burnsThenMatches = call(fn, [
-        [8n, 7n],
-        [400n, 0n],
-      ]);
-
-      assert.equal(await evaluate(cfg, stopsBeforeBurn), Status.Ok);
-      assert.equal(await evaluate(cfg, stopsBeforeCheap), Status.Ok);
-      assert.equal(await evaluate(cfg, burnsThenMatches), Status.Ok);
-
-      const beforeBurn = await gasOf(stopsBeforeBurn);
-      const beforeCheap = await gasOf(stopsBeforeCheap);
-      const afterBurn = await gasOf(burnsThenMatches);
-
-      // The burn is expensive when its element is called
-      assert.ok(afterBurn - beforeBurn > 20_000n);
-      // And costs nothing when Some has already stopped: what is left is the
-      // calldata cost of the two non-zero bytes of 400
-      assert.ok(beforeBurn - beforeCheap < 1_000n);
+      // Behind the match, it is never reached
+      assert.equal(
+        await evaluate(cfg, call(fn, [[7n, maxUint256]])),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(cfg, call(fn, [[8n, 7n, maxUint256]])),
+        Status.Ok,
+      );
+      // Ahead of the match, it is
+      await viem.assertions.revertWithPanic(
+        evaluate(cfg, call(fn, [[8n, maxUint256, 7n]])),
+        0x11,
+      );
     });
 
     it("a failing call on one element does not end Some", async () => {

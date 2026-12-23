@@ -50,10 +50,9 @@ describe("Operator - Or", () => {
     // One word: the first branch does not fit, and its child comes first
     // Two readings of the calldata: two words, or one
     const a = capture();
-    const b = capture();
     const c = capture();
     const shape = buffer(
-      buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word({ as: b }))),
+      buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word())),
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
@@ -67,10 +66,9 @@ describe("Operator - Or", () => {
   it("fails with OrViolation when no variant branch fits", async () => {
     // Two readings of the calldata: two words, or one
     const a = capture();
-    const b = capture();
     const c = capture();
     const shape = buffer(
-      buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word({ as: b }))),
+      buffer({ leadingBytes: 4 }, tuple(word({ as: a }), word())),
       buffer({ leadingBytes: 4 }, tuple(word({ as: c }))),
     );
     const rule = or(eq(a, w32(7)), eq(c, w32(7)));
@@ -80,8 +78,7 @@ describe("Operator - Or", () => {
 
   it("does not fall through malformed calldata outside a variant", async () => {
     const a = capture();
-    const b = capture();
-    const shape = calldata(tuple(word({ as: a }), word({ as: b })));
+    const shape = calldata(tuple(word({ as: a }), word()));
     const rule = or(eq(a, w32(7)), eq(a, w32(8)));
     const permission = await storeCondition({ shape, rule });
     assert.equal(

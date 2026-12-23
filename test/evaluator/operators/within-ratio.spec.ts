@@ -12,6 +12,8 @@ import { network } from "../../network.ts";
 import { Status, call, setup } from "../helpers.ts";
 import {
   eq,
+  int,
+  Operator,
   or,
   ret,
   staticcall,
@@ -262,6 +264,32 @@ describe("Operator - WithinRatio", () => {
           cfg,
           call(FN_TWO, [1000n * 10n ** 6n, 1011n * 10n ** 27n]),
         ),
+        Status.RatioAboveMax,
+      );
+    });
+
+    it("reads the decimals of either side from a capture", async () => {
+      const decimals = capture();
+      const shape = calldata(tuple(word({ as: decimals })));
+      const bounds = { minBps: 10000, maxBps: 10000 };
+
+      const ofRef = await storeCondition({
+        shape,
+        rule: withinRatio(5000n, 5n, { ...bounds, refDecimals: decimals }),
+      });
+      assert.equal(await evaluate(ofRef, call(FN_ONE, [3n])), Status.Ok);
+      assert.equal(
+        await evaluate(ofRef, call(FN_ONE, [2n])),
+        Status.RatioBelowMin,
+      );
+
+      const ofRel = await storeCondition({
+        shape,
+        rule: withinRatio(5n, 5000n, { ...bounds, relDecimals: decimals }),
+      });
+      assert.equal(await evaluate(ofRel, call(FN_ONE, [3n])), Status.Ok);
+      assert.equal(
+        await evaluate(ofRel, call(FN_ONE, [2n])),
         Status.RatioAboveMax,
       );
     });
@@ -755,7 +783,7 @@ describe("Operator - WithinRatio", () => {
   });
 
   describe("malformed operands", () => {
-    it("an uncaptured amount or bound operand is Malformed", async () => {
+    it("a zero capture as an amount, bound or decimals is Malformed", async () => {
       const reverting = await viem.deployContract("MockPricingReverting");
       const missed = capture();
       const present = capture();
@@ -766,21 +794,27 @@ describe("Operator - WithinRatio", () => {
       const oneArg = call(FN_ONE, [42n]);
 
       const cases: [string, ReturnType<typeof withinRatio>][] = [
+        ["ref", withinRatio(missed, present, { minBps: 9000, maxBps: 11000 })],
+        ["rel", withinRatio(present, missed, { maxBps: 11000 })],
         [
-          "uncaptured ref",
-          withinRatio(missed, present, { minBps: 9000, maxBps: 11000 }),
-        ],
-        ["uncaptured rel", withinRatio(present, missed, { maxBps: 11000 })],
-        [
-          "uncaptured minBps",
+          "minBps",
           withinRatio(present, present, { minBps: missed, maxBps: 11000 }),
         ],
         [
-          "uncaptured maxBps",
+          "maxBps",
           withinRatio(present, present, { minBps: 9000, maxBps: missed }),
         ],
+        // Were they read as 0, equal amounts would pass
         [
-          "uncaptured ref before reverting adapter",
+          "refDecimals",
+          withinRatio(present, present, { minBps: 9000, refDecimals: missed }),
+        ],
+        [
+          "relDecimals",
+          withinRatio(present, present, { minBps: 9000, relDecimals: missed }),
+        ],
+        [
+          "ref before reverting adapter",
           withinRatio(missed, present, {
             minBps: 9000,
             maxBps: 11000,
@@ -833,7 +867,25 @@ describe("Operator - WithinRatio", () => {
       }
     });
 
-    it("uncaptured params are Malformed, even with an empty adapter", async () => {
+    it("a negative Int amount is Malformed", async () => {
+      const amount = capture();
+      const shape = calldata(tuple(word({ as: amount })));
+      const bounds = [uint(10000), uint(10000)];
+      for (const operands of [
+        [int(amount), uint(5n), ...bounds],
+        [uint(5n), int(amount), ...bounds],
+      ]) {
+        const cfg = await storeCondition({
+          shape,
+          rule: { operator: Operator.WithinRatio, operands },
+        });
+        const fn = "function fn(int256)";
+        assert.equal(await evaluate(cfg, call(fn, [5n])), Status.Ok);
+        assert.equal(await evaluate(cfg, call(fn, [-5n])), Status.Malformed);
+      }
+    });
+
+    it("a zero capture as params is Malformed, even with an empty adapter", async () => {
       const adapter = await viem.deployContract("MockPricingParameterized");
       await adapter.write.setPrice(["0xaa", 10n ** 18n]);
 

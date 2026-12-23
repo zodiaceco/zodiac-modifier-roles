@@ -16,7 +16,10 @@ import {
   and,
   eq,
   every,
+  int,
+  Operator,
   or,
+  raw,
   ret,
   slice,
   some,
@@ -422,6 +425,33 @@ describe("Operator - WithinAllowance", () => {
       );
     });
 
+    it("reads the decimals of either side from a capture", async () => {
+      const key = nextKey();
+      await core.write.setAllowance([key, 5000n, 1n]);
+      const decimals = capture();
+      const shape = calldata(tuple(word({ as: decimals })));
+
+      const ofBalance = await storeCondition({
+        shape,
+        rule: withinAllowance(key, 5n, { balanceDecimals: decimals }),
+      });
+      const up = await evaluateResult(ofBalance, call(FN_ONE, [3n]));
+      assert.equal(up.status, Status.Ok);
+      assert.equal(up.consumptions[0].consumed, 5000n);
+      assert.equal(
+        await evaluate(ofBalance, call(FN_ONE, [4n])),
+        Status.AllowanceExceeded,
+      );
+
+      const ofInput = await storeCondition({
+        shape,
+        rule: withinAllowance(key, 5000n, { inputDecimals: decimals }),
+      });
+      const down = await evaluateResult(ofInput, call(FN_ONE, [3n]));
+      assert.equal(down.status, Status.Ok);
+      assert.equal(down.consumptions[0].consumed, 5n);
+    });
+
     it("scales down when the balance has fewer decimals", async () => {
       const key = nextKey();
       await core.write.setAllowance([key, 1000n * 10n ** 6n, 1n]);
@@ -794,7 +824,7 @@ describe("Operator - WithinAllowance", () => {
       }
     });
 
-    it("an uncaptured key, amount or params operand is Malformed (including params with an empty adapter)", async () => {
+    it("a zero capture as key, amount, decimals or params is Malformed (including params with an empty adapter)", async () => {
       const onePrice = await viem.deployContract("MockPricing", [10n ** 18n]);
       const key = nextKey();
       await core.write.setAllowance([key, 1000n, 1n]);
@@ -809,6 +839,14 @@ describe("Operator - WithinAllowance", () => {
       const cases = [
         ["key", withinAllowance(missed, present)],
         ["amount", withinAllowance(key, missed)],
+        [
+          "inputDecimals",
+          withinAllowance(key, present, { inputDecimals: missed }),
+        ],
+        [
+          "balanceDecimals",
+          withinAllowance(key, present, { balanceDecimals: missed }),
+        ],
         [
           "params (with adapter)",
           withinAllowance(key, present, {
@@ -837,6 +875,22 @@ describe("Operator - WithinAllowance", () => {
           label,
         );
       }
+    });
+
+    it("a negative Int amount is Malformed", async () => {
+      const key = nextKey();
+      await core.write.setAllowance([key, 1000n, 1n]);
+      const amount = capture();
+      const cfg = await storeCondition({
+        shape: calldata(tuple(word({ as: amount }))),
+        rule: {
+          operator: Operator.WithinAllowance,
+          operands: [raw(key), int(amount)],
+        },
+      });
+      const fn = "function fn(int256)";
+      assert.equal(await evaluate(cfg, call(fn, [5n])), Status.Ok);
+      assert.equal(await evaluate(cfg, call(fn, [-5n])), Status.Malformed);
     });
 
     it("an amount outside 1..32 bytes is Malformed", async () => {

@@ -314,10 +314,9 @@ describe("Operands - Length", () => {
     });
 
     it("fails as Malformed on an unmatched variant Buffer branch", async () => {
-      const live = capture();
       const dead = capture();
       const shape = buffer(
-        buffer({ leadingBytes: 4 }, tuple(word({ as: live }))),
+        buffer({ leadingBytes: 4 }, tuple(word())),
         buffer({ leadingBytes: 4 }, tuple(word(), array({ as: dead }, word()))),
       );
       const data = concat(["0xaabbccdd", w32(7)]);

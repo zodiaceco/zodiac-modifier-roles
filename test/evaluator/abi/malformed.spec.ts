@@ -20,16 +20,22 @@ import {
 const connection = await network.create();
 const { storeCondition, evaluate, evaluateResult } = await setup(connection);
 
+/** Every capture bound in `shape`. */
+const capturesOf = (shape: Shape): Capture[] => [
+  ...(shape.as ? [shape.as] : []),
+  ...(shape.children ?? []).flatMap(capturesOf),
+];
+
 /**
- * Whether `data` fits `shape`: its root captures the whole calldata, which
- * always equals itself once the scan succeeds.
+ * The packer only records captures referenced by the rule. Put the root
+ * first so a successful scan short-circuits the Or before a missing
+ * descendant can turn the result into Malformed.
  */
 const scan = async (shape: Shape, data: Hex) => {
-  const root = capture();
-  const rule = eq(root, root);
+  const root = { ...shape, as: shape.as ?? capture() };
   const permission = await storeCondition({
-    shape: { ...shape, as: root },
-    rule,
+    shape: root,
+    rule: or(...capturesOf(root).map((c) => eq(c, c))),
   });
   return evaluate(permission, data);
 };
@@ -118,6 +124,55 @@ describe("AbiScanner - malformed calldata", () => {
       );
     });
 
+    it("rejects leadingBytes beyond an empty payload when the lengths wrap around", async () => {
+      // inner is empty, and skips 64 bytes. Reading on from there finds a
+      // tuple whose size wraps to the same -64 as what is left of inner
+      const shape = calldata(
+        tuple(buffer({ leadingBytes: 64 }, tuple(buffer())), buffer()),
+      );
+      assert.equal(
+        await scan(
+          shape,
+          concat([
+            "0xaabbccdd",
+            w32(0x40),
+            w32(0x60),
+            w32(0),
+            w32(0x80),
+            w32(1),
+            w32(0x20),
+            w32(maxUint256 - 127n),
+            w32(0),
+          ]),
+        ),
+        Status.Malformed,
+      );
+    });
+
+    it("rejects a tuple head beyond the payload, without reverting on a length that wraps", async () => {
+      // inner declares 32 bytes, and its tuple has a 64-byte head. The bytes
+      // offset is good, but the length it leads to is in the next parameter
+      const shape = (as?: Capture) =>
+        calldata(
+          tuple(
+            buffer({ leadingBytes: 0 }, tuple({ as }, buffer(), word())),
+            buffer(),
+          ),
+        );
+      const data = concat([
+        "0xaabbccdd",
+        w32(0x40),
+        w32(0x80),
+        w32(32),
+        w32(0x40),
+        w32(0x40),
+        w32(maxUint256 - 63n),
+        w32(0),
+      ]);
+      assert.equal(await scan(shape(capture()), data), Status.Malformed);
+      assert.equal(await scan(shape(), data), Status.Malformed);
+    });
+
     it("rejects empty calldata under a normal root", async () => {
       assert.equal(await scan(calldata(tuple(word())), "0x"), Status.Malformed);
       assert.equal(
@@ -166,6 +221,27 @@ describe("AbiScanner - malformed calldata", () => {
         ),
         Status.Malformed,
       ));
+
+    it("rejects calldata that ends where a valid offset points", async () => {
+      const missing = concat(["0xaabbccdd", w32(0x20)]);
+      assert.equal(
+        await scan(calldata(tuple(buffer())), missing),
+        Status.Malformed,
+      );
+      assert.equal(
+        await scan(calldata(tuple(array(word()))), missing),
+        Status.Malformed,
+      );
+      // The same, one tuple further in
+      const missingInTuple = concat(["0xaabbccdd", w32(0x20), w32(0x20)]);
+      const inTuple = (as?: Capture) =>
+        calldata(tuple(tuple({ as }, buffer())));
+      assert.equal(
+        await scan(inTuple(capture()), missingInTuple),
+        Status.Malformed,
+      );
+      assert.equal(await scan(inTuple(), missingInTuple), Status.Malformed);
+    });
 
     it("rejects an offset pointing backwards", async () =>
       assert.equal(
@@ -357,6 +433,13 @@ describe("AbiScanner - malformed calldata", () => {
         Status.Malformed,
       ));
 
+    it("rejects an array that ends where its element offset points", async () => {
+      const missing = concat(["0xaabbccdd", w32(0x20), w32(1), w32(0x20)]);
+      const captured = calldata(tuple(array({ as: capture() }, buffer())));
+      assert.equal(await scan(captured, missing), Status.Malformed);
+      assert.equal(await scan(shape, missing), Status.Malformed);
+    });
+
     it("rejects an uncaptured array with a backwards element offset", async () =>
       assert.equal(
         await scan(
@@ -519,6 +602,61 @@ describe("AbiScanner - malformed calldata", () => {
         Status.Malformed,
       );
       assert.equal(await scan(bytesArray(), gappedArray), Status.Malformed);
+    });
+
+    it("rejects an offset that skips its own tail for the next one", async () => {
+      // Both tails are in place, so the size adds up: only the first offset is
+      // off. The target would read 0xbb where the rule reads 0xaa
+      const skippedTuple = concat([
+        "0xaabbccdd",
+        w32(0x20),
+        w32(0x80),
+        w32(0x80),
+        tail("0xaa"),
+        tail("0xbb"),
+      ]);
+      const skippedArray = concat([
+        "0xaabbccdd",
+        w32(0x20),
+        w32(2),
+        w32(0x80),
+        w32(0x80),
+        tail("0xaa"),
+        tail("0xbb"),
+      ]);
+      assert.equal(
+        await scan(twoBytes(capture()), skippedTuple),
+        Status.Malformed,
+      );
+      assert.equal(await scan(twoBytes(), skippedTuple), Status.Malformed);
+      assert.equal(
+        await scan(bytesArray(capture()), skippedArray),
+        Status.Malformed,
+      );
+      assert.equal(await scan(bytesArray(), skippedArray), Status.Malformed);
+
+      // fn(bytes a, bytes b), with a rule on `a`
+      const a = capture();
+      const permission = await storeCondition({
+        shape: calldata(tuple(buffer({ as: a }), buffer())),
+        rule: eq(a, "0xaa"),
+      });
+      const withFirstOffset = (offset: number) =>
+        concat([
+          "0xaabbccdd",
+          w32(offset),
+          w32(0x80),
+          tail("0xaa"),
+          tail("0xbb"),
+        ]);
+      assert.equal(
+        await evaluate(permission, withFirstOffset(0x40)),
+        Status.Ok,
+      );
+      assert.equal(
+        await evaluate(permission, withFirstOffset(0x80)),
+        Status.Malformed,
+      );
     });
 
     it("rejects shared tails in a tuple and array", async () => {
@@ -1057,12 +1195,11 @@ describe("AbiScanner - malformed calldata", () => {
 
     it("still fails the whole evaluation for a misfit outside the variant", async () => {
       // fn(bytes, uint256) with the uint256 cut off
-      const a = capture();
       const raw = capture();
       const shape = calldata(
         tuple(
           buffer(
-            buffer({ leadingBytes: 0 }, tuple(word({ as: a }))),
+            buffer({ leadingBytes: 0 }, tuple(word())),
             buffer({ as: raw }),
           ),
           word(),

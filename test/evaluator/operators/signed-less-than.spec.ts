@@ -4,7 +4,7 @@ import { concat, maxInt256, maxUint256, minInt256, numberToHex } from "viem";
 import type { Hex } from "viem";
 
 import { network } from "../../network.ts";
-import { Status, call, setup, w32 } from "../helpers.ts";
+import { Status, call, setup } from "../helpers.ts";
 import { and, int, lt } from "../rule.ts";
 import { buffer, calldata, capture, tuple, word } from "../shape.ts";
 
@@ -515,21 +515,5 @@ describe("Operator - LessThan (Interpretation.Int)", () => {
         Status.NotLessThan,
       );
     });
-  });
-
-  it("fails with Malformed on a zero capture", async () => {
-    const a = capture();
-    const b = capture();
-    const c = capture();
-    const shape = buffer(
-      buffer({ leadingBytes: 4 }, tuple(word({ as: a }))),
-      buffer({ leadingBytes: 4 }, tuple(word({ as: b }), word({ as: c }))),
-    );
-    const rule = lt(int(c), 1);
-    const permission = await storeCondition({ shape, rule });
-    assert.equal(
-      await evaluate(permission, concat(["0xaabbccdd", w32(7)])),
-      Status.Malformed,
-    );
   });
 });

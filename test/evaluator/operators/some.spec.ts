@@ -175,14 +175,13 @@ describe("Operator - Some", () => {
     it("dynamic tuples ((uint256, bytes)[])", async () => {
       const fn = "function fn((uint256,bytes)[])";
       const items = capture();
-      const pair = capture();
       const amount = capture();
       const payload = capture();
       const shape = calldata(
         tuple(
           array(
             { as: items },
-            tuple({ as: pair }, word({ as: amount }), buffer({ as: payload })),
+            tuple(word({ as: amount }), buffer({ as: payload })),
           ),
         ),
       );
@@ -373,12 +372,8 @@ describe("Operator - Some", () => {
       const xs = capture();
       const x = capture();
       const ys = capture();
-      const y = capture();
       let shape = calldata(
-        tuple(
-          array({ as: xs }, word({ as: x })),
-          array({ as: ys }, word({ as: y })),
-        ),
+        tuple(array({ as: xs }, word({ as: x })), array({ as: ys }, word())),
       );
       let permission = await storeCondition({
         shape,
@@ -396,12 +391,11 @@ describe("Operator - Some", () => {
       // Third array differs
       const fn3 = "function fn(uint256[],uint256[],uint256[])";
       const zs = capture();
-      const z = capture();
       shape = calldata(
         tuple(
           array({ as: xs }, word({ as: x })),
-          array({ as: ys }, word({ as: y })),
-          array({ as: zs }, word({ as: z })),
+          array({ as: ys }, word()),
+          array({ as: zs }, word()),
         ),
       );
       permission = await storeCondition({
@@ -585,13 +579,12 @@ describe("Operator - Some", () => {
       // Variant: branch 1 expects uint256[], branch 2 expects one word
       const items = capture();
       const item = capture();
-      const fallback = capture();
       let shape = buffer(
         buffer(
           { leadingBytes: 4 },
           tuple(array({ as: items }, word({ as: item }))),
         ),
-        buffer({ leadingBytes: 4 }, tuple(word({ as: fallback }))),
+        buffer({ leadingBytes: 4 }, tuple(word())),
       );
       let permission = await storeCondition({
         shape,
@@ -604,16 +597,15 @@ describe("Operator - Some", () => {
 
       // Zipped: first array captured, second array in a missed variant branch
       const otherItems = capture();
-      const otherItem = capture();
       shape = calldata(
         tuple(
           array({ as: items }, word({ as: item })),
           buffer(
             buffer(
               { leadingBytes: 0 },
-              tuple(array({ as: otherItems }, word({ as: otherItem }))),
+              tuple(array({ as: otherItems }, word())),
             ),
-            buffer({ leadingBytes: 0 }, tuple(word({ as: fallback }))),
+            buffer({ leadingBytes: 0 }, tuple(word())),
           ),
         ),
       );
@@ -677,7 +669,6 @@ describe("Operator - Some", () => {
       const items = capture();
       const a1 = capture();
       const a2 = capture();
-      const b1 = capture();
       const shape = calldata(
         tuple(
           array(
@@ -687,7 +678,7 @@ describe("Operator - Some", () => {
                 { leadingBytes: 4 },
                 tuple(word({ as: a1 }), word({ as: a2 })),
               ),
-              buffer({ leadingBytes: 4 }, tuple(word({ as: b1 }))),
+              buffer({ leadingBytes: 4 }, tuple(word())),
             ),
           ),
         ),
