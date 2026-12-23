@@ -38,15 +38,10 @@ The contracts have been developed with [Solidity 0.8.39](https://github.com/ethe
 - Assign the role to an address with `assignRoles()`
 - Address can now trigger the safe to call those targets, functions, and parameters via `execTransactionWithRole()`
 
-### Signed transactions
-
-Anyone can relay `execTransactionWithRoleSigned(tx, signature)` for an enabled EOA or ERC-1271 module. The EIP-712 domain uses the chain ID and the Roles instance as `verifyingContract`. Roles signs the chosen `roleKey` alongside Core's common transaction and authorization fields.
-
-```text
-RoleTx(address to,uint256 value,bytes data,uint8 operation,bytes32 roleKey,address module,bytes32 salt,uint64 deadline)
-```
-
-Roles checks permissions for `tx.module` under `tx.roleKey` at execution time. Execution is allowed through the signed Unix timestamp in seconds, inclusive. Use the largest `uint64` for no expiry. Only successful execution and settlement consume the digest. The module can revoke an unused signature with `invalidate(digest)`.
+Roles checks the membership of the enabled module that calls it (`msg.sender`).
+For relayed transactions, grant the role to a smart account such as a Safe
+and have that account call Roles. The account handles signatures and replay
+protection.
 
 ### Permission resolution
 

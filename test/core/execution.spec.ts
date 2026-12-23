@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { network } from "../network.ts";
 import {
-  concatHex,
   decodeFunctionResult,
   encodeErrorResult,
   encodeFunctionData,
-  hashTypedData,
   keccak256,
   parseAbi,
   toBytes,
   toFunctionSelector,
   maxUint64,
-  toHex,
   zeroHash,
 } from "viem";
 import type { Hex } from "viem";
@@ -24,15 +20,13 @@ import { calldata, capture, tuple, word } from "../evaluator/shape.ts";
 import { withinAllowance } from "../evaluator/rule.ts";
 import {
   ENTRYPOINTS,
-  NO_DEADLINE,
-  ROLE_TX_TYPES,
   encodeEntrypoint,
-} from "../roleTx.ts";
-import type { Entrypoint, RoleTx } from "../roleTx.ts";
+  type Entrypoint,
+} from "./entrypoints.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
-const { loadFixture, time } = networkHelpers;
+const { loadFixture } = networkHelpers;
 const { deployRolesMod, packCondition, deploySafe } = createSetup(connection);
 
 const abi = parseAbi([
@@ -48,13 +42,9 @@ const abi = parseAbi([
  *
  * This file verifies the behavior of the module's execution entry points:
  * - Return Values: Ensuring success/failure flags and return data are propagated correctly.
- * - Error Handling: Verifying that failed inner transactions result in the expected outcome
- *   (success=false on IAvatar entrypoints; bubbling inner revert data on Roles-native entrypoints).
- * - State Persistence: Confirming that side-effects (e.g., allowance consumption, consumed digests)
- *   are committed on success and discarded on failure.
- *
- * Covers `execTransactionFromModule`, `execTransactionFromModuleReturnData`,
- * `execTransactionWithRole`, and `execTransactionWithRoleSigned`.
+ * - Error handling: IAvatar calls return false on failure, while
+ *   execTransactionWithRole wraps the revert data in ModuleTransactionFailed.
+ * - Settlement: successful calls consume allowances and membership uses.
  */
 
 describe("Execution Mechanics", () => {
@@ -129,7 +119,6 @@ describe("Execution Mechanics", () => {
 
     return {
       roles,
-      owner,
       invoker,
       avatarAddress,
       testContract,
@@ -419,628 +408,42 @@ describe("Execution Mechanics", () => {
       });
   });
 
-  // The signed entrypoint's fixture, which the tests across entrypoints
-  // share: a relayer sends what the invoker signs.
-  async function signedSetup() {
-    const fixture = await setup();
-    const [, , relayer, stranger] = await viem.getWalletClients();
-    // another role of the invoker that would authorize the same call
-    const OTHER_ROLE = keccak256(toBytes("OTHER_ROLE"));
-    await fixture.roles.write.grantRole([
-      OTHER_ROLE,
-      fixture.invoker.account.address,
-      0n,
-      0n,
-      0n,
-    ]);
-    await fixture.roles.write.allowTarget([
-      OTHER_ROLE,
-      fixture.testContractAddress,
-      "0x",
-      ExecutionOptions.None,
-    ]);
-
-    // A call spending 100 of the invoker's allowance.
-    const { roles, invoker, testContractAddress, ROLE_KEY } = fixture;
-    const roleTx: RoleTx = {
-      to: testContractAddress,
-      value: 0n,
-      data: encodeFunctionData({
-        abi,
-        functionName: "fnThatMaybeReverts",
-        args: [100n, false],
-      }),
-      operation: 0,
-      roleKey: ROLE_KEY,
-      module: invoker.account.address,
-      salt: toHex(randomBytes(32)),
-      deadline: NO_DEADLINE,
-    };
-    const typedData = {
-      domain: {
-        chainId: await invoker.getChainId(),
-        verifyingContract: roles.address,
-      },
-      types: ROLE_TX_TYPES,
-      primaryType: "RoleTx",
-      message: roleTx,
-    } as const;
-
-    return { ...fixture, relayer, stranger, OTHER_ROLE, roleTx, typedData };
-  }
-  type Fixture = Awaited<ReturnType<typeof signedSetup>>;
-
-  describe("execTransactionWithRoleSigned", () => {
-    it("executes, returns returnData, and persists consumption when signed by an enabled module", async () => {
-      const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
-        await loadFixture(signedSetup);
-      const hash = hashTypedData(typedData);
-      const signature = await invoker.signTypedData(typedData);
-
-      const { result: returnData } =
-        await roles.simulate.execTransactionWithRoleSigned(
-          [roleTx, signature],
-          { account: relayer.account.address },
-        );
-      assert.equal(
-        decodeFunctionResult({
-          abi,
-          functionName: "fnThatMaybeReverts",
-          data: returnData,
-        }),
-        100n,
-      );
-
-      await viem.assertions.emitWithArgs(
-        roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-          account: relayer.account,
-        }),
-        roles,
-        "HashConsumed",
-        [invoker.account.address, hash],
-      );
-      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
-    });
-
-    it("reverts NotAuthorized when signer is not an enabled module", async () => {
-      const fixture = await loadFixture(signedSetup);
-      const { roles, relayer } = fixture;
-      const roleTx = { ...fixture.roleTx, module: relayer.account.address };
-      const signature = await relayer.signTypedData({
-        ...fixture.typedData,
-        message: roleTx,
-      });
-
-      await viem.assertions.revertWithCustomError(
-        roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-          account: relayer.account,
-        }),
-        roles,
-        "NotAuthorized",
-      );
-    });
-
-    it("reverts HashAlreadyConsumed when the same signature is replayed", async () => {
-      const { roles, invoker, relayer, roleTx, typedData } =
-        await loadFixture(signedSetup);
-      const hash = hashTypedData(typedData);
-      const signature = await invoker.signTypedData(typedData);
-
-      await roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-        account: relayer.account,
-      });
-      await viem.assertions.revertWithCustomErrorWithArgs(
-        roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-          account: relayer.account,
-        }),
-        roles,
-        "HashAlreadyConsumed",
-        [hash],
-      );
-    });
-
-    describe("binds the signature to every field and the instance", () => {
-      for (const { name: field } of ROLE_TX_TYPES.RoleTx) {
-        it(`rejects a changed ${field}, then executes what was signed`, async () => {
-          const {
-            roles,
-            invoker,
-            relayer,
-            roleTx,
-            typedData,
-            avatarAddress,
-            OTHER_ROLE,
-            stranger,
-          } = await loadFixture(signedSetup);
-          const hash = hashTypedData(typedData);
-          const signature = await invoker.signTypedData(typedData);
-          const changes: RoleTx = {
-            to: avatarAddress,
-            value: 1n,
-            data: encodeFunctionData({
-              abi,
-              functionName: "fnThatMaybeReverts",
-              args: [1n, false],
-            }),
-            operation: 1,
-            roleKey: OTHER_ROLE,
-            module: stranger.account.address,
-            salt: toHex(randomBytes(32)),
-            deadline: NO_DEADLINE - 1n,
-          };
-          const changed = { ...roleTx, [field]: changes[field] };
-
-          await viem.assertions.revertWithCustomError(
-            roles.write.execTransactionWithRoleSigned([changed, signature], {
-              account: relayer.account,
-            }),
-            roles,
-            "NotAuthorized",
-          );
-
-          await roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-            account: relayer.account,
-          });
-          assert.equal(
-            await roles.read.consumed([invoker.account.address, hash]),
-            true,
-          );
-        });
-      }
-
-      it("rejects a signature for another Roles instance (verifyingContract)", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const {
-          owner,
-          invoker,
-          relayer,
-          avatarAddress,
-          testContractAddress,
-          ROLE_KEY,
-        } = fixture;
-        // the same invoker, membership and permission on a second instance
-        const other = await deployRolesMod(
-          owner.account.address,
-          avatarAddress,
-          avatarAddress,
-        );
-        await other.write.grantRole([
-          ROLE_KEY,
-          invoker.account.address,
-          0n,
-          0n,
-          0n,
-        ]);
-        await other.write.allowTarget([
-          ROLE_KEY,
-          testContractAddress,
-          "0x",
-          ExecutionOptions.None,
-        ]);
-        const { roleTx, typedData } = fixture;
-        const signature = await invoker.signTypedData(typedData);
-
-        await viem.assertions.revertWithCustomError(
-          other.write.execTransactionWithRoleSigned([roleTx, signature], {
-            account: relayer.account,
-          }),
-          other,
-          "NotAuthorized",
-        );
-      });
-
-      it("prevents cross-identity replay across an EOA and naive ERC-1271 wallets sharing one key", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, invoker, relayer, ROLE_KEY, ALLOWANCE_KEY } = fixture;
-
-        const walletA = await viem.deployContract("TestERC1271Signer", [
-          invoker.account.address,
-        ]);
-        const walletB = await viem.deployContract("TestERC1271Signer", [
-          invoker.account.address,
-        ]);
-        await roles.write.grantRole([ROLE_KEY, walletA.address, 0n, 0n, 0n]);
-        await roles.write.grantRole([ROLE_KEY, walletB.address, 0n, 0n, 0n]);
-
-        const { roleTx, typedData } = fixture;
-        const sender = { account: relayer.account };
-        const eoaSignature = await invoker.signTypedData(typedData);
-        const walletTx = { ...roleTx, module: walletA.address };
-        const walletData = { ...typedData, message: walletTx };
-        const walletSignature = await invoker.signTypedData(walletData);
-        const walletHash = hashTypedData(walletData);
-
-        // Only the named module may use each signature, even with the same owner.
-        for (const [tx, signature] of [
-          [walletTx, eoaSignature],
-          [roleTx, walletSignature],
-          [{ ...roleTx, module: walletB.address }, walletSignature],
-          [walletTx, concatHex([walletA.address, walletSignature])],
-        ] as const) {
-          await viem.assertions.revertWithCustomErrorWithArgs(
-            roles.write.execTransactionWithRoleSigned([tx, signature], sender),
-            roles,
-            "NotAuthorized",
-            [tx.module],
-          );
-        }
-
-        await roles.write.execTransactionWithRoleSigned(
-          [roleTx, eoaSignature],
-          sender,
-        );
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned(
-            [walletTx, eoaSignature],
-            sender,
-          ),
-          roles,
-          "NotAuthorized",
-          [walletA.address],
-        );
-        await roles.write.execTransactionWithRoleSigned(
-          [walletTx, walletSignature],
-          sender,
-        );
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned(
-            [walletTx, walletSignature],
-            sender,
-          ),
-          roles,
-          "HashAlreadyConsumed",
-          [walletHash],
-        );
-        assert.equal(
-          await roles.read.consumed([walletA.address, walletHash]),
-          true,
-        );
-
-        // Invalidating a fresh EOA signature also leaves no way to use it via wallet A.
-        const cancelledTx = { ...roleTx, salt: toHex(randomBytes(32)) };
-        const cancelledData = { ...typedData, message: cancelledTx };
-        const cancelledHash = hashTypedData(cancelledData);
-        const cancelledSignature = await invoker.signTypedData(cancelledData);
-        await roles.write.invalidate([cancelledHash], {
-          account: invoker.account,
-        });
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned(
-            [cancelledTx, cancelledSignature],
-            sender,
-          ),
-          roles,
-          "HashAlreadyConsumed",
-          [cancelledHash],
-        );
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned(
-            [{ ...cancelledTx, module: walletA.address }, cancelledSignature],
-            sender,
-          ),
-          roles,
-          "NotAuthorized",
-          [walletA.address],
-        );
-
-        // Only the two valid executions consumed 100 each
-        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 800n);
-      });
-    });
-
-    it("reverts with ModuleTransactionFailed and rolls back digest consumption on failed inner execution", async () => {
-      const fixture = await loadFixture(signedSetup);
-      const { roles, invoker, relayer, testContract, ALLOWANCE_KEY } = fixture;
-
-      for (const [data, revertData] of [
-        [
-          encodeFunctionData({
-            abi,
-            functionName: "fnThatMaybeReverts",
-            args: [100n, true],
-          }),
-          encodeErrorResult({ abi: testContract.abi, errorName: "AnError" }),
-        ],
-        [
-          encodeFunctionData({
-            abi,
-            functionName: "revertWith",
-            args: ["0x"],
-          }),
-          "0x" as Hex,
-        ],
-      ] as const) {
-        const roleTx = { ...fixture.roleTx, data };
-        const typedData = { ...fixture.typedData, message: roleTx };
-        const hash = hashTypedData(typedData);
-        const signature = await invoker.signTypedData(typedData);
-
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-            account: relayer.account,
-          }),
-          roles,
-          "ModuleTransactionFailed",
-          [revertData],
-        );
-        assert.equal(
-          await roles.read.consumed([invoker.account.address, hash]),
-          false,
-        );
-      }
-      assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
-    });
-
-    describe("deadline", () => {
-      it("executes at the deadline, and after it reverts SignatureExpired leaving the digest unconsumed", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, invoker, relayer } = fixture;
-        const deadline = BigInt(await time.latest()) + 100n;
-        const onTime = { ...fixture.roleTx, deadline };
-        const late = { ...onTime, salt: toHex(randomBytes(32)) };
-        const onTimeSignature = await invoker.signTypedData({
-          ...fixture.typedData,
-          message: onTime,
-        });
-        const lateData = { ...fixture.typedData, message: late };
-        const lateSignature = await invoker.signTypedData(lateData);
-
-        await time.setNextBlockTimestamp(deadline);
-        await roles.write.execTransactionWithRoleSigned(
-          [onTime, onTimeSignature],
-          { account: relayer.account },
-        );
-
-        await time.setNextBlockTimestamp(deadline + 1n);
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([late, lateSignature], {
-            account: relayer.account,
-          }),
-          roles,
-          "SignatureExpired",
-        );
-        assert.equal(
-          await roles.read.consumed([
-            invoker.account.address,
-            hashTypedData(lateData),
-          ]),
-          false,
-        );
-      });
-
-      it("checks expiry before verifying the signature", async () => {
-        const { roles, relayer, roleTx } = await loadFixture(signedSetup);
-        const expired = { ...roleTx, deadline: 0n };
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([expired, "0x"], {
-            account: relayer.account,
-          }),
-          roles,
-          "SignatureExpired",
-        );
-      });
-
-      it("checks expiry before checking whether the module is enabled", async () => {
-        const { roles, relayer, roleTx, typedData } =
-          await loadFixture(signedSetup);
-        const expired = {
-          ...roleTx,
-          module: relayer.account.address,
-          deadline: 0n,
-        };
-        const signature = await relayer.signTypedData({
-          ...typedData,
-          message: expired,
-        });
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([expired, signature], {
-            account: relayer.account,
-          }),
-          roles,
-          "SignatureExpired",
-        );
-      });
-
-      it("checks expiry before invalidation", async () => {
-        const { roles, invoker, relayer, roleTx, typedData } =
-          await loadFixture(signedSetup);
-        const expired = { ...roleTx, deadline: 0n };
-        const expiredData = { ...typedData, message: expired };
-        const signature = await invoker.signTypedData(expiredData);
-        await roles.write.invalidate([hashTypedData(expiredData)], {
-          account: invoker.account,
-        });
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([expired, signature], {
-            account: relayer.account,
-          }),
-          roles,
-          "SignatureExpired",
-        );
-      });
-
-      it("checks expiry before role membership", async () => {
-        const { roles, stranger, relayer, roleTx, typedData } =
-          await loadFixture(signedSetup);
-        await roles.write.enableModule([stranger.account.address]);
-        const expired = {
-          ...roleTx,
-          module: stranger.account.address,
-          deadline: 0n,
-        };
-        const signature = await stranger.signTypedData({
-          ...typedData,
-          message: expired,
-        });
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned([expired, signature], {
-            account: relayer.account,
-          }),
-          roles,
-          "SignatureExpired",
-        );
-      });
-    });
-
-    describe("invalidate", () => {
-      it("an invalidated digest cannot be executed, and nothing runs", async () => {
-        const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
-          await loadFixture(signedSetup);
-        const hash = hashTypedData(typedData);
-        const signature = await invoker.signTypedData(typedData);
-
-        await viem.assertions.emitWithArgs(
-          roles.write.invalidate([hash], { account: invoker.account }),
-          roles,
-          "HashInvalidated",
-          [invoker.account.address, hash],
-        );
-        assert.equal(
-          await roles.read.consumed([invoker.account.address, hash]),
-          true,
-        );
-
-        await viem.assertions.revertWithCustomErrorWithArgs(
-          roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-            account: relayer.account,
-          }),
-          roles,
-          "HashAlreadyConsumed",
-          [hash],
-        );
-        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 1000n);
-      });
-
-      it("is keyed by the caller: invalidating another signer's digest does nothing", async () => {
-        const { roles, invoker, relayer, ALLOWANCE_KEY, roleTx, typedData } =
-          await loadFixture(signedSetup);
-        const hash = hashTypedData(typedData);
-        const signature = await invoker.signTypedData(typedData);
-
-        // anyone may call it (the relayer is not a module), for itself only
-        await viem.assertions.emitWithArgs(
-          roles.write.invalidate([hash], { account: relayer.account }),
-          roles,
-          "HashInvalidated",
-          [relayer.account.address, hash],
-        );
-        assert.equal(
-          await roles.read.consumed([relayer.account.address, hash]),
-          true,
-        );
-        assert.equal(
-          await roles.read.consumed([invoker.account.address, hash]),
-          false,
-        );
-
-        await roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-          account: relayer.account,
-        });
-        assert.equal(
-          await roles.read.consumed([invoker.account.address, hash]),
-          true,
-        );
-        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
-      });
-
-      it("cancels a refused signature that would pass later", async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, owner, invoker, relayer, ALLOWANCE_KEY } = fixture;
-        await roles.write.setAllowance([ALLOWANCE_KEY, 50n, 0n, 0n, 0n, 0n], {
-          account: owner.account,
-        });
-        const cancelledTx = { ...fixture.roleTx, salt: toHex(randomBytes(32)) };
-        const cancelledData = { ...fixture.typedData, message: cancelledTx };
-        const cancelled = {
-          roleTx: cancelledTx,
-          hash: hashTypedData(cancelledData),
-          signature: await invoker.signTypedData(cancelledData),
-        };
-        const kept = {
-          roleTx: fixture.roleTx,
-          hash: hashTypedData(fixture.typedData),
-          signature: await invoker.signTypedData(fixture.typedData),
-        };
-
-        // refused (over the allowance): the digests stay unconsumed
-        for (const { roleTx, hash, signature } of [cancelled, kept]) {
-          await viem.assertions.revertWithCustomError(
-            roles.write.execTransactionWithRoleSigned([roleTx, signature], {
-              account: relayer.account,
-            }),
-            roles,
-            "ConditionViolation",
-          );
-          assert.equal(
-            await roles.read.consumed([invoker.account.address, hash]),
-            false,
-          );
-        }
-
-        await roles.write.invalidate([cancelled.hash], {
-          account: invoker.account,
-        });
-        await roles.write.setAllowance([ALLOWANCE_KEY, 1000n, 0n, 0n, 0n, 0n], {
-          account: owner.account,
-        });
-
-        await viem.assertions.revertWithCustomError(
-          roles.write.execTransactionWithRoleSigned(
-            [cancelled.roleTx, cancelled.signature],
-            { account: relayer.account },
-          ),
-          roles,
-          "HashAlreadyConsumed",
-        );
-        // the one not invalidated now passes
-        await roles.write.execTransactionWithRoleSigned(
-          [kept.roleTx, kept.signature],
-          { account: relayer.account },
-        );
-        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
-      });
-    });
-  });
-
   describe("across entrypoints", () => {
-    /** The invoker calls the test contract through `entrypoint`; the
-     *  signed one it signs, and the relayer sends. */
-    async function send(
-      fixture: Fixture,
+    function send(
+      {
+        roles,
+        invoker,
+        testContractAddress,
+        ROLE_KEY,
+      }: Awaited<ReturnType<typeof setup>>,
       entrypoint: Entrypoint,
       data: Hex,
       value = 0n,
       operation = 0,
     ) {
-      const { roles, invoker, relayer, testContractAddress, ROLE_KEY } =
-        fixture;
-      const sender =
-        entrypoint === "execTransactionWithRoleSigned" ? relayer : invoker;
-      return sender.sendTransaction({
+      return invoker.sendTransaction({
         to: roles.address,
-        data: await encodeEntrypoint(
-          roles,
-          entrypoint,
-          {
-            to: testContractAddress,
-            value,
-            data,
-            operation,
-            roleKey: ROLE_KEY,
-          },
-          invoker,
-        ),
+        data: encodeEntrypoint(entrypoint, {
+          to: testContractAddress,
+          value,
+          data,
+          operation,
+          roleKey: ROLE_KEY,
+        }),
       });
     }
 
     for (const entrypoint of ENTRYPOINTS) {
       it(`${entrypoint} consumes only the selected role when both roles allow the call`, async () => {
-        const fixture = await loadFixture(signedSetup);
-        const { roles, invoker, ROLE_KEY, OTHER_ROLE, ALLOWANCE_KEY } = fixture;
+        const fixture = await loadFixture(setup);
+        const { roles, invoker, ROLE_KEY, ALLOWANCE_KEY } = fixture;
+        const OTHER_ROLE = keccak256(toBytes("OTHER_ROLE"));
+        await roles.write.allowTarget([
+          OTHER_ROLE,
+          fixture.testContractAddress,
+          "0x",
+          ExecutionOptions.None,
+        ]);
         const module = invoker.account.address;
         for (const role of [ROLE_KEY, OTHER_ROLE]) {
           await roles.write.grantRole([role, module, 0n, 0n, 2n]);
@@ -1066,8 +469,35 @@ describe("Execution Mechanics", () => {
         );
       });
 
+      it(`${entrypoint} charges the calling Safe's membership`, async () => {
+        const { roles, ROLE_KEY, testContractAddress, ALLOWANCE_KEY } =
+          await loadFixture(setup);
+        const module = await deploySafe();
+        await roles.write.grantRole([ROLE_KEY, module.address, 0n, 0n, 2n]);
+        await roles.write.setDefaultRole([ROLE_KEY, module.address]);
+
+        await module.exec(
+          roles.address,
+          encodeEntrypoint(entrypoint, {
+            to: testContractAddress,
+            data: encodeFunctionData({
+              abi,
+              functionName: "fnThatMaybeReverts",
+              args: [100n, false],
+            }),
+            roleKey: ROLE_KEY,
+          }),
+        );
+
+        assert.equal(
+          (await roles.read.membership([ROLE_KEY, module.address]))[3],
+          1n,
+        );
+        assert.equal((await roles.read.allowance([ALLOWANCE_KEY]))[0], 900n);
+      });
+
       it(`${entrypoint} sends the value it is given`, async () => {
-        const fixture = await loadFixture(signedSetup);
+        const fixture = await loadFixture(setup);
         const { testContract, testContractAddress } = fixture;
 
         await viem.assertions.emitWithArgs(
@@ -1089,7 +519,7 @@ describe("Execution Mechanics", () => {
       });
 
       it(`${entrypoint} delegatecalls when asked`, async () => {
-        const fixture = await loadFixture(signedSetup);
+        const fixture = await loadFixture(setup);
         const { testContract, avatarAddress } = fixture;
 
         // the target's code runs in the avatar: the event comes from it
@@ -1109,7 +539,7 @@ describe("Execution Mechanics", () => {
       });
 
       it(`${entrypoint} keeps a membership's last use when the call fails`, async () => {
-        const fixture = await loadFixture(signedSetup);
+        const fixture = await loadFixture(setup);
         const { roles, invoker, ROLE_KEY } = fixture;
         await roles.write.grantRole([
           ROLE_KEY,

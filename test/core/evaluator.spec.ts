@@ -31,8 +31,11 @@ import {
   word,
 } from "../evaluator/shape.ts";
 import { avatar, eq, Operator, withinAllowance } from "../evaluator/rule.ts";
-import { ENTRYPOINTS, NO_DEADLINE, encodeEntrypoint } from "../roleTx.ts";
-import type { Entrypoint } from "../roleTx.ts";
+import {
+  ENTRYPOINTS,
+  encodeEntrypoint,
+  type Entrypoint,
+} from "./entrypoints.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
@@ -78,7 +81,7 @@ describe("Core / Evaluator split", () => {
   });
 
   async function setup() {
-    const [owner, member, nonMember, relayer] = await viem.getWalletClients();
+    const [owner, member, nonMember] = await viem.getWalletClients();
 
     const avatar = await deploySafe();
     const avatarAddress = avatar.address;
@@ -110,7 +113,6 @@ describe("Core / Evaluator split", () => {
       owner,
       member,
       nonMember,
-      relayer,
       avatar,
       avatarAddress,
       testContract,
@@ -448,46 +450,32 @@ describe("Core / Evaluator split", () => {
     }
     type Ctx = Awaited<ReturnType<typeof setupWithAlwaysAllowEvaluator>>;
 
-    /** `module` calls the test contract through `entrypoint`; the signed one
-     *  it signs, and the relayer sends. */
-    async function execThrough(
-      { roles, relayer, roleKey, testContractAddress: to }: Ctx,
+    function execThrough(
+      { roles, roleKey, testContractAddress: to }: Ctx,
       entrypoint: Entrypoint,
       module: Ctx["member"],
-      deadline = NO_DEADLINE,
     ) {
-      const sender =
-        entrypoint === "execTransactionWithRoleSigned" ? relayer : module;
-      return sender.sendTransaction({
+      return module.sendTransaction({
         to: roles.address,
-        data: await encodeEntrypoint(
-          roles,
-          entrypoint,
-          {
-            to,
-            data: encodeFunctionData({ abi, functionName: "doNothing" }),
-            roleKey,
-            deadline,
-          },
-          module,
-        ),
+        data: encodeEntrypoint(entrypoint, {
+          to,
+          data: encodeFunctionData({ abi, functionName: "doNothing" }),
+          roleKey,
+        }),
       });
     }
 
     const REJECTIONS: {
       who: string;
-      error:
-        "NotAuthorized" | "NoMembership" | "NoDefaultRole" | "SignatureExpired";
+      error: "NotAuthorized" | "NoMembership" | "NoDefaultRole";
       entrypoints: readonly Entrypoint[];
-      arrange: (
-        ctx: Ctx,
-      ) => Promise<{ module: Ctx["member"]; deadline?: bigint }>;
+      arrange: (ctx: Ctx) => Promise<Ctx["member"]>;
     }[] = [
       {
         who: "a caller that is not an enabled module",
         error: "NotAuthorized",
         entrypoints: ENTRYPOINTS,
-        arrange: async ({ nonMember }) => ({ module: nonMember }),
+        arrange: async ({ nonMember }) => nonMember,
       },
       {
         who: "an enabled module without a membership",
@@ -499,7 +487,7 @@ describe("Core / Evaluator split", () => {
             roleKey,
             nonMember.account.address,
           ]);
-          return { module: nonMember };
+          return nonMember;
         },
       },
       {
@@ -511,17 +499,8 @@ describe("Core / Evaluator split", () => {
         ],
         arrange: async ({ roles, member }) => {
           await roles.write.setDefaultRole([zeroHash, member.account.address]);
-          return { module: member };
+          return member;
         },
-      },
-      {
-        who: "a member's signature past its deadline",
-        error: "SignatureExpired",
-        entrypoints: ["execTransactionWithRoleSigned"],
-        arrange: async ({ member }) => ({
-          module: member,
-          deadline: BigInt(await time.latest()),
-        }),
       },
     ];
 
@@ -536,10 +515,10 @@ describe("Core / Evaluator split", () => {
       for (const entrypoint of entrypoints)
         it(`rejects ${who} on ${entrypoint} with ${error}`, async () => {
           const ctx = await loadFixture(setupWithAlwaysAllowEvaluator);
-          const { module, deadline } = await arrange(ctx);
+          const module = await arrange(ctx);
 
           await viem.assertions.revertWithCustomError(
-            execThrough(ctx, entrypoint, module, deadline),
+            execThrough(ctx, entrypoint, module),
             ctx.roles,
             error,
           );

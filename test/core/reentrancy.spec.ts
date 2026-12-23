@@ -13,33 +13,26 @@ import type { Hex } from "viem";
 
 import { ExecutionOptions } from "../utils.ts";
 import { createSetup } from "../setup.ts";
-import { ENTRYPOINTS, encodeEntrypoint } from "../roleTx.ts";
-import type { Entrypoint } from "../roleTx.ts";
+import {
+  ENTRYPOINTS,
+  encodeEntrypoint,
+  type Entrypoint,
+} from "./entrypoints.ts";
 
 const connection = await network.create();
 const { viem, networkHelpers } = connection;
 const { loadFixture } = networkHelpers;
 const { deployRolesMod, deploySafe } = createSetup(connection);
 
-/**
- * Reentrancy tests
- *
- * Scope: Reentrancy Protection.
- *
- * This file verifies that every execution entry point in the module is non-reentrant.
- * From inside a call executed through any of the four entry points, a call back into
- * any of the four reverts with `AlreadyAuthenticated`, even though the caller is an
- * enabled member module whose call would otherwise be authorized. The guard is
- * released afterwards.
- */
-
+// Every entrypoint shares the same lock. Test each pair with an enabled
+// module whose nested call would otherwise be authorized.
 describe("Reentrancy", () => {
   after(async () => {
     await connection.close();
   });
 
   async function setup() {
-    const [owner, invoker] = await viem.getWalletClients();
+    const [owner] = await viem.getWalletClients();
 
     const avatar = await deploySafe();
     const roles = await deployRolesMod(
@@ -53,13 +46,8 @@ describe("Reentrancy", () => {
     ]);
     const roleKey = toHex(randomBytes(32));
 
-    // invoker (the signer) and checker (which sends and relays every call):
-    // members with a default role (granting enables them as modules), so
-    // that only the reentrancy guard stops the checker's call
-    for (const module of [invoker.account.address, checker.address]) {
-      await roles.write.grantRole([roleKey, module, 0n, 0n, 0n]);
-      await roles.write.setDefaultRole([roleKey, module]);
-    }
+    await roles.write.grantRole([roleKey, checker.address, 0n, 0n, 0n]);
+    await roles.write.setDefaultRole([roleKey, checker.address]);
     await roles.write.allowTarget([
       roleKey,
       checker.address,
@@ -67,15 +55,8 @@ describe("Reentrancy", () => {
       ExecutionOptions.None,
     ]);
 
-    /** Calldata for `entrypoint`, to call `data` on the checker; the signed
-     *  one is signed by the invoker, an enabled member module. */
     const encode = (entrypoint: Entrypoint, data: Hex) =>
-      encodeEntrypoint(
-        roles,
-        entrypoint,
-        { to: checker.address, data, roleKey },
-        invoker,
-      );
+      encodeEntrypoint(entrypoint, { to: checker.address, data, roleKey });
 
     /** A call that only passes once the guard is released. */
     const probe = () =>
@@ -84,7 +65,7 @@ describe("Reentrancy", () => {
         encodeFunctionData({ abi: checker.abi, functionName: "probe" }),
       );
 
-    return { roles, checker, invoker, roleKey, encode, probe };
+    return { roles, checker, roleKey, encode, probe };
   }
 
   // The guard is transient storage, which clears at the end of every
@@ -97,23 +78,23 @@ describe("Reentrancy", () => {
         const { checker, encode, probe } = await loadFixture(setup);
 
         await checker.write.setReentry([
-          await encode(
+          encode(
             inner,
             encodeFunctionData({ abi: checker.abi, functionName: "doNothing" }),
           ),
         ]);
         await checker.write.callTwice([
-          await encode(
+          encode(
             outer,
             encodeFunctionData({ abi: checker.abi, functionName: "attack" }),
           ),
-          await probe(),
+          probe(),
         ]);
 
         assert.equal(await checker.read.reentered(), false);
         assert.equal(
           await checker.read.reentryResult(),
-          toFunctionSelector("AlreadyAuthenticated()"),
+          toFunctionSelector("ReentrantCall()"),
         );
         assert.equal(await checker.read.doNothingCalled(), false);
 
@@ -125,16 +106,11 @@ describe("Reentrancy", () => {
   // execution settles as usual, and the blocked call left nothing behind.
   for (const outer of ENTRYPOINTS)
     it(`${outer} settles normally when the target catches the refused reentry`, async () => {
-      const { roles, checker, invoker, roleKey, encode } =
-        await loadFixture(setup);
-      // the outer call is attributed to its signer, or else its sender
-      const module =
-        outer === "execTransactionWithRoleSigned"
-          ? invoker.account.address
-          : checker.address;
+      const { roles, checker, roleKey, encode } = await loadFixture(setup);
+      const module = checker.address;
       await roles.write.grantRole([roleKey, module, 0n, 0n, 3n]);
       await checker.write.setReentry([
-        await encode(
+        encode(
           "execTransactionWithRole",
           encodeFunctionData({ abi: checker.abi, functionName: "doNothing" }),
         ),
@@ -142,7 +118,7 @@ describe("Reentrancy", () => {
 
       await viem.assertions.emitWithArgs(
         checker.write.callTwice([
-          await encode(
+          encode(
             outer,
             encodeFunctionData({ abi: checker.abi, functionName: "attack" }),
           ),
@@ -154,7 +130,7 @@ describe("Reentrancy", () => {
       );
       assert.equal(
         await checker.read.reentryResult(),
-        toFunctionSelector("AlreadyAuthenticated()"),
+        toFunctionSelector("ReentrantCall()"),
       );
       assert.equal(await checker.read.doNothingCalled(), false);
       const [, , , usesLeft] = await roles.read.membership([roleKey, module]);
@@ -171,11 +147,11 @@ describe("Reentrancy", () => {
       const { roles, checker, encode, probe } = await loadFixture(setup);
 
       await checker.write.callTwice([
-        await encode(
+        encode(
           outer,
           encodeFunctionData({ abi: checker.abi, functionName: "fail" }),
         ),
-        await probe(),
+        probe(),
       ]);
 
       // it returned success = false
